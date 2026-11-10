@@ -6,8 +6,11 @@ description for why that pair, and not `delivery`'s own code, is the dependency)
 (the orchestration loop `cmd_run` calls into) is adapter-agnostic by construction (ADR-0002),
 taking a `port_factory` and a `forge` as parameters — this function is where PRO-43 picks
 `FakeAdapter` / `FakeForge` as this slice's default, the one concrete choice the loop itself
-never makes. `tools/check_containment.py`'s `ALLOWED_FILES` names this file for exactly that
-reason, the same way it already names each runner's own test module."""
+never makes, and where PRO-44 adds `--adapter paperclip` as a second, selectable choice for the
+orchestration half (`PaperclipAdapter` over the real `HttpPaperclipTransport`) — the forge stays
+`FakeForge` either way; see README's "known limitation" for why. `tools/check_containment.py`'s
+`ALLOWED_FILES` names this file for exactly that reason, the same way it already names each
+runner's own test module."""
 
 from __future__ import annotations
 
@@ -15,12 +18,16 @@ import argparse
 import sys
 from pathlib import Path
 
+import yaml
+
 CORE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CORE_ROOT / "tools"))
 from validate import validate_target  # noqa: E402
 
 from adapters.fake.adapter import FakeAdapter  # noqa: E402
 from adapters.fake.forge import FakeForge  # noqa: E402
+from adapters.paperclip.adapter import PaperclipAdapter  # noqa: E402
+from adapters.paperclip.transport import HttpPaperclipTransport  # noqa: E402
 
 from delivery import apply as apply_mod
 from delivery import ledger as ledger_mod
@@ -204,6 +211,83 @@ def _make_port_factory(trail_path: Path, work_item: str, answers: dict[str, str]
     return factory
 
 
+def _project_key(target: Path) -> str:
+    """The value to stamp as `project` on every evidence event a `PaperclipAdapter` records
+    (`evidence/schema/event.schema.json`'s own description: "Project key from
+    .delivery/config.yaml. Never a repository URL or owner" — and its `pattern` enforces that:
+    lowercase, digits, hyphens only, nothing like `args.repository`'s `"owner/name"` shape).
+
+    `FakeAdapter` never needed this: `_make_port_factory` never passes a `project` at all, so it
+    falls back to `FakeAdapter`'s own schema-valid default (`"fake-project"`). Building a real
+    `PaperclipAdapter` without an equally careful choice here raised `InvalidEvidenceEvent` on
+    this command's very first `stage.entered` the moment `--repository` (default
+    `"fake-owner/fake-repo"`) was reused as `project` instead — caught locally while wiring this
+    in, not by a test, which is why `tools/test_delivery_run.py` now has a case for it.
+
+    Read the same place `delivery/apply.py`'s own composition root reads it
+    (`.delivery/config.yaml`'s `project.key`, already schema-pinned to this exact pattern), with
+    the same bare-target fallback `delivery/run.py`'s `_resolved_stages` already uses for stage
+    overrides: `delivery run` works against a target with no config yet (no `apply` required
+    first), and evidence stamped with a fixed, schema-valid placeholder beats failing the run
+    over a field nothing downstream reads back yet.
+    """
+    config_path = target / ".delivery" / "config.yaml"
+    if config_path.is_file():
+        doc = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+        key = (doc.get("project") or {}).get("key")
+        if key:
+            return key
+    return "delivery-run"
+
+
+def _make_paperclip_port_factory(
+    *, trail_path: Path, issue_id: str, project: str, run_id: str, core_version: str
+):
+    """One `PaperclipAdapter` per stage call (PRO-44), each wrapping a fresh
+    `HttpPaperclipTransport` — the real thing, never a stub (`adapters/paperclip/transport.py`'s
+    own module docstring: `HttpPaperclipTransport` is "used when this adapter actually runs
+    inside a Paperclip agent," which is exactly what this composition root now does).
+
+    Unlike `_make_port_factory`'s `FakeAdapter` factory above, there is no `decide` callback and
+    no `--answer` short-circuit here: Paperclip answers a saved decision by a human acting on it
+    through the control plane, on a later run — never through this process's own command line
+    (ADR-0002 amendment). `cmd_run` refuses `--answer` outright when `--adapter paperclip` is
+    selected, before this factory is ever built, rather than silently ignoring an option that
+    cannot mean anything against a real adapter.
+
+    Every `PaperclipAdapter` instance this returns is built with the *same* `issue_id` —
+    `delivery run --paperclip-issue-id`'s value — regardless of which stage is asking or what
+    this call's own `--work-item` is. `adapters/paperclip/adapter.py`'s `_do_open_human_decision`
+    docstring is the other half of this: the delivery-lifecycle `work_item` string
+    `stage_runner.run_stage` threads through the generic port contract is not a Paperclip issue
+    id and must never be read as one, so both pauses in one `delivery run` invocation — and
+    every resuming call after them — land on this one named issue.
+
+    No fallback: `HttpPaperclipTransport` reads `PAPERCLIP_API_URL`, `PAPERCLIP_API_KEY`, and
+    `PAPERCLIP_COMPANY_ID` from the environment at call time and raises `RuntimeError` naming
+    the missing variable if one is absent — it never substitutes a default or a fake value.
+    Any failure to reach the real control plane (a missing credential, a non-2xx response, an
+    interaction that reached a terminal state with no answer) propagates up through
+    `run_lifecycle` uncaught here, and `cmd_run`'s existing catch-all reports it and exits 3 —
+    the same "stop and say so, never guess" discipline this CLI already applies to a corrupt
+    evidence trail. This adapter never records a `pass` it could not honestly obtain, and it
+    never falls back to `FakeAdapter` — if this factory cannot build a working transport, or the
+    transport cannot reach Paperclip, the run stops here, not with a silently fake decision.
+    """
+
+    def factory(stage_id: str) -> PaperclipAdapter:
+        return PaperclipAdapter(
+            transport=HttpPaperclipTransport(),
+            issue_id=issue_id,
+            trail_path=trail_path,
+            project=project,
+            run=run_id,
+            core_version=core_version,
+        )
+
+    return factory
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     target = Path(args.target).resolve()
     try:
@@ -214,7 +298,26 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"run: {exc}")
         return 1
 
+    if args.adapter == "paperclip":
+        if not args.paperclip_issue_id:
+            print("run: --adapter paperclip requires --paperclip-issue-id")
+            return 1
+        if answers:
+            print(
+                "run: --answer is not supported with --adapter paperclip — the requirements and "
+                "release pauses become real interactions on --paperclip-issue-id "
+                f"{args.paperclip_issue_id!r}; a human answers there, and this same command is "
+                "re-run, unchanged, to pick the answer up"
+            )
+            return 1
+    elif args.paperclip_issue_id:
+        print("run: --paperclip-issue-id requires --adapter paperclip")
+        return 1
+
     trail_path = target / run_mod.TRAIL_REL
+    # The forge stays fake regardless of --adapter (PRO-44's stated known limitation): this
+    # slice wires a real orchestration adapter, not a real forge. A real-repo pilot with real
+    # GitHub Actions is Slice C, deferred by board decision — see README.
     forge = FakeForge(repository=args.repository)
     # This is the fake-only composition root (`tools/check_containment.py`'s `ALLOWED_FILES`
     # names this file for exactly this reason): `delivery.run.run_lifecycle` is
@@ -228,11 +331,22 @@ def cmd_run(args: argparse.Namespace) -> int:
         conclusion="success", run_id="1", run_attempt=1, run_url="https://example.invalid/actions/runs/1",
     )
 
+    if args.adapter == "paperclip":
+        port_factory = _make_paperclip_port_factory(
+            trail_path=trail_path,
+            issue_id=args.paperclip_issue_id,
+            project=_project_key(target),
+            run_id=args.work_item,
+            core_version=apply_mod.core_version(),
+        )
+    else:
+        port_factory = _make_port_factory(trail_path, args.work_item, answers, resolved_commit)
+
     try:
         report = run_mod.run_lifecycle(
             target=target,
             work_item=args.work_item,
-            port_factory=_make_port_factory(trail_path, args.work_item, answers, resolved_commit),
+            port_factory=port_factory,
             forge=forge,
             commit=resolved_commit,
             pr_number=args.pr_number,
@@ -287,11 +401,20 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 0
     if report.stop_reason == "paused":
         paused = report.stages[-1]
-        print(
-            f"run: paused at {paused.stage!r} awaiting a human decision — re-run this same "
-            f"command with --work-item {report.work_item} --commit {report.commit} and "
-            f"--answer {paused.stage}=<option> to continue"
-        )
+        if args.adapter == "paperclip":
+            print(
+                f"run: paused at {paused.stage!r} — a real interaction is now open on "
+                f"--paperclip-issue-id {args.paperclip_issue_id!r}; once a human answers it "
+                f"there, re-run this same command with --work-item {report.work_item} --commit "
+                f"{report.commit} --adapter paperclip --paperclip-issue-id "
+                f"{args.paperclip_issue_id!r} (unchanged, no --answer) to continue"
+            )
+        else:
+            print(
+                f"run: paused at {paused.stage!r} awaiting a human decision — re-run this same "
+                f"command with --work-item {report.work_item} --commit {report.commit} and "
+                f"--answer {paused.stage}=<option> to continue"
+            )
         return 2
     stopped = report.stages[-1]
     print(f"run: stopped — {stopped.stage!r} did not pass its gate (outcome={stopped.outcome})")
@@ -328,7 +451,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser(
         "run",
-        help="run all seven lifecycle stages end to end against the fake orchestration adapter",
+        help="run all seven lifecycle stages end to end against a selectable orchestration adapter",
         description=(
             "Drives discovery -> requirements -> architecture -> implementation -> verification "
             "-> release -> outcomes, in that order, against the existing stage runners "
@@ -337,14 +460,18 @@ def build_parser() -> argparse.ArgumentParser:
             "commit it was closed for; a --work-item re-run at a different commit refuses outright "
             "(exit 3) rather than reporting someone else's evidence as this commit's own "
             "(PRO-49) — use a new --work-item to run a different candidate. A stage with a "
-            "required human decision pauses the run (exit 2) unless --answer supplies this call's "
-            "decision for it; re-running the same command with that decision now answered, at the "
-            "SAME commit, resumes from where it paused, rather than starting over. A gate that "
-            "does not pass (fail or blocked) stops the run (exit 1). Runs against the fake "
-            "orchestration adapter and a fake forge — no network, no real PR or CI. "
+            "required human decision pauses the run (exit 2). With --adapter fake (default), "
+            "--answer supplies this call's decision for it immediately; re-running the same "
+            "command with that decision now answered, at the SAME commit, resumes from where it "
+            "paused. With --adapter paperclip (PRO-44), the pause opens a real interaction on "
+            "--paperclip-issue-id instead, --answer is refused, and a human answers on that issue "
+            "before the same command, re-run unchanged, picks it up — see --adapter's own help. A "
+            "gate that does not pass (fail or blocked) stops the run (exit 1). The forge stays "
+            "fake regardless of --adapter — no real PR or CI in this slice. "
             "Exit codes: 0 complete, 1 a gate did not pass or bad command-line input (--answer, "
-            "--commit), 2 paused awaiting a human decision, 3 an unexpected error — a corrupt "
-            "evidence trail, or a --commit that disagrees with this work item's trail — distinct "
+            "--commit, --adapter/--paperclip-issue-id), 2 paused awaiting a human decision, 3 an "
+            "unexpected error — a corrupt evidence trail, a --commit that disagrees with this "
+            "work item's trail, or the paperclip adapter failing to reach Paperclip — distinct "
             "from an orderly stop."
         ),
     )
@@ -373,12 +500,33 @@ def build_parser() -> argparse.ArgumentParser:
         "--answer", action="append", default=[], metavar="STAGE=OPTION",
         help=(
             "answer a stage's pending human decision, e.g. requirements=approve or "
-            "release=approve (repeatable; see --help output above for when this is needed)"
+            "release=approve (repeatable; see --help output above for when this is needed). "
+            "Only valid with --adapter fake (default) — refused with --adapter paperclip."
         ),
     )
     p_run.add_argument(
         "--generated-at", default=None,
         help="RFC 3339 timestamp stamped on the outcomes stage's embedded ledger (default: now)",
+    )
+    p_run.add_argument(
+        "--adapter", choices=["fake", "paperclip"], default="fake",
+        help=(
+            "orchestration adapter the requirements and release pauses go through (PRO-44). "
+            "'fake' (default): in-memory, no network, answered via --answer. 'paperclip': opens "
+            "real interactions on --paperclip-issue-id against a live Paperclip instance "
+            "(reads PAPERCLIP_API_URL, PAPERCLIP_API_KEY, PAPERCLIP_COMPANY_ID from the "
+            "environment; stops with a non-zero exit and no fallback if it cannot reach "
+            "Paperclip) — a human answers on that issue, and re-running this same command, "
+            "unchanged, picks the answer up. The forge stays fake either way: no real PR or CI "
+            "in this slice (see README's 'known limitation')."
+        ),
+    )
+    p_run.add_argument(
+        "--paperclip-issue-id", default=None, metavar="ISSUE_ID",
+        help=(
+            "the Paperclip issue every decision this run opens is posted to and polled from. "
+            "Required with, and only valid with, --adapter paperclip."
+        ),
     )
     p_run.set_defaults(func=cmd_run)
 

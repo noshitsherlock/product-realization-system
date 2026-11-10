@@ -206,8 +206,55 @@ visible, not building an undo for a trail that is append-only on purpose); the m
 is to re-run with a **different `--work-item`**, which starts a fresh trail scope with no
 decision recorded against it.
 
-This slice runs against the fake orchestration adapter and a fake forge (no network, no real PR
-or CI) — wiring a real adapter is a later slice's job, not this command's.
+By default this runs against the fake orchestration adapter and a fake forge (no network, no
+real PR or CI) — `--answer` is how a test or a demo stands in for a human.
+
+## Reaching a real inbox: `--adapter paperclip` (PRO-44)
+
+`--adapter paperclip --paperclip-issue-id <issue>` switches the two human-decision pauses
+(`requirements`, `release`) from the in-memory fake to `adapters/paperclip/adapter.py`'s
+`PaperclipAdapter`, wired against the real control plane
+(`adapters/paperclip/transport.py`'s `HttpPaperclipTransport`):
+
+```
+bin/delivery run --target <path> --work-item <id> --adapter paperclip \
+  --paperclip-issue-id <a real Paperclip issue id>
+```
+
+A fresh run reaches `requirements`, opens a **real interaction** on that issue over HTTP, and
+pauses (exit `2`) — there is nothing to `--answer` on the command line against this adapter
+(`--answer` is refused outright if given with `--adapter paperclip`, before anything is written,
+rather than being silently ignored: it has no meaning once an actual human is the one answering).
+A human answers the interaction on the Paperclip issue itself; re-running the **exact same
+command** — same `--work-item`, same `--commit`, same `--adapter paperclip
+--paperclip-issue-id` — polls that answer, resumes from `requirements`, and carries on to
+`release`, which opens its own real interaction on the same issue the same way.
+
+**No silent fallback.** `HttpPaperclipTransport` reads `PAPERCLIP_API_URL`, `PAPERCLIP_API_KEY`
+and `PAPERCLIP_COMPANY_ID` from the environment at call time and raises, naming the missing
+variable (never a value), if one is absent; any failure to reach the real control plane — a
+missing credential, a non-2xx response, an interaction that reached a terminal state with no
+answer — propagates up through this command's existing catch-all and exits `3`, the same code a
+corrupt evidence trail already does. This adapter never substitutes `FakeAdapter` on failure and
+never records a `pass` it could not honestly obtain; `tools/test_delivery_run.py`'s
+`case_adapter_paperclip_fails_closed_with_no_credentials_rather_than_falling_back_to_fake` plants
+exactly this failure (no credentials in the environment) and checks the exit code, the error
+text, and that `requirements` — the stage that actually needed Paperclip — never records a
+`stage.exited` the way it would if something had quietly answered on a human's behalf.
+
+**Known limitation, stated plainly rather than smoothed over: the forge stays fake in this
+slice, regardless of `--adapter`.** `verification`'s "is CI green on the head commit" check
+still runs against `FakeForge`, pre-scripted to report success — there is no real pull request
+and no real GitHub Actions run behind it yet. A real-repository pilot with a real forge is Slice
+C, deferred by board decision until the orchestration slice (this one) and the `run` slice
+(PRO-43) have both been demonstrated working; this command does not quietly weaken `verification`
+to make a real repository unnecessary, and does not pull Slice C's scope in to compensate.
+
+`adapters/paperclip/adapter.py`'s own fix note (PRO-44) is worth restating here because it is
+easy to get wrong by analogy with `--work-item`: every decision this wiring opens goes to the
+**one** issue named by `--paperclip-issue-id`, regardless of `--work-item` — `work_item` is a
+delivery-lifecycle label that scopes trail entries, not a Paperclip concept, and this command
+never calls `create_work_item` to mint a separate issue per stage or per work item.
 
 ## What is deliberately not here yet
 

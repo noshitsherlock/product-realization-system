@@ -795,6 +795,55 @@ def case_retry_across_runs_opens_one_decision_on_the_platform(tmp: Path) -> None
     )
 
 
+def case_paperclip_targets_configured_issue_regardless_of_lifecycle_work_item(tmp: Path) -> None:
+    """PRO-44: `delivery run` wires this adapter in by giving it one `issue_id` at construction
+    and then driving it through `delivery.stage_runner.run_stage`, which calls
+    `open_human_decision(..., work_item=work_item, ...)` with the delivery-lifecycle work item
+    string (`--work-item`, `"run"` by default) on every call — that argument is
+    `OrchestrationPort`'s own generic contract (a trail-scoping label), not a Paperclip concept,
+    and nothing in this wiring ever calls `create_work_item` to mint a real per-stage issue
+    (PRO-44's explicit non-goals: no second forge, no mirroring evidence).
+
+    Before PRO-44, `_do_open_human_decision`/`_do_resume_human_decision` read that argument as
+    an issue-id override (`work_item or self._issue_id` / `handle.work_item or self._issue_id`),
+    so every decision this wiring opens would have been sent to whatever string `--work-item`
+    happened to be, never to the one issue `delivery run --paperclip-issue-id` actually names.
+    This plants exactly that shape — a non-None `work_item` that is not a real issue id — and
+    checks the platform call still lands on the configured issue. Reverting the adapter's fix
+    (restoring `work_item or self._issue_id` / `handle.work_item or self._issue_id`) makes this
+    case fail, with the stub's recorded issue id `"run"` instead of `"issue-root"`."""
+    trail_path = tmp / "trail.jsonl"
+    transport = StubTransport()
+    port = PaperclipAdapter(
+        transport=transport,
+        issue_id="issue-root",
+        trail_path=trail_path,
+        project="contract-case",
+        run="run-1",
+        core_version="0.0.0-test",
+    )
+    handle = port.open_human_decision(
+        request_key="attempt-work-item-is-not-an-issue",
+        prompt="Approve?",
+        options=[DecisionOption(id="approve", label="Approve")],
+        work_item="run",  # delivery's own --work-item default — never a Paperclip issue id
+        stage="requirements",
+    )
+    record(
+        transport._decision_issue_ids.get(handle.id) == "issue-root",  # noqa: SLF001
+        "paperclip: open_human_decision targets the configured issue_id even when a non-None, "
+        "non-issue work_item is supplied",
+        f"got {transport._decision_issue_ids.get(handle.id)!r}",
+    )
+    answer = port.resume_human_decision(handle)
+    record(
+        answer is not None,
+        "paperclip: resume_human_decision polls the same configured issue the decision was "
+        "opened against, and resolves it",
+        str(answer),
+    )
+
+
 def case_paperclip_refuses_to_pretend_it_can_block(tmp: Path) -> None:
     """The M1-3 finding, now a control instead of a docstring: an adapter whose platform
     answers on a later run must refuse `await_human_decision` rather than degrade into a
@@ -864,6 +913,9 @@ def main() -> int:
         case_an_earlier_approval_cannot_satisfy_a_later_attempt(tmp / "stale-approval")
         (tmp / "retry-on-platform").mkdir()
         case_retry_across_runs_opens_one_decision_on_the_platform(tmp / "retry-on-platform")
+
+        (tmp / "pc-issue-targeting").mkdir()
+        case_paperclip_targets_configured_issue_regardless_of_lifecycle_work_item(tmp / "pc-issue-targeting")
 
         (tmp / "pc-no-block").mkdir()
         case_paperclip_refuses_to_pretend_it_can_block(tmp / "pc-no-block")

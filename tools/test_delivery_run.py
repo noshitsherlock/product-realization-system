@@ -27,6 +27,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -683,6 +684,126 @@ def case_an_eager_answer_at_the_same_commit_still_fires_and_completes_the_run() 
             record(exited is not None and exited.get("outcome") == "pass", f"{stage} exited pass", exited)
 
 
+def case_adapter_paperclip_requires_a_paperclip_issue_id() -> None:
+    """PRO-44 AC1: selecting the paperclip adapter without naming the target issue is a
+    command-line mistake, not a run that proceeds against nothing. Refused before anything
+    touches the trail or the network."""
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp)
+        code, out = _run_cli(
+            ["run", "--target", str(target), "--work-item", "wi-pc-no-issue", "--adapter", "paperclip"]
+        )
+        record(
+            code == 1, "missing --paperclip-issue-id with --adapter paperclip is refused, exit 1",
+            f"code={code} output={out!r}",
+        )
+        record("--paperclip-issue-id" in out, "the error names the missing option", out)
+        record(
+            not (target / run_mod.TRAIL_REL).exists(),
+            "nothing is written to the trail before this check runs", out,
+        )
+
+
+def case_paperclip_issue_id_requires_adapter_paperclip() -> None:
+    """The reverse mistake: naming an issue id without selecting the adapter that would use it
+    is refused rather than silently ignored by the default (fake) adapter."""
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp)
+        code, out = _run_cli(
+            [
+                "run", "--target", str(target), "--work-item", "wi-pc-stray-issue",
+                "--paperclip-issue-id", "some-issue",
+            ]
+        )
+        record(
+            code == 1, "--paperclip-issue-id with the default (fake) adapter is refused, exit 1",
+            f"code={code} output={out!r}",
+        )
+        record("--adapter paperclip" in out, "the error names what --paperclip-issue-id requires", out)
+
+
+def case_answer_is_refused_with_adapter_paperclip() -> None:
+    """`--answer` injects an answer into `FakeAdapter`'s own sidecar file (ADR-0002 amendment) —
+    it has no meaning against a real control plane, where a human answers the interaction
+    itself, not this command line. Accepting it silently would either be ignored (confusing) or
+    imply the CLI could speak for a human it never asked; refused instead, before anything
+    touches the trail."""
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp)
+        code, out = _run_cli(
+            [
+                "run", "--target", str(target), "--work-item", "wi-pc-answer",
+                "--adapter", "paperclip", "--paperclip-issue-id", "some-issue",
+                "--answer", "requirements=approve",
+            ]
+        )
+        record(code == 1, "--answer with --adapter paperclip is refused, exit 1", f"code={code} output={out!r}")
+        record("--answer" in out and "paperclip" in out, "the error explains why", out)
+        record(
+            not (target / run_mod.TRAIL_REL).exists(),
+            "nothing is written to the trail before this check runs", out,
+        )
+
+
+def case_adapter_paperclip_fails_closed_with_no_credentials_rather_than_falling_back_to_fake() -> None:
+    """PRO-44 AC5: if the paperclip adapter cannot reach Paperclip, the run must stop with a
+    clear, non-zero exit — never fall back to `FakeAdapter`, and never record a pass it could
+    not obtain. This plants the simplest version of "cannot reach Paperclip" (no credentials at
+    all in the environment) and checks all three things that distinguish failing closed from a
+    silent fallback: the exit code, that the error names the missing variable (not a value, and
+    not a confusing traceback), and that the stage which actually needed Paperclip never exits —
+    because a fallback to `FakeAdapter` would have auto-answered it and let the run complete."""
+    env_backup = {k: os.environ.get(k) for k in ("PAPERCLIP_API_URL", "PAPERCLIP_API_KEY", "PAPERCLIP_COMPANY_ID")}
+    for k in env_backup:
+        os.environ.pop(k, None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            work_item = "wi-pc-no-creds"
+            code, out = _run_cli(
+                [
+                    "run", "--target", str(target), "--work-item", work_item,
+                    "--adapter", "paperclip", "--paperclip-issue-id", "throwaway-issue",
+                ]
+            )
+            record(
+                code == 3, "no credentials: the run fails closed with exit 3, not a silent success",
+                f"code={code} output={out!r}",
+            )
+            record(
+                "PAPERCLIP_API_URL" in out and "not set" in out,
+                "the error names the missing environment variable, not a credential value", out,
+            )
+            events = _events(target / run_mod.TRAIL_REL)
+            record(
+                _exited(events, "discovery", work_item) is not None,
+                "discovery, which needs no human decision, still completed for real before the "
+                "failure — the trail is not corrupted, just incomplete",
+                events,
+            )
+            record(
+                _exited(events, "requirements", work_item) is None,
+                "requirements — the stage that actually needed Paperclip — never recorded a "
+                "stage.exited; a fallback to FakeAdapter would have auto-answered it and let the "
+                "run complete",
+                events,
+            )
+            discovery_events = [e for e in events if e.get("stage") == "discovery"]
+            record(
+                bool(discovery_events) and all(e.get("project") == "delivery-run" for e in discovery_events),
+                "evidence was stamped with the paperclip composition root's project key, not "
+                "FakeAdapter's own 'fake-project' default — confirming this ran against the real "
+                "adapter wiring, not a silent fallback",
+                discovery_events,
+            )
+    finally:
+        for k, v in env_backup.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 CASES = [
     case_one_invocation_completes_all_seven_stages_with_answers_supplied_up_front,
     case_resume_after_pause_does_not_redo_completed_stages_or_reask_answered_decisions,
@@ -699,6 +820,10 @@ CASES = [
     case_a_changed_candidate_mid_trail_is_rejected_before_any_new_commit_evidence_is_written,
     case_an_eager_answer_for_a_pending_decision_is_commit_bound_before_it_writes_the_sidecar,
     case_an_eager_answer_at_the_same_commit_still_fires_and_completes_the_run,
+    case_adapter_paperclip_requires_a_paperclip_issue_id,
+    case_paperclip_issue_id_requires_adapter_paperclip,
+    case_answer_is_refused_with_adapter_paperclip,
+    case_adapter_paperclip_fails_closed_with_no_credentials_rather_than_falling_back_to_fake,
 ]
 
 

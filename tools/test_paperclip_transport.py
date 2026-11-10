@@ -87,9 +87,11 @@ class FakeUrlopen:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
-        self._responses: dict[tuple[str, str], tuple[int, dict[str, Any] | None]] = {}
+        self._responses: dict[tuple[str, str], tuple[int, dict[str, Any] | list[Any] | None]] = {}
 
-    def script(self, method: str, path: str, *, status: int = 200, body: dict[str, Any] | None = None) -> None:
+    def script(
+        self, method: str, path: str, *, status: int = 200, body: dict[str, Any] | list[Any] | None = None
+    ) -> None:
         self._responses[(method, path)] = (status, body)
 
     def __call__(self, request: urllib.request.Request, timeout: float | None = None) -> FakeResponse:
@@ -280,6 +282,27 @@ def case_create_decision_idempotency_key_follows_the_request_key(fake: FakeUrlop
 
 @with_fake_transport
 def case_poll_decision_pending(fake: FakeUrlopen) -> None:
+    """`GET /api/issues/:issueId/interactions` returns a bare JSON array (PRO-44, 2026-11-10,
+    verified live) — every fixture in this section scripts that shape now, not
+    `{"interactions": [...]}`. `case_poll_decision_tolerates_dict_wrapped_listing` below is the
+    one case still exercising the dict-wrapped fallback, which this transport tolerates but has
+    never actually observed."""
+    fake.script(
+        "GET",
+        "/api/issues/issue-1/interactions",
+        body=[{"id": "interaction-1", "status": "pending"}],
+    )
+    transport = HttpPaperclipTransport()
+    result = transport.poll_decision(decision_id="interaction-1", issue_id="issue-1")
+    record(result is None, "poll_decision returns None while pending")
+
+
+@with_fake_transport
+def case_poll_decision_tolerates_dict_wrapped_listing(fake: FakeUrlopen) -> None:
+    """The one case for the fallback branch (PRO-44): `{"interactions": [...]}` has never been
+    observed against the real control plane (the verified shape is the bare array every other
+    case in this section now scripts), but `poll_decision` tolerates it rather than crashing if
+    some other listing variant ever wraps it that way."""
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
@@ -287,7 +310,7 @@ def case_poll_decision_pending(fake: FakeUrlopen) -> None:
     )
     transport = HttpPaperclipTransport()
     result = transport.poll_decision(decision_id="interaction-1", issue_id="issue-1")
-    record(result is None, "poll_decision returns None while pending")
+    record(result is None, "poll_decision also accepts a dict-wrapped {'interactions': [...]} listing")
 
 
 def _answered_interaction(
@@ -323,14 +346,12 @@ def case_poll_decision_answered_real_persisted_shape(fake: FakeUrlopen) -> None:
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={
-            "interactions": [
-                _answered_interaction(
-                    answers=[{"questionId": "decision", "optionIds": ["approve"]}],
-                    resolved_by_user_id="local-board",
-                )
-            ]
-        },
+        body=[
+            _answered_interaction(
+                answers=[{"questionId": "decision", "optionIds": ["approve"]}],
+                resolved_by_user_id="local-board",
+            )
+        ],
     )
     transport = HttpPaperclipTransport()
     result = transport.poll_decision(decision_id="interaction-1", issue_id="issue-1")
@@ -347,14 +368,12 @@ def case_poll_decision_answered_resolved_by_agent(fake: FakeUrlopen) -> None:
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={
-            "interactions": [
-                _answered_interaction(
-                    answers=[{"questionId": "decision", "optionIds": ["reject"]}],
-                    resolved_by_agent_id="agent-42",
-                )
-            ]
-        },
+        body=[
+            _answered_interaction(
+                answers=[{"questionId": "decision", "optionIds": ["reject"]}],
+                resolved_by_agent_id="agent-42",
+            )
+        ],
     )
     transport = HttpPaperclipTransport()
     result = transport.poll_decision(decision_id="interaction-1", issue_id="issue-1")
@@ -369,17 +388,15 @@ def case_poll_decision_answer_matched_by_question_id(fake: FakeUrlopen) -> None:
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={
-            "interactions": [
-                _answered_interaction(
-                    answers=[
-                        {"questionId": "some-other-question", "optionIds": ["decoy"]},
-                        {"questionId": "decision", "optionIds": ["approve"]},
-                    ],
-                    resolved_by_user_id="local-board",
-                )
-            ]
-        },
+        body=[
+            _answered_interaction(
+                answers=[
+                    {"questionId": "some-other-question", "optionIds": ["decoy"]},
+                    {"questionId": "decision", "optionIds": ["approve"]},
+                ],
+                resolved_by_user_id="local-board",
+            )
+        ],
     )
     transport = HttpPaperclipTransport()
     result = transport.poll_decision(decision_id="interaction-1", issue_id="issue-1")
@@ -394,14 +411,12 @@ def case_poll_decision_answer_wrong_question_id_rejected(fake: FakeUrlopen) -> N
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={
-            "interactions": [
-                _answered_interaction(
-                    answers=[{"questionId": "some-other-question", "optionIds": ["approve"]}],
-                    resolved_by_user_id="local-board",
-                )
-            ]
-        },
+        body=[
+            _answered_interaction(
+                answers=[{"questionId": "some-other-question", "optionIds": ["approve"]}],
+                resolved_by_user_id="local-board",
+            )
+        ],
     )
     transport = HttpPaperclipTransport()
     try:
@@ -420,14 +435,12 @@ def case_poll_decision_answer_multiple_option_ids_rejected(fake: FakeUrlopen) ->
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={
-            "interactions": [
-                _answered_interaction(
-                    answers=[{"questionId": "decision", "optionIds": ["approve", "reject"]}],
-                    resolved_by_user_id="local-board",
-                )
-            ]
-        },
+        body=[
+            _answered_interaction(
+                answers=[{"questionId": "decision", "optionIds": ["approve", "reject"]}],
+                resolved_by_user_id="local-board",
+            )
+        ],
     )
     transport = HttpPaperclipTransport()
     try:
@@ -439,25 +452,30 @@ def case_poll_decision_answer_multiple_option_ids_rejected(fake: FakeUrlopen) ->
 
 @with_fake_transport
 def case_poll_decision_withdrawn_is_cancelled(fake: FakeUrlopen) -> None:
+    """PRO-44, 2026-11-10, verified live: a withdrawn interaction's top-level `status` is
+    `"cancelled"`, not `"withdrawn"` — opening and withdrawing a real interaction and reading
+    the listing back is what caught this. Before the fix, this fixture scripted `status:
+    "withdrawn"` (a guess, like the listing shape above), which made the dedicated withdrawal
+    branch pass against a status value the real server never sends; `poll_decision` now reads
+    `result.outcome` instead, which is where the server actually carries it."""
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={
-            "interactions": [
-                {"id": "interaction-1", "status": "withdrawn", "result": {"outcome": "withdrawn", "reason": "stale ask"}}
-            ]
-        },
+        body=[
+            {"id": "interaction-1", "status": "cancelled", "result": {"outcome": "withdrawn", "reason": "stale ask"}}
+        ],
     )
     transport = HttpPaperclipTransport()
     try:
         transport.poll_decision(decision_id="interaction-1", issue_id="issue-1")
-        record(False, "poll_decision raises on a withdrawn (cancelled) decision")
+        record(False, "poll_decision raises on a withdrawn (status 'cancelled', outcome 'withdrawn') decision")
     except RuntimeError as exc:
         message = str(exc)
         record("withdrawn" in message, "poll_decision names withdrawal in its error", message)
-        # Distinguishes the dedicated withdrawn branch from the generic terminal-status
-        # fallback: both messages happen to contain the word "withdrawn" (the fallback
-        # interpolates `status!r`), but only the dedicated branch surfaces the reason.
+        # Distinguishes the dedicated withdrawal branch (reads result.outcome) from the generic
+        # terminal-status fallback (reads status) — both messages happen to contain the word
+        # "withdrawn" if the fallback fires on this fixture's outcome, but only the dedicated
+        # branch surfaces the reason.
         record("stale ask" in message, "poll_decision surfaces the withdrawal reason, not just the status", message)
 
 
@@ -466,7 +484,7 @@ def case_poll_decision_issue_closed_is_expired(fake: FakeUrlopen) -> None:
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={"interactions": [{"id": "interaction-1", "status": "issue_closed", "result": {"outcome": "issue_closed"}}]},
+        body=[{"id": "interaction-1", "status": "cancelled", "result": {"outcome": "issue_closed"}}],
     )
     transport = HttpPaperclipTransport()
     try:
@@ -478,7 +496,7 @@ def case_poll_decision_issue_closed_is_expired(fake: FakeUrlopen) -> None:
 
 @with_fake_transport
 def case_poll_decision_not_found(fake: FakeUrlopen) -> None:
-    fake.script("GET", "/api/issues/issue-1/interactions", body={"interactions": []})
+    fake.script("GET", "/api/issues/issue-1/interactions", body=[])
     transport = HttpPaperclipTransport()
     try:
         transport.poll_decision(decision_id="interaction-missing", issue_id="issue-1")
@@ -492,7 +510,7 @@ def case_poll_decision_answered_with_unparseable_result(fake: FakeUrlopen) -> No
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={"interactions": [{"id": "interaction-1", "status": "answered", "result": {"outcome": "answered"}}]},
+        body=[{"id": "interaction-1", "status": "answered", "result": {"outcome": "answered"}}],
     )
     transport = HttpPaperclipTransport()
     try:
@@ -507,14 +525,12 @@ def case_poll_decision_answer_missing_option_ids(fake: FakeUrlopen) -> None:
     fake.script(
         "GET",
         "/api/issues/issue-1/interactions",
-        body={
-            "interactions": [
-                _answered_interaction(
-                    answers=[{"questionId": "decision", "optionIds": []}],
-                    resolved_by_user_id="local-board",
-                )
-            ]
-        },
+        body=[
+            _answered_interaction(
+                answers=[{"questionId": "decision", "optionIds": []}],
+                resolved_by_user_id="local-board",
+            )
+        ],
     )
     transport = HttpPaperclipTransport()
     try:
@@ -570,6 +586,7 @@ CASES = [
     case_create_decision_request_shape,
     case_create_decision_idempotency_key_follows_the_request_key,
     case_poll_decision_pending,
+    case_poll_decision_tolerates_dict_wrapped_listing,
     case_poll_decision_answered_real_persisted_shape,
     case_poll_decision_answered_resolved_by_agent,
     case_poll_decision_answer_matched_by_question_id,

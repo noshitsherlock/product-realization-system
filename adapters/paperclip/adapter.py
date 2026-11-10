@@ -72,11 +72,27 @@ class PaperclipAdapter(OrchestrationPort):
         our trail: two runs retrying one attempt leave the human one card to answer, and a
         fresh attempt after rework gets a new card even though it reads identically to the
         one they approved last week (PRO-18).
+
+        Always targets `self._issue_id`, never `work_item` (PRO-44). The two are different
+        concepts that happen to share a parameter name: `work_item` here is
+        `OrchestrationPort`'s own `work_item or self._current_work_item` — a delivery-lifecycle
+        label such as `--work-item run` that scopes trail entries, carried through unchanged
+        from whatever string `delivery.stage_runner.run_stage` was given. It is never a
+        Paperclip issue id in this slice, because nothing in this wiring calls
+        `create_work_item` to mint one (PRO-44's explicit non-goals: no second forge, no
+        mirroring evidence). Honouring `work_item` as an issue-id override — the pre-PRO-44
+        shape of this method — would have sent every decision to whatever string
+        `--work-item` happened to be (`"run"` by default), not to the one Paperclip issue
+        `delivery run --paperclip-issue-id` actually names. `tools/test_orchestration_port.py`'s
+        `case_paperclip_targets_configured_issue_regardless_of_lifecycle_work_item` plants that
+        regression and confirms it is caught. A future caller that *does* mint per-stage
+        Paperclip sub-issues via `create_work_item` would need a different mechanism than this
+        parameter to route to them — not this one, which the port contract defines as
+        lifecycle-scoping, not platform-targeting.
         """
         options_payload = [{"id": o.id, "label": o.label} for o in options]
-        issue = work_item or self._issue_id
         return self._transport.create_decision(
-            issue_id=issue, prompt=prompt, options=options_payload, request_key=request_key
+            issue_id=self._issue_id, prompt=prompt, options=options_payload, request_key=request_key
         )
 
     def _do_resume_human_decision(self, handle: DecisionHandle) -> HumanDecision | None:
@@ -89,9 +105,15 @@ class PaperclipAdapter(OrchestrationPort):
         is amended and this is the adapter against the amended contract. The sleep loop,
         its `poll_interval_seconds`/`timeout_seconds` constructor arguments, and the
         TimeoutError they raised are all gone — there is nothing left to time out.
+
+        Always targets `self._issue_id`, never `handle.work_item` — same reasoning as
+        `_do_open_human_decision` above, and it has to agree with that method: `poll_decision`
+        only looks a decision up within the issue it was opened against (the real listing
+        endpoint is issue-scoped), so resuming against a different issue than the one the
+        matching `create_decision` call used would raise "not found" there, not silently
+        resolve to the wrong thing.
         """
-        issue = handle.work_item or self._issue_id
-        result = self._transport.poll_decision(decision_id=handle.id, issue_id=issue)
+        result = self._transport.poll_decision(decision_id=handle.id, issue_id=self._issue_id)
         if result is None:
             return None
         return HumanDecision(

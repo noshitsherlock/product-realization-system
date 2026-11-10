@@ -88,6 +88,38 @@ option ids. Both of the things that can go wrong, did:
 The key is now derived from the caller's `request_key` and the issue id, and from nothing
 else. Wording is no longer identity: two attempts that read identically are two cards, and one
 attempt retried from ten runs is one card.
+
+## `GET /api/issues/:issueId/interactions`'s real response shape (PRO-44, 2026-11-10)
+
+Two more guesses, caught the same way the PRO-4 finding above was caught — not by a unit test
+(every existing fixture for this call scripted the guess, so they all passed), but by
+`delivery run --adapter paperclip` actually reaching this endpoint for the first time, against
+this company's own live control plane, while proving PRO-44's acceptance criteria:
+
+1. **The listing response is a bare JSON array**, not `{"interactions": [...]}`. `poll_decision`
+   called `listing.get("interactions", ...)` unconditionally, which raised `AttributeError:
+   'list' object has no attribute 'get'` the moment a real decision needed resuming — the very
+   first time any code in this repository parsed a real response from this endpoint.
+   `isinstance(listing, list)` is now checked before indexing it either way; the dict-wrapped
+   shape is kept as a tolerated fallback, not because it has been seen, but because tolerating it
+   costs nothing.
+2. **A withdrawn interaction's top-level `status` is `"cancelled"`, not `"withdrawn"`** — verified
+   by opening and withdrawing a real interaction and reading back exactly what the server
+   recorded. `"withdrawn"` is one of several values `result.outcome` can hold for that same
+   `status: "cancelled"` (alongside `rejected`, `issue_closed`, `superseded_by_comment`, and
+   `stale_target` — `api-reference.md`'s own outcome list for `request_confirmation`/
+   `request_checkbox_confirmation`, which `ask_user_questions` resolves through the same
+   mechanism). `poll_decision`'s specific, reason-carrying withdrawal message checked the old,
+   unverified `status` value and was therefore unreachable for a real withdrawal; it now checks
+   `result.outcome`, where the server actually carries it.
+
+Neither gap was reachable by `tools/test_paperclip_transport.py` on its own: both tests at the
+time scripted the same guessed shapes this fix corrects, which is exactly the "a stub that
+replaces this class can never catch this class getting the wire contract wrong" risk this
+module's own docstring already names as the reason `HttpPaperclipTransport` gets its own test
+file driven against fixtures rather than only the port's stub-transport contract suite. The
+fixtures are corrected to the verified shapes; the port contract suite (`tools/
+test_orchestration_port.py`) still never makes a network call, by design.
 """
 
 from __future__ import annotations
@@ -232,7 +264,14 @@ class HttpPaperclipTransport:
 
     def poll_decision(self, *, decision_id: str, issue_id: str) -> dict[str, Any] | None:
         listing = self._request("GET", f"/api/issues/{issue_id}/interactions")
-        interactions = listing.get("interactions", listing if isinstance(listing, list) else [])
+        # PRO-44, 2026-11-10 — see this module's docstring: the real endpoint returns a bare
+        # JSON array, not `{"interactions": [...]}`. `listing.get(...)` on that array raised
+        # AttributeError the first time this transport was ever driven against a live control
+        # plane (`delivery run --adapter paperclip`'s own first real decision, resuming after
+        # the eager second call `delivery.run.run_lifecycle` always makes). The dict-wrapped
+        # shape is kept as a tolerated fallback — never observed against the real server, but
+        # cheap to keep if some other listing variant ever wraps it.
+        interactions = listing if isinstance(listing, list) else listing.get("interactions", [])
         interaction = next((i for i in interactions if i.get("id") == decision_id), None)
         if interaction is None:
             raise RuntimeError(f"adapters.paperclip: decision {decision_id!r} was not found")
@@ -242,15 +281,26 @@ class HttpPaperclipTransport:
             return None
         if status == "answered":
             return self._parse_answered_result(decision_id, interaction)
-        if status == "withdrawn":
-            reason = (interaction.get("result") or {}).get("reason")
+
+        # PRO-44, 2026-11-10: a withdrawn interaction's top-level `status` is `"cancelled"`, not
+        # `"withdrawn"` — verified live by opening and withdrawing a real interaction. `"withdrawn"`
+        # is `result.outcome`, alongside `rejected`, `issue_closed`, `superseded_by_comment`, and
+        # `stale_target` for the same `status: "cancelled"` (api-reference.md's own list of
+        # `request_confirmation`/`request_checkbox_confirmation` outcomes, which `ask_user_questions`
+        # shares the resolution shape with). Checking the old, unverified `status == "withdrawn"`
+        # was dead code: a real withdrawal always fell through to the generic branch below instead
+        # of the specific, reason-carrying message this exists to give.
+        result = interaction.get("result") or {}
+        outcome = result.get("outcome")
+        if outcome == "withdrawn":
+            reason = result.get("reason")
             raise RuntimeError(
                 f"adapters.paperclip: decision {decision_id!r} was withdrawn"
                 + (f" ({reason})" if reason else "")
             )
         raise RuntimeError(
             f"adapters.paperclip: decision {decision_id!r} reached terminal status {status!r} "
-            "without an answer (issue closed, or the interaction expired)"
+            f"(outcome {outcome!r}) without an answer (issue closed, rejected, or otherwise expired)"
         )
 
     def _parse_answered_result(self, decision_id: str, interaction: dict[str, Any]) -> dict[str, Any]:
