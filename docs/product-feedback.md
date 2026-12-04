@@ -188,3 +188,9 @@ Verified integration fixes include model-free retirement, compatibility for olde
 After a successful NoShitSherlock publication, “Open draft pull request” looked like another creation action. The recorded receipt now says “Pull request created” and links to “View pull request”; the explanation points to GitHub for current status and Check GitHub for merge status. Creation controls stay hidden when a receipt exists. This changes presentation only and does not infer a live PR state from a historical publication receipt.
 
 Verification: both GitHub HTTP tests and JavaScript syntax check passed. Independent Chromium QA confirmed the receipt navigation link, hidden creation controls, restored publication controls for unpublished reviews, and historical receipt wording without live-state claims. The running dashboard serves the updated asset.
+
+### Dashboard journey review: open steering and clarity gaps
+
+The full-journey review found an approval-only proposed-scope screen: a misunderstood plan cannot be sent back for revision. Next implementation candidate: attributed change request on unapproved scope, durable proposal lineage, explicit planning capacity/cost, a fresh approval identity and stale-approval rejection; requesting revision must not start engineering. This gap is **open**, not completed by documentation.
+
+Two smaller open clarity gaps: the overview computes but does not render its recommendation, and guidance consequences are detached/hidden; completed NoShitSherlock work still displays red 11/11 capacity metadata, lengthy QA prose ahead of tabs and an unrelated persistent handoff notice on New project. Acceptance conditions and evidence limits are in the [flow review](dashboard-flow-review-2026-12-04.md). Forty-five independent workflow tests passed; the live desktop/narrow walkthrough did not rerun paid model delivery, native checks or real publication. No workflow behavior changed in this audit.
