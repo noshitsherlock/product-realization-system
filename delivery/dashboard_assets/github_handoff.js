@@ -122,7 +122,7 @@ function renderGitHubHandoff(refs, run) {
     for (const [name, input] of Object.entries(refs.fields)) input.value = value.defaults?.[name] || "";
   }
   refs.savedLocally = savedLocally;
-  setText(refs.status, value.status === "waiting" ? "Waiting for the current handoff step to finish" : value.receipt ? "Draft pull request recorded" : !savedLocally ? "Save the accepted version locally first" : value.status === "branch_published" ? "Branch published; create its draft pull request next" : value.can_reconcile ? "Publication needs inspection" : !value.configured || value.status === "needs_setup" ? "GitHub setup needed" : value.status === "unavailable" ? "GitHub handoff needs attention" : "Ready for a separate publication review");
+  setText(refs.status, value.status === "waiting" ? "Waiting for the current handoff step to finish" : value.receipt ? "Pull request created" : !savedLocally ? "Save the accepted version locally first" : value.status === "branch_published" ? "Branch published; create its draft pull request next" : value.can_reconcile ? "Publication needs inspection" : !value.configured || value.status === "needs_setup" ? "GitHub setup needed" : value.status === "unavailable" ? "GitHub handoff needs attention" : "Ready for a separate publication review");
   setText(refs.reason, value.reason || ""); refs.reason.hidden = !value.reason;
   setText(refs.help, Array.isArray(value.setup_help) ? value.setup_help.join(" ") : value.setup_help || ""); refs.help.hidden = !refs.help.textContent;
   refs.form.hidden = Boolean(value.receipt || value.can_reconcile || (!value.can_review && !value.operation?.active));
@@ -133,9 +133,9 @@ function renderGitHubHandoff(refs, run) {
     refs.receipt.dataset.signature = JSON.stringify(receipt); refs.receipt.replaceChildren();
     const url = receipt.url || receipt.pr_url || receipt.html_url;
     if (/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9][0-9]*$/.test(url || "")) {
-      const link = node("a", "button", "Open draft pull request"); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; refs.receipt.append(link);
+      const link = node("a", "button", "View pull request"); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; refs.receipt.append(link);
     }
-    refs.receipt.append(node("p", "small muted", "The recorded pull request contains your accepted commit. GitHub may have changed since this receipt; open it to see its current state. Merging and deployment remain separate."));
+    refs.receipt.append(node("p", "small muted", "Your pull request has already been created. View it on GitHub for its current status, or use Check GitHub below to check whether it has merged. Merging and deployment remain separate."));
   }
   renderGitHubReview(refs); updateGitHubButtons(refs);
 }

@@ -182,3 +182,9 @@ Implemented: exact owned-running-Future/job matching supplies neutral handoff pr
 Evidence: PR #26 brought password-vault run feedback: overloaded task presentation, stopped runs that could not be retired, planner coverage/clock ordering failures and repeated browser-failure guidance. Alignment with current main preserved the newer GitHub/local-sync/progress controls and newest-first history.
 
 Verified integration fixes include model-free retirement, compatibility for older reviewed browser plans, honest per-case browser outcomes, defensive consumed-failure guidance, and accurate historical/unconfirmed/owner/evidence-ready UI states. CI now executes the newer handoff/sync/progress tests. Guard exclusions are relative to the repository, preventing protected checkouts beneath `.git` ancestors from being silently skipped. Synthetic identity fixtures and named negative-contract exemptions preserve the existing core policies. See [independent review, actual observations and limits](pr-26-integration-qa.md).
+
+### Existing pull request link clarity
+
+After a successful NoShitSherlock publication, “Open draft pull request” looked like another creation action. The recorded receipt now says “Pull request created” and links to “View pull request”; the explanation points to GitHub for current status and Check GitHub for merge status. Creation controls stay hidden when a receipt exists. This changes presentation only and does not infer a live PR state from a historical publication receipt.
+
+Verification: both GitHub HTTP tests and JavaScript syntax check passed. Independent Chromium QA confirmed the receipt navigation link, hidden creation controls, restored publication controls for unpublished reviews, and historical receipt wording without live-state claims. The running dashboard serves the updated asset.
