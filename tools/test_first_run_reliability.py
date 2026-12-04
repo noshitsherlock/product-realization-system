@@ -262,10 +262,20 @@ class FirstRunReliabilityTests(unittest.TestCase):
         self.assertEqual(validate_plan(valid, generating=True, criteria=[CRITERION]), valid)
         for coverage in ([{'criterion': 'Unknown criterion', 'case_ids': ['case-1'], 'not_covered_reason': ''}],
                          [{'criterion': CRITERION, 'case_ids': ['unknown-case'], 'not_covered_reason': ''}],
-                         [{'criterion': CRITERION, 'case_ids': ['case-1'], 'not_covered_reason': 'Unsupported'}],
                          [{'criterion': CRITERION, 'case_ids': [], 'not_covered_reason': ''}]):
             with self.subTest(coverage=coverage), self.assertRaises(WorkError):
                 validate_plan(dict(valid, coverage=coverage), criteria=[CRITERION])
+        partial = dict(valid, coverage=[{'criterion': CRITERION, 'case_ids': ['case-1'], 'not_covered_reason': 'Narrow width not asserted.'}])
+        self.assertEqual(validate_plan(partial, generating=True, criteria=[CRITERION]), partial)
+        clock = step('clock_install', value=None)
+        visit = step('visit', value=None, path='/')
+        advance = step('clock_advance', value=None, count=1000)
+        raced = dict(valid, cases=[{'id': 'case-1', 'title': 'Countdown', 'steps': [clock, visit, advance, step()]}])
+        with self.assertRaises(WorkError) as error:
+            validate_plan(raced, generating=True, criteria=[CRITERION])
+        self.assertIn('Assert the resulting visible state first', str(error.exception))
+        settled = dict(valid, cases=[{'id': 'case-1', 'title': 'Countdown', 'steps': [clock, visit, step(), advance, step()]}])
+        self.assertEqual(validate_plan(settled, generating=True, criteria=[CRITERION]), settled)
         bad = plan_v2()
         bad['cases'][0]['steps'][0]['action'] = 'evaluate'
         with self.assertRaises(WorkError) as error:

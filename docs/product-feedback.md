@@ -175,3 +175,10 @@ The NoShitSherlock repository was separately created and connected after explici
 Evidence: NoShitSherlock PR #1 succeeded, but the operator saw publication attention before the dashboard worker finished and was unsure whether to click again. The saved intent reader correctly treated unknown unfinished work conservatively; the dashboard failed to distinguish its own active worker from that unknown case.
 
 Implemented: exact owned-running-Future/job matching supplies neutral handoff progress for local commits, GitHub publication and local sync. Protected phase hints bind to the current review/candidate/start time, and the client acknowledges submission immediately and disables repeats. Stale/foreign/completed jobs cannot conceal a genuine inspection state; receipts remain required for success. Independent paused-provider/HTTP/browser checks cover live and stopped cases. See [semantics](handoff-progress.md). No extra product publication or source update is part of this repair.
+
+
+### 2026-12-04 — Integrate colleague feedback without regressing current handoffs
+
+Evidence: PR #26 brought password-vault run feedback: overloaded task presentation, stopped runs that could not be retired, planner coverage/clock ordering failures and repeated browser-failure guidance. Alignment with current main preserved the newer GitHub/local-sync/progress controls and newest-first history.
+
+Verified integration fixes include model-free retirement, compatibility for older reviewed browser plans, honest per-case browser outcomes, defensive consumed-failure guidance, and accurate historical/unconfirmed/owner/evidence-ready UI states. CI now executes the newer handoff/sync/progress tests. Guard exclusions are relative to the repository, preventing protected checkouts beneath `.git` ancestors from being silently skipped. Synthetic identity fixtures and named negative-contract exemptions preserve the existing core policies. See [independent review, actual observations and limits](pr-26-integration-qa.md).

@@ -144,7 +144,11 @@ def doctor(settings, workspace: Path | None, check_sandbox=False, *, port=8765, 
     if port_ok:
         try:
             with socket.socket() as listener:
+                # Match the dashboard server (allow_reuse_address): closed connections still in
+                # TIME_WAIT after a restart must not fail the check; a live listener still does.
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 listener.bind(('127.0.0.1', port))
+                listener.listen()
         except OSError:
             port_ok = False
     add('port', 'Dashboard listener', 'passed' if port_ok else 'failed',

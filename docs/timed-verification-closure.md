@@ -39,6 +39,10 @@ When a run is stopped because its approved limit is exhausted, **Close as not ac
 
 This is not acceptance with exceptions. Missing tests stay missing; QA does not become passed. The closure preserves the original definition, scope, approvals, reports, attempts, evidence, candidate and consumed budgets, and records an immutable decision hash. It cannot enable accepted-version preview/commit actions. The original run cannot resume, receive an extension or record ordinary acceptance after closure, but its clearly labelled history remains available. Closed tasks appear in a separate **Closed without acceptance** group, apart from **Completed** accepted work.
 
+## Retire a stopped run that still has capacity
+
+A run can stop with calls left and no useful way forward, for example after its target source or HEAD changed outside the saved handoff, or when a newer task supersedes it. **Retire run** (under its own disclosure in the task, or `delivery work retire --target … --id … --candidate … --actor … --reason …`) records the same immutable `closed_not_accepted` decision with `trigger: retired`. It is offered only for stopped runs waiting on you (`blocked`, `ready`, `awaiting_scope`, `awaiting_dependencies`) with no in-flight attempt. Running, interrupted and acceptance-pending runs cannot be retired. Retirement uses no role call, adopts no changed files, and cannot be undone; the run then appears as **Retired** in the closed group, and a follow-up draft can be saved from it as with exhausted closure.
+
 If the source was changed or committed outside the factory, you can close the **saved candidate** without adopting the current source. The mismatch remains explicit. Closing does not reset a worktree/index, restore old files, validate the external commit or rewrite historical acceptance.
 
 ## Create an explicit linked follow-up

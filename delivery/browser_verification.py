@@ -107,9 +107,12 @@ def validate_plan(plan, *, generating=False, criteria=None):
             raise WorkError('Browser coverage must list every exact approved criterion once; omissions are not waivers.')
         case_ids = {case['id'] for case in cases}
         for item in coverage:
-            if (len(set(item['case_ids'])) != len(item['case_ids']) or not set(item['case_ids']) <= case_ids
-                    or (bool(item['case_ids']) == bool(item['not_covered_reason'].strip()))):
-                raise WorkError('Each criterion needs known browser case IDs or an explicit not-covered reason, never both.')
+            # Case IDs with a reason is partial coverage: the reason names the gap. It is never a full pass.
+            label = item['criterion'].split(':', 1)[0][:40]
+            if len(set(item['case_ids'])) != len(item['case_ids']) or not set(item['case_ids']) <= case_ids:
+                raise WorkError(f'Browser coverage for {label} names unknown or repeated case IDs.')
+            if not item['case_ids'] and not item['not_covered_reason'].strip():
+                raise WorkError(f'Browser coverage for {label} needs case IDs or a not-covered reason.')
     restarts = 0
     total_clock_ms = 0
     for case in cases:
@@ -118,6 +121,7 @@ def validate_plan(plan, *, generating=False, criteria=None):
         if not any(step['action'].startswith('assert_') for step in case['steps']):
             raise WorkError('Each browser check must include an observable assertion.')
         clock_installed, clipboard_configured, setup_open, case_clock_ms = False, False, True, 0
+        settled = True  # Async UI work (unlock, save, navigation) must be observed before virtual time moves.
         for step in case['steps']:
             action, target = step['action'], step['target']
             for value in (case['title'], step['value'], step['path'], target['name'] if target else None):
@@ -142,7 +146,14 @@ def validate_plan(plan, *, generating=False, criteria=None):
                     clipboard_configured = True
             else:
                 setup_open = False
+            if action in {'visit', 'click', 'restart'}:
+                settled = False
+            elif action.startswith('assert_'):
+                settled = True
             if action == 'clock_advance':
+                if generating and not settled:  # Only new plans; saved reviewed plans keep validating.
+                    raise WorkError(f"Browser case {case['id'][:60]} advances the clock right after a visit/click/restart. "
+                                    'Assert the resulting visible state first so the async action has finished.')
                 if not clock_installed or type(step['count']) is not int or not 1 <= step['count'] <= MAX_CASE_CLOCK_MS:
                     raise WorkError('Clock advancement needs an installed clock and 1..600000 integer milliseconds.')
                 case_clock_ms += step['count']
@@ -321,9 +332,33 @@ class BrowserVerification:
                 failure = self._current_failure(state, record)
                 if failure:
                     view.update(can_review_failure=True, failure_hash=digest(failure))
+            # A plan QA already reviewed as failed will fail the same way again: steer to a new plan.
+            view['already_failed'] = self._reviewed_failures(record['plan_hash'], binding['candidate'])
         except (WorkError, OSError, ValueError, KeyError, TypeError):
             view.update(status='failed', error='Saved browser plan is unavailable or changed. Inspect it before preparing another.')
         return view
+
+    def _reviewed_failures(self, plan_hash, candidate):
+        count = 0
+        for marker in self.directory.glob('failure-*.consumed.json'):
+            identity = marker.name[len('failure-'):-len('.consumed.json')]
+            if not re.fullmatch(r'[a-f0-9]{64}', identity):
+                continue
+            try:
+                consumed = _json(marker)
+                proof = _json(marker.with_name('failure-' + identity + '.json'))
+                if (not isinstance(consumed, dict) or not isinstance(proof, dict)
+                        or consumed.get('failure_hash') != identity or digest(proof) != identity
+                        or consumed.get('candidate') != candidate or proof.get('candidate') != candidate
+                        or proof.get('plan_hash') != plan_hash
+                        or type(consumed.get('qa_attempt')) is not int or consumed['qa_attempt'] < 1
+                        or not isinstance(proof.get('report'), dict) or proof['report'].get('status') != 'failed'
+                        or proof.get('report_hash') != digest(proof['report'])):
+                    continue
+                count += 1
+            except (WorkError, OSError, ValueError, TypeError, KeyError):
+                continue
+        return count
 
     def _current_failure(self, state, record):
         try:
@@ -407,8 +442,9 @@ class BrowserVerification:
                        'started_at': now(), 'source_before': state['expected_fingerprint']}
             prompt = ('Prepare browser evidence for the approved local web app. The trusted runtime handles the selected starter and verifies at desktop1440px and narrow320px. Use only a bounded DECLARATIVE plan; '
                       'HARD LIMIT: schema_version 3; 12 cases maximum, 8 steps per case maximum, 96 total steps maximum. '
-                      'Coverage must list each exact approved criterion once: known case_ids, or an explicit not_covered_reason. Unknown/manual evidence is never a pass. '
+                      'Coverage must list each exact approved criterion once with known case_ids and/or a not_covered_reason: case_ids with an empty reason means fully covered; case_ids plus a reason means partially covered and the reason names the uncovered part; no case_ids requires a reason. Unknown/manual evidence is never a pass. '
                       'never edit files, run commands, call tools, request secrets or invent passing observations. '
+                      'HARD LIMIT: at most 96 steps total across all cases (sum of every case.steps length). Prefer fewer, sharper cases over exhaustive coverage. Plans with more than 96 steps are rejected. '
                       'All cases execute sequentially against a fresh copied app per desktop/narrow viewport. '
                       'Each case opens a fresh page at /. Data persists between cases. Use semantic label/role/text targets. '
                       'For assert_text/assert_contains only, target=null asserts the fixed document body text, including plaintext/JSON endpoints. '
@@ -416,11 +452,11 @@ class BrowserVerification:
                       'For role targets an empty name selects all elements of that role. Inactive step fields are null. '
                       'Only visit uses path; fill/press/assert_text/assert_contains/assert_value use value; assert_count uses count. '
                   'Optional clock_install and clipboard_mode are setup steps before all interactions. clock_install pauses browser time at a fixed epoch before navigation. '
-                  'clock_advance uses count milliseconds (1..600000), requires clock_install, at most 600000ms per case and 3600000ms total; it fast-forwards timers, never waits real minutes. '
+                  'clock_advance uses count milliseconds (1..600000), requires clock_install, at most 600000ms per case and 3600000ms total; it fast-forwards timers, never waits real minutes. After a visit, click or restart, put an assert_* step that observes the resulting state BEFORE any clock_advance (async work such as unlocking finishes in real time, so advancing first races it); plans that skip this are rejected. '
                   'clipboard_mode value available/unavailable/denied installs an isolated in-memory navigator.clipboard.writeText/readText; no OS clipboard or permissions are used. '
                   'assert_clipboard uses value for exact memory text after reviewed UI actions; unavailable removes the API; denied rejects text operations with NotAllowedError. Test each feedback path with semantic assertions. '
                   'These capabilities cover browser DOM timers and clipboard text only, not server time, native clipboard, browser permission UX, OS lock, encryption, or security guarantees. '
-                      'press may target null for page keyboard. restart stops the owned app and opens the same page path on a new port. '
+                      'press may target null for page keyboard; press value must be one of ' + ', '.join(sorted(KEYS)) + ' (use fill to type text). restart stops the owned app and opens the same page path on a new port. '
                       'storage_readonly value on/off affects only copied .local and is restored after the case. '
                       'Cover the approved browser criteria with meaningful observable assertions and reproducible test input. '
                       'Do not assert that a check passed: these instructions will be reviewed and then actually executed. '

@@ -85,7 +85,7 @@ def snapshot(work, state):
         item = declared.get(criterion)
         ids = item['case_ids'] if item else []
         entries.append({'criterion': criterion, 'case_ids': ids,
-                        'status': 'declared' if ids else 'not_covered' if item else 'unknown',
+                        'status': ('partial' if item.get('not_covered_reason', '').strip() else 'declared') if ids else 'not_covered' if item else 'unknown',
                         'reason': item.get('not_covered_reason', '') if item else 'This reviewed plan has no criterion mapping; coverage is unknown.'})
 
     def content(ids):

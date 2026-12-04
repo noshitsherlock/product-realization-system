@@ -233,6 +233,72 @@
 .evidence-secondary > .detail-section:first-of-type { margin-top: 18px; }
 .detail-top { flex-wrap: wrap; }
 .detail-top > .back-button { flex-shrink: 0; white-space: nowrap; }
+/* Scan-first pass: status icons, compact rows, task header with stage tracker. */
+:root{--working:#3d6787;--working-soft:#e3ebf1}
+.project-path:empty,.rail-intro{display:none}
+.si{flex:0 0 auto;display:inline-block;width:14px;height:14px;border-radius:50%;border:1.6px solid #9aa196;position:relative;box-sizing:border-box}
+.si-working{border-color:var(--working);background:conic-gradient(var(--working) 0 50%,transparent 50% 100%);animation:si-spin 2.4s linear infinite}
+.si-you{border-color:var(--review);background:radial-gradient(circle,var(--review) 0 3px,transparent 3.5px)}
+.si-blocked{border-color:var(--error);background:var(--error)}
+.si-blocked::after{content:"";position:absolute;left:5px;top:2px;width:1.6px;height:5px;background:#fff;border-radius:1px;box-shadow:0 6.5px 0 -0.1px #fff}
+.si-done{border-color:var(--accent);background:var(--accent)}
+.si-done::after{content:"";position:absolute;left:3.4px;top:1.6px;width:3.5px;height:6px;border:solid #fff;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+.si-closed{border-color:#9aa196;background:linear-gradient(135deg,transparent 45%,#9aa196 45% 58%,transparent 58%)}
+@keyframes si-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.si-working{animation:none}}
+.tone-you{color:var(--review)}.tone-blocked{color:var(--error)}.tone-working{color:var(--working)}.tone-done{color:var(--accent)}.tone-idle,.tone-closed{color:var(--muted)}
+.group-count{margin-left:8px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+/* Queue (left list in task view) */
+.queue-heading{margin-bottom:6px}
+.queue-section .run-row{display:block;padding:9px 24px;border-radius:0}
+.queue-section .row-top{display:flex;align-items:center;gap:9px;min-width:0}
+.queue-section .run-name{flex:1;min-width:0;font-size:13px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.row-status{display:block;font-size:12px;line-height:1.5;margin:2px 0 0 23px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.queue-section .queue-group{font-size:12px;margin:14px 0 4px;padding:0 24px}
+/* Project overview list */
+.project-overview{max-width:1040px}
+.overview-group{display:block;padding:0;border:0;margin:0 0 22px}
+.overview-group-title{display:flex;align-items:center;font-size:12px;font-weight:600;color:var(--muted);padding:0 12px 6px;border-bottom:1px solid var(--line);margin:0}
+.overview-row{appearance:none;display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;align-items:center;column-gap:12px;width:100%;min-height:42px;padding:9px 12px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;color:var(--ink);font:inherit;border-radius:0}
+.overview-row:focus-visible{outline-offset:-2px}
+.overview-row .overview-task-title{font-size:14px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0;margin:0}
+.overview-row .overview-status{font-size:12px;font-weight:500;margin:0;white-space:nowrap}
+.overview-time{font-size:12px;color:var(--muted);min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.overview-action{grid-column:2/-1;font-size:12px;font-weight:600;color:var(--accent);margin-top:2px}
+@media(hover:hover) and (pointer:fine){.overview-row:hover{background:var(--accent-soft)}.overview-row:hover .overview-task-title{text-decoration:none}}
+.overview-empty-state{display:flex;align-items:center;gap:16px;padding:24px 12px;color:var(--muted)}
+@media(max-width:600px){.overview-row{grid-template-columns:14px minmax(0,1fr) auto}.overview-row .overview-status{grid-column:2/-1;grid-row:2}.overview-time{grid-row:1;grid-column:3}}
+/* Task header */
+.task-guidance{padding:16px 0 18px;margin:12px 0 18px;max-width:none}
+.guidance-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.task-guidance h3.guidance-state{font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em}
+.task-guidance[data-kind=you] .guidance-state{color:var(--review)}.task-guidance[data-kind=blocked] .guidance-state{color:var(--error)}.task-guidance[data-kind=working] .guidance-state{color:var(--working)}.task-guidance[data-kind=done] .guidance-state{color:var(--accent)}
+.task-guidance .guidance-owner{font-size:12px;font-weight:600;margin:0;padding:2px 8px;border-radius:999px;background:var(--review-soft);color:var(--review)}
+.task-guidance[data-kind=working] .guidance-owner{background:var(--working-soft);color:var(--working)}
+.guidance-meta{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.guidance-meta.at-limit{color:var(--error);font-weight:600}
+.task-guidance .updated-time{margin:0;font-size:12px;color:var(--muted)}
+.guidance-reason{font-size:14px;line-height:1.55;margin:8px 0 0 24px;max-width:72ch}
+.guidance-action{margin:14px 0 0 24px}
+.stage-tracker{display:flex;list-style:none;margin:14px 0 0 24px;padding:0;gap:4px;counter-reset:stage}
+.stage-tracker li{flex:1;min-width:0;font-size:12px;font-weight:500;color:var(--muted);padding-top:7px;border-top:3px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage-tracker li[data-status=completed]{border-top-color:var(--accent);color:var(--ink)}
+.stage-tracker li[data-status=running],.stage-tracker li[data-status=in_progress]{border-top-color:var(--working);color:var(--working);font-weight:650}
+.stage-tracker li[data-status=waiting],.stage-tracker li[data-status=in_review]{border-top-color:var(--review);color:var(--review);font-weight:650}
+.stage-tracker li[data-status=blocked],.stage-tracker li[data-status=failed],.stage-tracker li[data-status=interrupted]{border-top-color:var(--error);color:var(--error);font-weight:650}
+.run-activity .run-stages{display:none}
+.detail-summary{font-size:13px;color:var(--muted)}
+.action-id{display:inline-block;font-size:12px;padding:2px 6px;margin:0 0 12px}
+.criteria-checked{list-style:none;padding-left:0}
+.criteria-checked li{display:flex;align-items:flex-start;gap:9px}
+.criteria-checked li .si{margin-top:4px}
+@media(max-width:600px){.guidance-reason,.guidance-action,.stage-tracker{margin-left:0}.stage-tracker li{font-size:12px}.guidance-meta{margin-left:0}.guidance-state{flex-basis:calc(100% - 24px)}}
+.run-review>:empty,.action-panel:empty{display:none}
+.guidance-reason.is-clamped{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.guidance-more{appearance:none;background:none;border:0;padding:2px 0;margin:2px 0 0 24px;font:inherit;font-size:12px;font-weight:600;color:var(--accent);cursor:pointer}@media(max-width:600px){.guidance-more{margin-left:0}}
+.queue-section .run-row .row-top{flex-direction:row;align-items:center;justify-content:flex-start;text-align:left}.queue-section .run-row{text-align:left}
+.button-danger{background:var(--error);border-color:var(--error)}.retire-section>summary{color:var(--muted)}
+
 
 /* GitHub handoff extends the accepted-version review desk. Polling is instant. */
 .handoff-github { border-top: 1px solid var(--line, #d9ddd2); margin-top: 28px; padding-top: 24px; max-width: 860px; }

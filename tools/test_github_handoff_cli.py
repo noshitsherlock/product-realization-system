@@ -18,7 +18,7 @@ class GitHubCLITests(unittest.TestCase):
         register_work_parser(parser.add_subparsers(), cmd_work)
         return parser
 
-    def test_all_github_handoff_actions_are_model_free(self):
+    def test_handoff_and_retirement_actions_are_model_free(self):
         actions = [('github-status', []),
             ('review-github', ['--upstream', 'owner/app', '--push-repository', 'contributor/app',
                 '--branch', 'factory/feature', '--title', 'Feature', '--body-file', '/outside/body.txt']),
@@ -26,7 +26,8 @@ class GitHubCLITests(unittest.TestCase):
             ('reconcile-github', ['--review-hash', 'a'*64, '--actor', 'Reviewer']),
             ('github-sync-status', []), ('github-sync-check', []), ('github-sync-review', []),
             ('github-sync-update', ['--review-hash', 'a'*64, '--actor', 'Reviewer']),
-            ('github-sync-reconcile', ['--actor', 'Reviewer'])]
+            ('github-sync-reconcile', ['--actor', 'Reviewer']),
+            ('retire', ['--candidate', 'b'*64, '--actor', 'Reviewer', '--reason', 'Stopped work is superseded'])]
         for action, extra in actions:
             with self.subTest(action=action):
                 args = self.parser().parse_args(['work', action, '--target', '/product', '--id', 'feature-1', *extra])

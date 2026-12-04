@@ -1,18 +1,18 @@
 "use strict";
 function buildVerificationNeeds() {
-  const panel = section("Verification evidence needed"); panel.classList.add("verification-needs"); panel.hidden = true;
+  const panel = section("Missing evidence"); panel.classList.add("verification-needs"); panel.hidden = true;
   const summary = node("p", "task-current"); summary.setAttribute("role", "status");
   const checks = node("p", "body-text"); const gaps = node("ol", "criteria verification-gaps");
   const next = node("p", "body-text");
-  const actions = node("div", "handoff-actions"); const review = node("button", "button", "Review verification setup"); review.type = "button";
+  const actions = node("div", "handoff-actions"); const review = node("button", "button", "Set up verification"); review.type = "button";
   const configured = node("button", "button button-quiet", "Open verification controls"); configured.type = "button";
   actions.append(review, configured);
-  const setup = node("details", "verification-setup"); setup.append(node("summary", "", "Verification setup and operator request"));
+  const setup = node("details", "verification-setup"); setup.append(node("summary", "", "How to set up verification"));
   const explanation = node("p", "body-text");
   const requirements = node("ul", "check-list"); const constraint = node("p", "body-text");
-  const prerequisites = node("details"); prerequisites.append(node("summary", "", "Original approved verification prerequisites"));
+  const prerequisites = node("details"); prerequisites.append(node("summary", "", "Approved prerequisites"));
   const prerequisiteList = node("ul", "check-list"); prerequisites.append(prerequisiteList);
-  const identity = node("details", "handoff-identities"); identity.append(node("summary", "", "Saved candidate and operator reference"));
+  const identity = node("details", "handoff-identities"); identity.append(node("summary", "", "IDs and CLI reference"));
   const candidate = node("code", "identifier"); const reference = node("pre"); reference.tabIndex = 0;
   identity.append(candidate, reference);
   const download = node("button", "button button-quiet", "Download setup request"); download.type = "button";
@@ -47,14 +47,14 @@ function renderVerificationNeeds(refs, run) {
   const value = run.verification_needs; refs.panel.hidden = !value; if (!value) return;
   refs.value = value; refs.run = run;
   const ready = value.status === "ready_for_review";
-  setText(refs.summary, ready ? "Observations are ready for review" : "QA needs observed behavior before it can finish");
+  setText(refs.summary, ready ? "Evidence ready for review" : `${value.missing.length} ${value.missing.length === 1 ? "criterion needs" : "criteria need"} observed evidence`);
   const checkStatus = run.verification?.checks?.status;
-  setText(refs.checks, `${checkStatus === "passed" ? "The frozen automated checks passed. " : "Automated checks and observed behavior are separate evidence. "}QA reports ${value.passing.length} criteria passed and ${value.missing.length} still unverified.`);
-  setText(refs.next, ready ? "Review what the verification actually observed, then review the remaining QA capacity. Acceptance remains a separate decision." : "Collect the missing observations first. Extra AI calls cannot supply them.");
+  setText(refs.checks, `${value.passing.length} passed · ${value.missing.length} unverified${checkStatus === "passed" ? " · checks passed" : ""}`); refs.checks.classList.add("small", "muted");
+  setText(refs.next, ready ? "" : "More AI calls can't produce this evidence."); refs.next.hidden = ready;
   const signature = JSON.stringify([value.candidate, value.missing, value.setup_request]);
   if (signature !== refs.signature) {
     refs.signature = signature; refs.gaps.replaceChildren();
-    for (const item of value.missing) { const row = node("li"); row.append(node("p", "body-text", item.criterion)); const evidence = node("details"); evidence.append(node("summary", "", "Why QA could not verify it"), node("p", "body-text", item.evidence)); row.append(evidence); refs.gaps.append(row); }
+    for (const item of value.missing) { const row = node("li"); row.append(node("p", "body-text", item.criterion)); const evidence = node("details"); evidence.append(node("summary", "", "Why"), node("p", "body-text", item.evidence)); row.append(evidence); refs.gaps.append(row); }
     refs.requirements.replaceChildren(...value.setup_request.requirements.map((text) => node("li", "body-text", text)));
     refs.requirements.append(node("li", "body-text", "A criterion may refer to a specific test fixture. A different live PID or browser clipboard simulation must not be presented as that exact native observation."));
     const approvedPrerequisites = value.setup_request.approved_context?.execution_prerequisites;
@@ -63,9 +63,9 @@ function renderVerificationNeeds(refs, run) {
     setText(refs.candidate, value.candidate);
     setText(refs.reference, value.setup_request.registration_reference.argv_template.join(" ") + "\n\n" + value.setup_request.registration_reference.instruction);
   }
-  setText(refs.explanation, value.verification.configured ? "A verification configuration exists. Its candidate, checks and current eligibility must match before it can run or support QA." : "No verifier is registered for this task. A factory operator must prepare and review a suitable verification recipe. This request is guidance, not a runnable verifier.");
+  setText(refs.explanation, value.verification.configured ? "A verifier is configured. Its candidate and checks must match." : "No verifier is registered. An operator must prepare and review one.");
   setText(refs.constraint, value.eligibility_constraint || "Existing verification and approval gates remain in force.");
-  setText(refs.review, value.verification.configured ? "Review configured verification" : "Review verification setup");
+  setText(refs.review, value.verification.configured ? "Open verification" : "Set up verification");
   refs.review.hidden = ready;
   refs.configured.hidden = !value.verification.configured || !ready;
 }

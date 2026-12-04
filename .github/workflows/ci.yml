@@ -258,7 +258,9 @@ jobs:
             docs/adr/0006-human-decision-points.md \
             docs/adr/0007-forge-port.md \
             docs/adr/0008-candidate-commit-identity.md \
-            docs/adr/0009-local-agent-execution-boundary.md
+            docs/adr/0009-local-agent-execution-boundary.md \
+            docs/adr/0010-reviewed-github-publication.md \
+            docs/adr/0011-reviewed-local-github-updates.md
           do
             if [ ! -f "$adr" ]; then
               echo "missing ADR: $adr"
@@ -266,3 +268,33 @@ jobs:
             fi
           done
           exit $missing
+
+      - name: test github handoff
+        run: python tools/test_github_handoff.py
+
+      - name: test github handoff cli
+        run: python tools/test_github_handoff_cli.py
+
+      - name: test github handoff http
+        run: python tools/test_github_handoff_http.py
+
+      - name: test github handoff independent
+        run: python tools/test_github_handoff_independent.py
+
+      - name: test github sync
+        run: python tools/test_github_sync.py
+
+      - name: test github sync http
+        run: python tools/test_github_sync_http.py
+
+      - name: test github sync independent
+        run: python tools/test_github_sync_independent.py
+
+      - name: test handoff progress independent
+        run: python tools/test_handoff_progress_independent.py
+
+      - name: test pr26 independent
+        run: python tools/test_pr26_independent.py
+
+      - name: Fresh candidate native verification remains bound and side-effect free in preparation
+        run: python -m unittest adapters.native.test_refresh_copy_pid adapters.native.test_refresh_copy_pid_independent

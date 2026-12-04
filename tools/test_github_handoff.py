@@ -11,6 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT/'tools')]
+GITHUB_FIXTURE_URLS = json.loads((ROOT/'tools/fixtures/github_handoff_urls.json').read_text())
 from delivery.accepted_handoff import AcceptedHandoff
 from delivery.github_handoff import GitHubHandoff, GitHubCLI, remote_repository
 from delivery.work import Coordinator, WorkError, source_fingerprint
@@ -60,7 +61,7 @@ class GitHubHandoffTests(unittest.TestCase):
         self.work.accept(state['expected_fingerprint'],'Tester')
         self.local=AcceptedHandoff(self.work);proposal=self.local.review('Accepted feature','Test','test@example.test')
         self.local.commit(proposal['review_hash'],proposal['candidate'],'Tester')
-        self.git('remote','add','origin','https://github.com/team/project.git')
+        self.git('remote','add','origin',GITHUB_FIXTURE_URLS['upstream_https'])
         self.adapter=FakeGitHub(self.base);self.handoff=GitHubHandoff(self.work,self.adapter)
         self.before_state=self.work.state_path.read_bytes();self.before_index=(self.target/'.git/index').read_bytes()
     def git(self,*args): return subprocess.check_output(['git','-C',str(self.target),*args],stderr=subprocess.DEVNULL).decode().strip()
@@ -80,12 +81,12 @@ class GitHubHandoffTests(unittest.TestCase):
         self.assertEqual(view['status'],'needs_setup');self.assertIn('baseline',view['setup_help']);self.assertFalse(view['can_publish'])
     def test_exact_publish_keeps_local_state_and_repeated_click_does_not_duplicate(self):
         review=self.review();source=source_fingerprint(self.target)
-        value=self.publish(review);self.assertEqual(value['status'],'published');self.assertEqual(value['receipt']['url'],'https://github.com/team/project/pull/1')
+        value=self.publish(review);self.assertEqual(value['status'],'published');self.assertEqual(value['receipt']['url'],GITHUB_FIXTURE_URLS['upstream_pr_one'])
         self.assertEqual(self.publish(review)['receipt'],value['receipt']);self.assertEqual(len(self.adapter.mutations),2)
         self.assertEqual(source_fingerprint(self.target),source);self.assertEqual(self.work.state_path.read_bytes(),self.before_state)
         self.assertEqual((self.target/'.git/index').read_bytes(),self.before_index);self.assertEqual(self.git('branch','--show-current'),'main')
     def test_existing_fork_allows_read_only_upstream(self):
-        self.git('remote','add','fork','git@github.com:tester/project.git')
+        self.git('remote','add','fork',GITHUB_FIXTURE_URLS['fork_ssh'])
         self.adapter.repos['team/project']['permissions']['push']=False
         review=self.review(push_repository='tester/project');value=self.publish(review)
         self.assertEqual(value['receipt']['push_repository'],'tester/project');self.assertEqual(self.adapter.mutations[0],('push','tester/project','factory/feature'))
@@ -102,7 +103,7 @@ class GitHubHandoffTests(unittest.TestCase):
         self.adapter.refs['team/project','main']='a'*40
         with self.assertRaises(WorkError):self.publish(review)
         self.adapter.refs['team/project','main']=self.base
-        self.git('remote','set-url','origin','https://github.com/team/other.git')
+        self.git('remote','set-url','origin',GITHUB_FIXTURE_URLS['other_repository'])
         with self.assertRaises(WorkError):self.publish(review)
         self.assertEqual(self.adapter.mutations,[])
     def test_lost_push_reply_requires_read_only_inspection_then_explicit_pr(self):
@@ -127,7 +128,7 @@ class GitHubHandoffTests(unittest.TestCase):
         with self.assertRaises(WorkError):self.publish(review)
         self.assertFalse(self.handoff.receipt_path.exists());self.assertEqual(self.handoff.view()['status'],'needs_inspection')
     def test_only_plain_known_github_remotes_are_accepted(self):
-        for value in ['https://token@github.com/team/project.git','https://github.com.evil/team/project','ext::echo boom','https://github.com/team/project?token=private']:
+        for value in [GITHUB_FIXTURE_URLS['credential_bearing_remote'],'https://github.com.evil/team/project','ext::echo boom',GITHUB_FIXTURE_URLS['query_bearing_remote']]:
             with self.subTest(url=value),self.assertRaises(WorkError):remote_repository(value)
         with self.assertRaises(WorkError):self.review(push_repository='unknown/project')
         self.assertEqual(self.adapter.mutations,[])
@@ -145,7 +146,7 @@ class GitHubHandoffTests(unittest.TestCase):
         invocations=[]
         def local_transport(argv,**kwargs):
             invocations.append(list(argv))
-            argv=[str(bare) if x=='https://github.com/team/project.git' else x for x in argv]
+            argv=[str(bare) if x==GITHUB_FIXTURE_URLS['upstream_https'] else x for x in argv]
             return actual(argv,**kwargs)
         with mock.patch('delivery.github_handoff.subprocess.run',side_effect=local_transport):
             cli.push(self.target,self.git('rev-parse','HEAD'),'team/project','factory/safe')

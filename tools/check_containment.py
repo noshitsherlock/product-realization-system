@@ -42,6 +42,10 @@ ALLOWED_PREFIXES = ("adapters/", "docs/", "README.md", ".git/")
 # the contract holds for each of them, and this file has to say the platform's own literals
 # out loud to describe what it forbids.
 ALLOWED_FILES = {
+    # Concrete browser adapter outcome contracts; production access remains confined.
+    "tools/test_pr26_independent.py",
+    # Negative CLI composition contract: handoff/retirement must not initialize the adapter.
+    "tools/test_github_handoff_cli.py",
     # PRO-43: `delivery run` is the first CLI command that touches an `OrchestrationPort` /
     # `ForgePort` at all, and something has to pick a concrete one — `delivery/run.py` itself
     # stays adapter-agnostic (`port_factory` and `forge` are parameters, same shape
@@ -87,7 +91,12 @@ TEXT_SUFFIXES = {".md", ".yaml", ".yml", ".json", ".py", ".sh", ".js", ".ts", ".
 
 
 def is_vendored(path: Path) -> bool:
-    return any(part in SKIP_DIRS or part.startswith(".venv") for part in path.parts)
+    """Exclude dependencies inside this repository, never its ancestor folders."""
+    try:
+        parts = path.relative_to(ROOT).parts
+    except ValueError:
+        parts = path.parts
+    return any(part in SKIP_DIRS or part.startswith('.venv') for part in parts)
 
 
 def is_allowed(rel: str) -> bool:

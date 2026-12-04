@@ -1,4 +1,8 @@
-"""Explicit, nonaccepting closure of stopped exhausted work. No execution authority."""
+"""Explicit, nonaccepting closure of stopped work. No execution authority.
+
+Two triggers share one immutable record: closing exhausted work, and retiring
+stopped work that still has capacity (for example after source drift).
+"""
 from __future__ import annotations
 
 from delivery.work import WorkError, digest, now
@@ -16,9 +20,16 @@ def limits_view(work, state):
               if len(state['attempts']) >= 20 else
               'This run has reached the absolute maximum of 5 fix rounds. Extensions cannot go higher.'
               if ceiling else 'This run has used its approved capacity.')
+    retirable = bool(state['status'] in RETIRABLE and not state.get('inflight') and not state.get('closure')
+                     and not state.get('acceptance'))
     return {'exhausted': exhausted, 'absolute_ceiling': bool(exhausted and ceiling),
             'can_extend': bool(exhausted and not ceiling), 'can_close': exhausted,
-            'reason': reason, 'candidate': state['expected_fingerprint']}
+            'can_retire': retirable, 'reason': reason, 'candidate': state['expected_fingerprint']}
+
+
+# Stopped states that wait on a human. Running, interrupted (unconfirmed
+# process), candidate-acceptance and finished runs are never retirable.
+RETIRABLE = frozenset({'blocked', 'ready', 'awaiting_scope', 'awaiting_dependencies'})
 
 
 def _snapshot(state):
@@ -53,6 +64,12 @@ class RunClosure:
         self.work = work
 
     def close(self, candidate, actor, reason):
+        return self._close(candidate, actor, reason, trigger='exhausted')
+
+    def retire(self, candidate, actor, reason):
+        return self._close(candidate, actor, reason, trigger='retired')
+
+    def _close(self, candidate, actor, reason, *, trigger):
         if (not isinstance(candidate, str) or len(candidate) != 64
                 or not isinstance(actor, str) or not actor.strip() or len(actor.encode()) > 200
                 or not isinstance(reason, str) or not reason.strip() or len(reason.encode()) > 4000
@@ -68,8 +85,11 @@ class RunClosure:
                 raise WorkError('This run is already closed. Its decision is immutable; open or create its follow-up task.')
             if state.get('acceptance') or any(event['event'] == 'handoff.accepted' for event in state['events']):
                 raise WorkError('Previously accepted work cannot be reclassified by exhausted-run closure.')
-            if not limits_view(self.work, state)['can_close']:
+            view = limits_view(self.work, state)
+            if trigger == 'exhausted' and not view['can_close']:
                 raise WorkError('Only a stopped run with exhausted approved capacity can be closed by this action.')
+            if trigger == 'retired' and not view['can_retire']:
+                raise WorkError('Only a stopped run waiting on you can be retired. Running, interrupted or acceptance-pending work cannot.')
             if candidate != state['expected_fingerprint']:
                 raise WorkError('Review the exact saved candidate before closing this run.')
             # Closure records the saved candidate even if an operator has since
@@ -85,6 +105,8 @@ class RunClosure:
                        'outcome': 'not_accepted', 'actor': actor.strip(), 'reason': reason.strip(),
                        'at': now(), 'snapshot': _snapshot(state),
                        'used_role_calls': len(state['attempts']), 'used_fix_rounds': state['fix_rounds']}
+            if trigger == 'retired':
+                binding['trigger'] = 'retired'
             record = {'binding': binding, 'closure_hash': digest(binding)}
             state.update(status='closed_not_accepted', closure=record)
             self.work.save(state, 'run.closed_not_accepted', {'closure_hash': record['closure_hash'], 'actor': binding['actor']})

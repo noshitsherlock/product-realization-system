@@ -25,7 +25,7 @@
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="3" y="3" width="22" height="22" rx="6" stroke="currentColor" stroke-width="1.6"/><path d="M9 9h10M9 14h6M9 19h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         <span>Delivery</span>
       </a>
-      <p class="rail-intro">Local control room</p>
+      
       <button id="new-project" class="button new-project-button" type="button" disabled>New project</button>
       <p id="factory-availability" class="small muted" hidden></p>
       <details id="execution-connection" class="execution-connection" hidden><summary>AI connection</summary><p id="execution-provider"></p><p id="execution-model"></p><p id="execution-runtime" class="execution-runtime" role="status" hidden></p><p id="execution-remediation" hidden></p><p id="execution-support"></p></details>
@@ -35,26 +35,25 @@
         <h2 class="rail-heading">Project ideas</h2>
         <nav id="intakes" aria-label="Saved project ideas"></nav>
       </section>
-      <footer class="rail-footer"><span class="local-indicator" aria-hidden="true"></span><span>On this computer</span><p>Start with an idea.<br>Review each next step.</p></footer>
+      <footer class="rail-footer"><span class="local-indicator" aria-hidden="true"></span><span>Local</span></footer>
     </aside>
     <main id="main" class="main-area" tabindex="-1">
       <header class="workspace-header">
-        <div><p id="project-path" class="project-path">Explicitly registered projects</p><h1 id="project-title">Your projects</h1></div>
+        <div><p id="project-path" class="project-path"></p><h1 id="project-title">Your projects</h1></div>
         <div class="sync-controls"><span id="sync-state" class="muted small">Not connected</span><button id="refresh" class="button button-quiet" type="button">Refresh</button></div>
       </header>
       <div id="connection-notice" class="notice" role="status" hidden></div>
       <div id="job-notice" class="notice" role="status" aria-live="polite" hidden></div>
       <div id="intake-notice" class="notice" role="status" hidden></div>
-      <div id="project-tools" class="project-tools"><button id="project-overview" class="button button-quiet" type="button" disabled>Project overview</button><button id="github-updates" class="button button-quiet" type="button" disabled>GitHub updates</button><button id="add-task" class="button" type="button" disabled>Add task</button><button id="review-profile" class="button button-quiet" type="button" disabled>Check profile</button></div>
+      <div id="project-tools" class="project-tools"><button id="project-overview" class="button button-quiet" type="button" disabled>Overview</button><button id="github-updates" class="button button-quiet" type="button" disabled>GitHub updates</button><button id="add-task" class="button" type="button" disabled>Add task</button><button id="review-profile" class="button button-quiet" type="button" disabled>Checks</button></div>
       <div id="project-workspace" class="work-layout">
         <section class="queue-panel" aria-labelledby="queue-title">
           <div class="queue-heading"><h2 id="queue-title">Tasks</h2><span id="run-count" class="count">—</span></div>
-          <p class="queue-description">Choose a task to see its progress and next step.</p>
 
-          <div id="queue"><div class="empty-state"><h3>Connecting to your projects</h3><p>Use the launch link from your terminal to open this control room.</p></div></div>
+          <div id="queue"><div class="empty-state"><p>Connecting…</p></div></div>
         </section>
         <section id="detail" class="detail-panel" aria-label="Selected work" tabindex="-1">
-          <div class="empty-state detail-empty"><div class="empty-rule" aria-hidden="true"></div><h2>A place to review the next step.</h2><p>Choose a work item to see its scope, checks and current decision.</p><p class="small muted">Approvals use the same coordinator as the CLI.</p></div>
+          <div class="empty-state detail-empty"><p>Choose a project.</p></div>
         </section>
       </div>
       <section id="intake-view" class="intake-view" aria-label="Project idea and setup review" tabindex="-1" hidden></section>

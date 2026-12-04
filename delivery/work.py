@@ -762,6 +762,10 @@ class Coordinator:
         from delivery.run_closure import RunClosure
         return RunClosure(self).close(candidate, actor, reason)
 
+    def retire(self, candidate, actor, reason):
+        from delivery.run_closure import RunClosure
+        return RunClosure(self).retire(candidate, actor, reason)
+
     def _block(self, state: dict, reason: str, kind: str = "prerequisite") -> dict:
         state.update(status="blocked", reason=reason, blocked_kind=kind, inflight=None)
         if kind != "limit":

@@ -41,11 +41,12 @@ SKIP_DIRS = {
 
 
 def is_vendored(path: Path) -> bool:
-    """True for dependency and tooling directories, which are not the core."""
-    return any(
-        part in SKIP_DIRS or part.startswith(".venv")
-        for part in path.parts
-    )
+    """Exclude dependencies inside this repository, never its ancestor folders."""
+    try:
+        parts = path.relative_to(ROOT).parts
+    except ValueError:
+        parts = path.parts
+    return any(part in SKIP_DIRS or part.startswith('.venv') for part in parts)
 
 
 def is_allowed(rel: str) -> bool:

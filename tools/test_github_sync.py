@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/'tools')]
+GITHUB_FIXTURE_URLS = json.loads((ROOT/'tools/fixtures/github_handoff_urls.json').read_text())
 from delivery.accepted_handoff import AcceptedHandoff
 from delivery.github_sync import GitHubSync
 from delivery.work import Coordinator,WorkError,source_fingerprint
@@ -49,7 +50,7 @@ class GitHubSyncTests(unittest.TestCase):
         self.upstream=self.root/'upstream'
         subprocess.run(['git','clone',str(self.remote),str(self.upstream)],check=True,capture_output=True)
         self.upgit('config','user.name','Upstream');self.upgit('config','user.email','upstream@example.test')
-        self.git('remote','add','origin','https://github.com/team/project.git')
+        self.git('remote','add','origin',GITHUB_FIXTURE_URLS['upstream_https'])
         self.adapter=FakeSyncGitHub(self.remote);self.sync=GitHubSync(self.work,self.adapter)
         self.state=self.work.state_path.read_bytes();self.config=(self.target/'.git/config').read_bytes()
     def git(self,*args):return subprocess.check_output(['git','-C',str(self.target),*args],stderr=subprocess.DEVNULL).decode().strip()
@@ -158,7 +159,7 @@ class GitHubSyncTests(unittest.TestCase):
         from delivery.github_handoff import GitHubHandoff
         self.incoming();publication=GitHubHandoff(self.work,self.adapter)
         publication._save(publication.receipt_path,dict(upstream='team/project',number=7,commit=self.old))
-        value=dict(number=7,html_url='https://github.com/team/project/pull/7',state='closed',draft=False,
+        value=dict(number=7,html_url=GITHUB_FIXTURE_URLS['upstream_pr_seven'],state='closed',draft=False,
             merged=True,merged_at='2026-12-04T12:00:00Z',base={'repo':{'id':10,'full_name':'team/project'}},head={'sha':self.old})
         with mock.patch.object(self.adapter,'pull',return_value=value):
             checked=self.sync.check()
@@ -188,8 +189,8 @@ class GitHubSyncTests(unittest.TestCase):
         original=subprocess.run;fingerprint=source_fingerprint(self.target)
         def redirect(args,**kwargs):
             args=list(args)
-            if 'https://github.com/team/project.git' in args:
-                args[args.index('https://github.com/team/project.git')]=str(self.remote)
+            if GITHUB_FIXTURE_URLS['upstream_https'] in args:
+                args[args.index(GITHUB_FIXTURE_URLS['upstream_https'])]=str(self.remote)
             return original(args,**kwargs)
         with mock.patch('delivery.github_sync.subprocess.run',side_effect=redirect):
             adapter.fetch(self.target,self.old,'team/project','main',snapshot)

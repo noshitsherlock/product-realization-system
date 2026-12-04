@@ -9,6 +9,7 @@ import tempfile
 import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT/'tools')]
+GITHUB_FIXTURE_URLS = json.loads((ROOT/'tools/fixtures/github_handoff_urls.json').read_text())
 from delivery.accepted_handoff import AcceptedHandoff
 from delivery.github_handoff import GitHubHandoff
 from delivery.work import Coordinator, WorkError
@@ -64,12 +65,12 @@ class GitHubIndependentTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.target = Path(self.temp.name).resolve()/'app'; self.target.mkdir()
-        self.git('init','-q'); self.git('config','user.name','Independent QA'); self.git('config','user.email','qa@example.test')
+        self.git('init','-q','-b','main'); self.git('config','user.name','Independent QA'); self.git('config','user.email','qa@example.test')
         (self.target/'README.md').write_text('Synthetic baseline\n')
         self.git('add','README.md'); self.git('commit','-qm','Baseline')
         self.base = self.git('rev-parse','HEAD')
-        self.git('remote','add','upstream','https://github.com/upstream/inspector.git')
-        self.git('remote','add','origin','git@github.com:daniel/inspector.git')
+        self.git('remote','add','upstream',GITHUB_FIXTURE_URLS['inspector_upstream'])
+        self.git('remote','add','origin',GITHUB_FIXTURE_URLS['inspector_fork'])
         self.executor = FixtureExecutor(self.target)
         self.work = Coordinator(self.target,'independent-github',self.executor)
         s = self.work.create('Synthetic accepted update',[[sys.executable,'-c','pass']])
@@ -98,7 +99,7 @@ class GitHubIndependentTests(unittest.TestCase):
     def test_read_only_upstream_existing_fork_publish_preserves_local_work(self):
         review = self.review(); result = self.publish(review)
         self.assertEqual(result['receipt']['commit'],self.commit)
-        self.assertEqual(result['receipt']['url'],'https://github.com/upstream/inspector/pull/1')
+        self.assertEqual(result['receipt']['url'],GITHUB_FIXTURE_URLS['inspector_pr_one'])
         self.assertEqual([x[0] for x in self.forge.effects],['push','pr'])
         self.assertEqual(self.forge.branches[('upstream/inspector','main')],self.base)
         self.assertEqual(self.forge.branches[('daniel/inspector','main')],self.base)

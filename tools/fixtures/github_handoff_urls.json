@@ -1,0 +1,12 @@
+{
+  "upstream_https": "https://github.com/team/project.git",
+  "upstream_pr_one": "https://github.com/team/project/pull/1",
+  "fork_ssh": "git@github.com:tester/project.git",
+  "other_repository": "https://github.com/team/other.git",
+  "credential_bearing_remote": "https://token@github.com/team/project.git",
+  "query_bearing_remote": "https://github.com/team/project?token=private",
+  "inspector_upstream": "https://github.com/upstream/inspector.git",
+  "inspector_fork": "git@github.com:daniel/inspector.git",
+  "inspector_pr_one": "https://github.com/upstream/inspector/pull/1",
+  "upstream_pr_seven": "https://github.com/team/project/pull/7"
+}

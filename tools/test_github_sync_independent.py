@@ -2,6 +2,7 @@
 """Independent sync QA: real disposable Git histories, fake GitHub facts, no network."""
 from pathlib import Path
 import copy
+import json
 import hashlib
 import os
 import shlex
@@ -12,6 +13,7 @@ import unittest
 from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT),str(ROOT/'tools')]
+GITHUB_FIXTURE_URLS = json.loads((ROOT/'tools/fixtures/github_handoff_urls.json').read_text())
 from delivery.github_sync import GitHubSync
 from delivery.work import Coordinator, WorkError, source_fingerprint
 from test_github_handoff_independent import IndependentForge
@@ -151,7 +153,7 @@ class GitHubSyncIndependentTests(unittest.TestCase):
         self.record_merged_pr()
         before=self.snapshot();view=self.sync.check()
         self.assertEqual(view['check']['pr']['state'],'merged')
-        self.assertEqual(view['check']['pr']['url'],'https://github.com/upstream/inspector/pull/1')
+        self.assertEqual(view['check']['pr']['url'],GITHUB_FIXTURE_URLS['inspector_pr_one'])
         self.assertEqual(self.snapshot(),before)
         self.assertEqual(self.forge.effects,[])
     def test_unverified_live_pr_identity_cannot_be_reported_as_merged(self):

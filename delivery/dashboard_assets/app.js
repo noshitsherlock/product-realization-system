@@ -78,6 +78,8 @@ function runPath(run = state.run, project = state.project) {
   return `/api/projects/${encodeURIComponent(project)}/runs/${encodeURIComponent(run)}`;
 }
 function statusLabel(run) {
+  if (run.status === "running" && run.presentation?.section !== "in_progress") return run.presentation?.status_label || "Saved execution needs inspection";
+  if (run.status === "blocked" && run.blocked_kind === "limit") return run.verification_needs ? `Call limit reached · ${run.verification_needs.status === "ready_for_review" ? "evidence ready" : "needs evidence"}` : "Call limit reached";
   if (run.verification_needs?.status === "setup_needed") return "Verification setup needed";
   if (run.verification_needs?.status === "ready_for_review") return "Evidence ready for review";
   const check = run.verification_task;
@@ -89,8 +91,8 @@ function statusLabel(run) {
     return "Verification needed";
   }
   if (run.actions?.includes("approve-extension")) return "Review extension";
-  if (run.status === "blocked" && run.blocked_kind === "limit") return "At limit";
   if (run.status === "blocked" && run.blocked_kind === "prerequisite") return "Needs prerequisite";
+  if (run.status === "closed_not_accepted" && run.run_closure?.record?.binding?.trigger === "retired") return "Retired";
   return { closed_not_accepted: "Closed without acceptance", awaiting_dependencies: "Review dependencies", awaiting_scope: "Review scope", awaiting_acceptance: "Review candidate", ready: "Ready to resume", running: "In progress", interrupted: "Interrupted", blocked: "Blocked", accepted: "Accepted", unavailable: "Unavailable" }[run.status] || run.status;
 }
 function statusTone(run) {
@@ -99,7 +101,31 @@ function statusTone(run) {
   if (["accepted", "ready"].includes(run.status)) return "ready";
   return "quiet";
 }
-function statusNode(run) { return node("span", `status status-${statusTone(run)}`, statusLabel(run)); }
+function statusNode(run) { const pill = node("span", `status status-${statusTone(run)}`); pill.append(statusIcon(runKind(run)), node("span", "", statusLabel(run))); return pill; }
+// One visual vocabulary for state: working, you, blocked, done, closed, idle.
+function runKind(run) {
+  if (!run) return "idle";
+  if (run.activity?.current?.live && run.activity.current.status === "running") return "working";
+  if (run.status === "running") return run.presentation?.section === "in_progress" ? "working" : "blocked";
+  if (run.status === "accepted") return "done";
+  if (run.status === "closed_not_accepted") return "closed";
+  if (["unavailable", "interrupted"].includes(run.status) || (run.status === "blocked" && run.blocked_kind === "limit")) return "blocked";
+  if (run.actions?.length || ["awaiting_scope", "awaiting_acceptance", "awaiting_dependencies", "ready", "blocked"].includes(run.status)) return "you";
+  return "idle";
+}
+function itemKind(item, groupId) {
+  const label = String(item.status_label || "");
+  if (/blocked|interrupted|inspection|unavailable|limit|exhausted/i.test(label) && groupId !== "done") return "blocked";
+  return { needs_decision: "you", in_progress: "working", up_next: "idle", done: "done", closed: "closed" }[groupId] || "idle";
+}
+function statusIcon(kind) { const icon = node("span", `si si-${kind}`); icon.setAttribute("aria-hidden", "true"); return icon; }
+function shortTime(value) {
+  const date = new Date(value); if (Number.isNaN(date.getTime())) return "";
+  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return "now"; if (minutes < 60) return `${minutes}m`; if (minutes < 1440) return `${Math.round(minutes / 60)}h`;
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+function trimPeriod(text) { return String(text || "").replace(/\.+$/, ""); }
 function attention(run) { return run.actions?.length > 0; }
 function projectNav() {
   const active = document.activeElement?.dataset.project;
@@ -135,20 +161,22 @@ function renderQueue() {
   if ($("queue").dataset.signature === signature) return;
   $("queue").dataset.signature = signature;
   const focused = document.activeElement?.dataset.queueKey;
-  const children = [];
+  const children = []; let total = 0;
   for (const group of groups) {
-    const sectionNode = node("section", "queue-section"); sectionNode.append(node("h3", "queue-group", group.id === "done" ? `${group.label} · newest first` : group.label));
+    if (!group.items.length) continue;
+    total += group.items.length;
+    const sectionNode = node("section", "queue-section"); const heading = node("h3", "queue-group", group.id === "done" ? `${group.label} · newest first` : group.label); heading.append(node("span", "group-count", String(group.items.length))); sectionNode.append(heading);
     for (const item of group.items) {
       const selected = item.kind === "task" ? state.taskId === item.id : item.kind === "run" ? state.run === (item.run_id || item.id) : state.selection === "profile";
-      const button = queueButton(item.title, item.summary || item.current_activity, item.next_action, `${item.kind}:${item.id}`, selected);
+      const button = queueButton(item.title, item.status_label, itemKind(item, group.id), `${item.kind}:${item.id}`, selected, item.updated_at);
       if (item.kind === "task") button.dataset.task = item.id;
       if (item.kind === "run") button.dataset.run = item.run_id || item.id;
       button.addEventListener("click", () => openBoardItem(item)); sectionNode.append(button);
     }
-    if (!group.items.length) sectionNode.append(node("p", "queue-empty", boardEmpty(group.id)));
     children.push(sectionNode);
   }
-  $("run-count").textContent = `${state.tasks.length} ${state.tasks.length === 1 ? "task" : "tasks"}`;
+  if (!children.length) children.push(node("p", "queue-empty", "No tasks yet."));
+  $("run-count").textContent = String(total);
   $("queue").replaceChildren(...children);
   if (focused) [...$("queue").querySelectorAll("button")].find((item) => item.dataset.queueKey === focused)?.focus({ preventScroll: true });
 }
@@ -168,38 +196,28 @@ function renderProjectOverview() {
   const signature = JSON.stringify([groups, recommendation]);
   if (panel.dataset.overviewSignature === signature && panel.querySelector(".project-overview")) return;
   const active = document.activeElement?.dataset.overviewKey;
-  const content = node("div", "project-overview");
-  content.append(node("h2", "detail-title", "Project overview"), node("p", "detail-summary", "See what changed, what is happening, and the next step you can take."));
-  if (recommendation) {
-    const next = node("section", "project-recommendation"); next.setAttribute("aria-label", "Recommended next step");
-    next.append(node("h3", "", "Recommended next step"), node("p", "recommendation-title", recommendation.title),
-      node("p", "guidance-owner", `Next: ${recommendation.owner}`), node("p", "", recommendation.reason));
-    const action = node("button", "button", recommendation.kind === "add_task" ? "Add task" : recommendation.kind === "profile" ? "Review check profile" : "Open recommended task");
-    action.type = "button"; action.dataset.overviewKey = "recommendation"; action.addEventListener("click", () => openBoardItem(recommendation));
-    next.append(action, node("p", "guidance-consequence", recommendation.consequence)); content.append(next);
-  }
+  // Linear-style list: group headers with counts, one scannable row per task, no prose.
+  const content = node("div", "project-overview"); let total = 0;
   for (const group of groups) {
-    const block = node("section", `overview-group overview-${group.id}`); block.append(node("h3", "", group.id === "done" ? `${group.label} · newest first` : group.label));
-    if (!group.items.length) block.append(node("p", "overview-empty", boardEmpty(group.id)));
+    if (!group.items.length) continue;
+    total += group.items.length;
+    const block = node("section", `overview-group overview-${group.id}`); const heading = node("h3", "overview-group-title", group.id === "done" ? `${group.label} · newest first` : group.label); heading.append(node("span", "group-count", String(group.items.length))); block.append(heading);
     for (const item of group.items) {
-      const row = node("article", "overview-row");
-      const heading = node("button", "overview-task-title", item.title); heading.type = "button"; heading.dataset.overviewKey = `${item.kind}:${item.id}`;
-      if (item.kind === "task") heading.dataset.task = item.id;
-      if (item.kind === "run") heading.dataset.run = item.run_id || item.id;
-      heading.addEventListener("click", () => openBoardItem(item));
-      row.append(heading, node("p", "overview-status", item.status_label || "Saved task"));
-      if (item.summary) {
-        const source = item.summary_source === "engineer_report" ? "Engineer summary: " : item.summary_source === "qa_report" ? "QA summary: " : "";
-        row.append(node("p", "overview-summary", source + item.summary));
-      }
-      const needsContext = group.id === "in_progress" || (group.id === "needs_decision" && !["Review scope", "Review candidate", "Review profile"].includes(item.next_action));
-      if (needsContext && item.current_activity && item.current_activity !== item.summary && item.current_activity !== item.status_label) row.append(node("p", "overview-current", item.current_activity));
-      if ((group.id === "done" || item.next_action === "Review candidate") && item.verification_summary) row.append(node("p", "overview-proof", item.verification_summary));
-      if (item.updated_at) row.append(relativeUpdate(item.updated_at));
-      const next = node("div", "overview-next"); const action = node("button", "button button-quiet", item.next_action || "Open task"); action.type = "button"; action.dataset.overviewKey = `${item.kind}:${item.id}:action`; action.addEventListener("click", () => openBoardItem(item)); next.append(action);
-      if (item.consequence) next.append(node("p", "", item.consequence)); row.append(next); block.append(row);
+      const row = node("button", "overview-row"); row.type = "button"; row.dataset.overviewKey = `${item.kind}:${item.id}`;
+      if (item.kind === "task") row.dataset.task = item.id;
+      if (item.kind === "run") row.dataset.run = item.run_id || item.id;
+      row.addEventListener("click", () => openBoardItem(item));
+      const kind = itemKind(item, group.id);
+      row.append(statusIcon(kind), node("span", "overview-task-title", item.title), node("span", `overview-status tone-${kind}`, item.status_label || "Saved task"));
+      const time = node("span", "overview-time", item.updated_at ? shortTime(item.updated_at) : ""); if (item.updated_at) time.title = new Date(item.updated_at).toLocaleString(); row.append(time);
+      if (group.id === "needs_decision" && item.next_action) row.append(node("span", "overview-action", item.next_action));
+      block.append(row);
     }
     content.append(block);
+  }
+  if (!total) {
+    const empty = node("div", "overview-empty-state"); const add = node("button", "button", "Add task"); add.type = "button"; add.dataset.overviewKey = "add"; add.addEventListener("click", () => openDiscussion());
+    empty.append(node("p", "", "No tasks yet."), add); content.append(empty);
   }
   panel.replaceChildren(content); panel.dataset.overviewSignature = signature;
   if (active) [...panel.querySelectorAll("[data-overview-key]")].find((item) => item.dataset.overviewKey === active)?.focus({ preventScroll: true });
@@ -210,10 +228,11 @@ function relativeUpdate(value) {
   return time;
 }
 
-function queueButton(title, reason, action, key, selected) {
+function queueButton(title, status, kind, key, selected, updatedAt) {
   const button = node("button", "run-row"); button.type = "button"; button.dataset.queueKey = key; button.setAttribute("aria-current", String(selected));
-  const top = node("div", "row-top"); top.append(node("span", "run-name", title));
-  button.append(top, node("p", "row-description", reason || "Open the saved work to inspect its next step."), node("span", "row-next", action)); return button;
+  const top = node("div", "row-top"); top.append(statusIcon(kind), node("span", "run-name", title));
+  if (updatedAt) top.append(node("span", "row-time", shortTime(updatedAt)));
+  button.append(top, node("span", `row-status tone-${kind}`, status || "Saved task")); return button;
 }
 function markSelection() { $("queue").dataset.signature = ""; renderQueue(); }
 function section(title) {
@@ -222,22 +241,62 @@ function section(title) {
   return container;
 }
 
+// Task header: one status line, one reason line, stage tracker, budget, one action.
 function buildGuidance(activate) {
-  const panel = node("section", "task-guidance"); panel.setAttribute("aria-label", "Task next step");
-  const heading = node("h3"); const owner = node("p", "guidance-owner"); owner.setAttribute("role", "status");
-  const facts = node("dl", "guidance-facts"); const happened = node("dd"); const nextAction = node("dd"); facts.append(node("dt", "", "What happened"), happened, node("dt", "", "Next action"), nextAction);
-  const action = node("button", "button"); action.type = "button"; action.addEventListener("click", activate);
-  const consequence = node("p", "guidance-consequence"); const delivery = node("dl", "delivery-record");
-  const updated = node("p", "updated-time"); panel.append(heading, owner, facts, action, consequence, delivery, updated);
-  return { panel, heading, owner, happened, nextAction, action, consequence, delivery, updated };
+  const panel = node("section", "task-guidance"); panel.setAttribute("aria-label", "Task status");
+  const line = node("div", "guidance-line"); const icon = statusIcon("idle"); const heading = node("h3", "guidance-state");
+  const owner = node("span", "guidance-owner"); owner.setAttribute("role", "status");
+  const meta = node("span", "guidance-meta"); const updated = node("span", "updated-time");
+  line.append(icon, heading, owner, meta, updated);
+  const happened = node("p", "guidance-reason is-clamped"); const nextAction = node("span"); nextAction.hidden = true;
+  const more = node("button", "guidance-more", "Show all"); more.type = "button"; more.hidden = true;
+  more.addEventListener("click", () => { happened.classList.remove("is-clamped"); more.hidden = true; });
+  const tracker = node("ol", "stage-tracker"); tracker.setAttribute("aria-label", "Delivery stages");
+  const action = node("button", "button guidance-action"); action.type = "button"; action.addEventListener("click", activate);
+  const consequence = node("p", "guidance-consequence"); consequence.hidden = true; const delivery = node("dl", "delivery-record");
+  panel.append(line, happened, more, tracker, action, delivery);
+  return { panel, icon, heading, owner, meta, happened, more, nextAction, tracker, action, consequence, delivery, updated };
 }
-function renderGuidance(refs, guide, updatedAt) {
+function budgetText(run) {
+  const used = run?.budgets?.consumed?.max_invocations; const limit = run?.budgets?.effective?.max_invocations;
+  return Number.isFinite(used) && Number.isFinite(limit) ? { used, limit, text: `${used}/${limit} calls` } : null;
+}
+function guidanceReason(guide, run) {
+  if (run?.status === "blocked" && run.blocked_kind === "limit") {
+    const budget = budgetText(run); const missing = run.verification_needs?.missing?.length;
+    return [`Call limit reached${budget ? ` (${budget.used}/${budget.limit})` : ""}`, run.verification_needs?.status === "ready_for_review" ? "evidence ready for review" : missing ? `${missing} ${missing === 1 ? "criterion needs" : "criteria need"} evidence` : ""].filter(Boolean).join(" · ") + ".";
+  }
+  if (run?.verification_needs && run.verification_needs.status !== "ready_for_review") {
+    const missing = run.verification_needs.missing || [];
+    return `${missing.length} of ${missing.length + (run.verification_needs.passing || []).length} criteria need observed evidence: ${missing.map((item) => String(item.criterion || "").split(":")[0]).join(", ")}.`;
+  }
+  return String(guide.happened || "").replace(/\.;\s*/g, ". ").replace(/;\s+(?=[A-Z])/g, ". ");
+}
+function renderGuidance(refs, guide, updatedAt, run = null) {
   refs.panel.hidden = !guide; if (!guide) return;
-  setText(refs.heading, guide.state); setText(refs.owner, `Next: ${guide.owner}`); setText(refs.happened, guide.happened);
-  setText(refs.nextAction, guide.action);
-  const navigation = { host: "Open verification", plan: "Review planning", save: "Review unsaved changes", history: "Inspect saved execution", review: "Review next step" };
-  setText(refs.action, navigation[guide.target] || guide.action); setText(refs.consequence, guide.consequence);
-  setText(refs.updated, updatedAt ? relativeUpdate(updatedAt).textContent : ""); refs.updated.hidden = !updatedAt;
+  const kind = run ? runKind(run) : guide.owner === "Factory" ? "working" : "you";
+  refs.icon.className = `si si-${kind}`; refs.panel.dataset.kind = kind;
+  setText(refs.heading, run?.accepted_handoff?.status === "historical" ? "Historical accepted version" : guide.owner === "Factory" ? guide.state : run ? statusLabel(run) : guide.state);
+  setText(refs.owner, kind === "done" || kind === "closed" ? "" : guide.owner === "You" ? "Your move" : guide.owner || (kind === "working" ? "Factory" : "Your move")); refs.owner.hidden = !refs.owner.textContent;
+  const reasonText = guidanceReason(guide, run);
+  if (refs.happened.dataset.full !== reasonText) { refs.happened.dataset.full = reasonText; refs.happened.classList.add("is-clamped"); }
+  setText(refs.happened, reasonText); setText(refs.nextAction, guide.action);
+  requestAnimationFrame(() => { refs.more.hidden = !refs.happened.classList.contains("is-clamped") || refs.happened.scrollHeight <= refs.happened.clientHeight + 1; });
+  const budget = budgetText(run); const current = run?.activity?.current; const meta = [];
+  if (budget) meta.push(budget.text);
+  if (current?.live && current.status === "running" && current.started_at) { const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(current.started_at)) / 1000)); if (Number.isFinite(seconds)) meta.push(`${Math.floor(seconds / 60)}m ${seconds % 60}s`); }
+  setText(refs.meta, meta.join(" · ")); refs.meta.hidden = !meta.length;
+  refs.meta.classList.toggle("at-limit", Boolean(budget && budget.used >= budget.limit));
+  const stages = run?.activity?.stages || []; const stageSignature = JSON.stringify(stages.map((stage) => [stage.label, stage.status]));
+  if (refs.tracker.dataset.signature !== stageSignature) {
+    refs.tracker.replaceChildren(...stages.map((stage) => { const short = stage.label.replace(/^(Independent|Candidate|Project) /, ""); const item = node("li", "", short.charAt(0).toUpperCase() + short.slice(1)); item.dataset.status = stage.status; item.title = `${stage.label}: ${activityStatus(stage.status)}`; if (["running", "waiting", "blocked"].includes(stage.status)) item.setAttribute("aria-current", "step"); return item; }));
+    refs.tracker.dataset.signature = stageSignature;
+  }
+  refs.tracker.hidden = !stages.length;
+  const navigation = { host: "Open verification", plan: "Plan task", save: "Review unsaved changes", history: "Inspect saved execution", review: guide.action };
+  setText(refs.action, navigation[guide.target] || guide.action); refs.action.title = guide.consequence || ""; setText(refs.consequence, guide.consequence);
+  refs.action.hidden = kind === "done" && !guide.action;
+  setText(refs.updated, updatedAt ? shortTime(updatedAt) : ""); refs.updated.hidden = !updatedAt; if (updatedAt) refs.updated.title = new Date(updatedAt).toLocaleString();
   const signature = JSON.stringify(guide.delivery || []);
   if (refs.delivery.dataset.signature !== signature) {
     refs.delivery.replaceChildren();
@@ -267,7 +326,12 @@ function followTaskGuidance() {
   else if (target === "closure") revealSection(refs.closure?.panel);
   else if (target === "dependencies") revealSection(refs.dependencies?.panel);
   else if (target === "handoff") revealSection(refs.acceptedHandoff?.panel);
-  else if (target === "review") revealSection(run.status === "awaiting_scope" ? refs.scope : run.extension ? refs.extension : refs.form);
+  else if (target === "review") {
+    const visible = (element) => element && !element.hidden && element.getClientRects().length > 0;
+    const preferred = run.status === "awaiting_scope" ? refs.form : run.extension ? refs.extension : refs.form;
+    const fallback = [preferred, refs.hostCheck?.panel, refs.browserCheck?.panel, refs.evidence?.panel, refs.closure?.panel].find(visible);
+    if (fallback) revealSection(fallback); else { refs.history.open = true; revealSection(refs.history); }
+  }
   else { refs.history.open = true; revealSection(refs.history); }
 }
 function workspaceKey(runId = state.run) {
@@ -297,43 +361,45 @@ function buildDetail() {
   state.formKey = null;
   const detail = $("detail"); const top = node("div", "detail-top");
   const back = node("button", "button button-quiet back-button", "Back to project"); back.type = "button"; back.addEventListener("click", showProjectOverview);
-  const status = node("span"); top.append(back, status);
+  const status = node("span"); status.hidden = true; top.append(back, status);
   const title = node("h2", "detail-title"); const summary = node("p", "detail-summary"); const reason = node("p", "reason"); const historyNotice = node("div", "notice historical-attempt-notice"); historyNotice.hidden = true;
   const overview = node("div", "workspace-panel overview-panel"); const activityPanel = node("div", "workspace-panel"); const verificationPanel = node("div", "workspace-panel verification-panel");
   const tabs = buildWorkspaceTabs(workspaceKey(), { overview, activity: activityPanel, verification: verificationPanel });
   const guidance = buildGuidance(followTaskGuidance);
-  const problem = section("Why this task matters"); const problemText = node("p", "body-text"); problem.append(problemText);
-  const outcome = section("Desired outcome"); const outcomeText = node("p", "body-text"); outcome.append(outcomeText);
-  const scope = section("Scope for this task"); const scopeText = node("p", "body-text"); scope.append(scopeText);
-  const criteria = section("Acceptance criteria"); const criteriaList = node("ol", "criteria"); criteria.append(criteriaList);
-  const extension = section("Proposed limit extension"); const extensionText = node("pre"); extension.append(extensionText);
+  const problem = section("Problem"); const problemText = node("p", "body-text"); problem.append(problemText);
+  const outcome = section("Outcome"); const outcomeText = node("p", "body-text"); outcome.append(outcomeText);
+  const scope = section("Scope"); const scopeText = node("p", "body-text"); scope.append(scopeText);
+  const criteria = section("Criteria"); const criteriaList = node("ol", "criteria"); criteria.append(criteriaList);
+  const extension = section("Extension request"); const extensionText = node("pre"); extension.append(extensionText);
   const form = node("div", "action-panel");
   const reliability = section("What needs attention"); reliability.hidden = true;
   const reliabilityMessage = node("p", "body-text"); const reliabilityList = node("ul", "check-list"); reliability.append(reliabilityMessage, reliabilityList);
-  const route = section("Saved execution route"); const routeText = node("p", "body-text"); route.append(routeText);
+  const route = section("Route"); const routeText = node("p", "body-text"); route.append(routeText);
   const hostCheck = buildHostVerification();
   const activityCheck = buildHostVerification();
   const browserCheck = typeof buildBrowserVerification === "function" ? buildBrowserVerification() : { panel: node("div") };
   const activityBrowserCheck = typeof buildBrowserVerification === "function" ? buildBrowserVerification() : { panel: node("div") };
-  const plan = node("details", "detail-section"); plan.append(node("summary", "", "Read the implementation plan")); const planText = node("p", "body-text"); plan.append(planText);
-  const history = node("details", "task-run-history detail-section"); history.append(node("summary", "", "History and execution details")); const historyContent = node("div"); history.append(historyContent);
-  const budgets = section("Capacity for this work"); const table = node("table", "budget-table"); const head = node("thead"); const headRow = node("tr");
+  const plan = node("details", "detail-section"); plan.append(node("summary", "", "Implementation plan")); const planText = node("p", "body-text"); plan.append(planText);
+  const retire = node("details", "detail-section retire-section"); retire.hidden = true; retire.append(node("summary", "", "Retire run"));
+  const history = node("details", "task-run-history detail-section"); history.append(node("summary", "", "Details")); const historyContent = node("div"); history.append(historyContent);
+  const budgets = section("Budget"); const table = node("table", "budget-table"); const head = node("thead"); const headRow = node("tr");
   for (const label of ["Budget", "Original", "Approved", "Used"]) { const cell = node("th", "", label); cell.scope = "col"; headRow.append(cell); } head.append(headRow);
   const tbody = node("tbody"); const budgetCells = [];
   for (const [key, label] of [["max_invocations", "Role calls"], ["fix_limit", "Fix rounds"]]) { const row = node("tr"); row.append(node("td", "", label)); const cells = [node("td"), node("td"), node("td")]; row.append(...cells); tbody.append(row); budgetCells.push([key, cells]); }
   table.append(head, tbody); budgets.append(table);
-  const checks = section("Frozen checks"); const policy = node("p", "meta-line"); const commandList = node("ul", "check-list"); checks.append(policy, commandList);
-  const candidate = section("Source candidate"); const candidateText = node("code", "identifier"); candidate.append(candidateText);
+  const checks = section("Checks"); const policy = node("p", "meta-line"); const commandList = node("ul", "check-list"); checks.append(policy, commandList);
+  const candidate = section("Candidate"); const candidateText = node("code", "identifier"); candidate.append(candidateText);
   history.append(route, budgets, checks, candidate);
   const evidence = typeof buildVerificationNeeds === "function" ? buildVerificationNeeds() : { panel: node("div") };
-  const secondary = node("details", "detail-section evidence-secondary"); secondary.hidden = true; secondary.append(node("summary", "", "Capacity and closure options"));
+  const secondary = node("details", "detail-section evidence-secondary"); secondary.hidden = true; secondary.append(node("summary", "", "Budget and closing"));
   const closure = typeof buildRunClosure === "function" ? buildRunClosure() : { panel: node("div") };
   const dependencies = typeof buildDependencyReview === "function" ? buildDependencyReview() : { panel: node("div") };
   const acceptedHandoff = typeof buildAcceptedHandoff === "function" ? buildAcceptedHandoff() : { panel: node("div") };
-  const review = node("div", "run-review"); review.append(evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, problem, outcome, scope, criteria, extension, form, plan, history); overview.append(acceptedHandoff.panel, review);
+  // Decision form sits right under the status area; reference material follows.
+  const review = node("div", "run-review"); review.append(evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, form, problem, outcome, scope, criteria, plan, retire, history); overview.append(acceptedHandoff.panel, review);
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { evidence, secondary, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, status, title, summary, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
+  state.refs = { evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, status, title, summary, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -373,29 +439,30 @@ function renderForm(run) {
   const container = state.refs.form;
   if (run.run_closure?.record || run.run_closure?.limits.absolute_ceiling) { container.replaceChildren(); return; }
   if (run.status === "awaiting_dependencies" || (run.dependency_update?.can_resume && action === "resume")) { container.replaceChildren(); return; }
-  if ((run.verification_task?.configured || run.browser_verification?.available) && run.status === "blocked" && run.blocked_kind === "prerequisite") {
+  const browserPanel = typeof browserPlanVisible === "function" ? browserPlanVisible(run) : Boolean(run.browser_verification?.available);
+  if ((run.verification_task?.configured || browserPanel) && run.status === "blocked" && run.blocked_kind === "prerequisite") {
     container.replaceChildren(); return;
   }
   if (!action) {
-    const instructions = run.status === "accepted" ? "Human acceptance is recorded. This does not merge or deploy the product." : run.status === "interrupted" || run.status === "running" ? "Inspect active or interrupted work with the CLI. The dashboard never replays or recovers execution automatically." : "This work needs inspection in the CLI before another action is available.";
-    container.replaceChildren(node("p", "terminal-note", instructions)); return;
+    const instructions = run.status === "accepted" || run.status === "running" ? "" : run.status === "interrupted" ? "Inspect with the CLI before recovering." : "Needs inspection in the CLI.";
+    container.replaceChildren(...(instructions ? [node("p", "terminal-note", instructions)] : [])); return;
   }
-  const labels = { approve: ["Review this scope", "Approve scope and run", "Approval starts the bounded engineer, check and QA workflow. Read the scope and frozen checks before proceeding."], accept: ["Accept this candidate", "Record acceptance", "Acceptance records your decision for this exact source candidate. It does not commit, merge or deploy."], resume: ["Continue saved work", "Resume work", "Resume uses the saved scope, check policy and cumulative approved limits."], extend: ["Request additional capacity", "Prepare extension for review", "Propose absolute cumulative totals, not extra counts. Hard ceilings remain 20 role calls and 5 fixes. Preparing a review starts no work."], "approve-extension": ["Review this extension", "Approve extension", "Approval records additional capacity for the exact proposal below. Resume is a separate step and does not happen automatically."] };
-  if (action === "approve" && run.dependency_update) labels.approve = ["Review this scope", "Approve scope", "Scope approval pauses before engineering. Dependency installation needs its own exact review and approval above."];
-  if (action === "resume" && run.blocked_kind === "execution_readiness") labels.resume = ["Retry the selected runtime", "Retry readiness check", "Recheck the saved execution route and runtime before reserving a role call. Work continues only if the check passes."];
-  if (action === "resume" && run.blocked_kind === "handoff") labels.resume = ["Review the engineer handoff", "Request corrected handoff", "Review the latest engineer report in Activity or History. This uses one approved engineer call to clarify implementation blockers and pending verification. Scope, evidence requirements and spent calls stay unchanged."];
+  const labels = { approve: ["Approve scope", "Approve and build", "Starts engineer → checks → QA."], accept: ["Accept candidate", "Accept", "Records acceptance locally. Does not commit or deploy."], resume: ["Continue", "Resume", "Continues with the saved scope and limits."], extend: ["Request more calls", "Prepare extension", "New totals. Max 20 calls and 5 fixes."], "approve-extension": ["Approve extension", "Approve extension", "Resume is a separate step."] };
+  if (action === "approve" && run.dependency_update) labels.approve = ["Approve scope", "Approve scope", "Dependencies need their own approval above."];
+  if (action === "resume" && run.blocked_kind === "execution_readiness") labels.resume = ["Runtime not ready", "Retry readiness check", "No call is used unless the check passes."];
+  if (action === "resume" && run.blocked_kind === "handoff") labels.resume = ["Engineer handoff unclear", "Request corrected handoff", "Uses one engineer call."];
   const [heading, buttonText, help] = labels[action];
   const form = node("form"); form.append(node("h3", "", heading), node("p", "action-help", help));
   const identity = action === "approve" ? run.scope.scope_hash : action === "accept" ? run.candidate : action === "approve-extension" ? run.extension.extension_hash : null;
-  if (identity) { const code = node("code", "identifier action-id", identity); code.title = "Exact reviewed identifier"; form.append(code); }
-  if (["approve", "accept", "approve-extension"].includes(action)) addField(form, "actor", "Your name (local attribution)");
-  if (action === "resume" && run.blocked_kind === "handoff") addField(form, "unblock_reason", "What should the corrected handoff clarify?", { multiline: true });
-  if (action === "resume" && run.blocked_kind === "prerequisite") addField(form, "unblock_reason", "What prerequisite has been resolved?", { multiline: true });
+  if (identity) { const code = node("code", "identifier action-id", `${identity.slice(0, 12)}…`); code.title = identity; form.append(code); }
+  if (["approve", "accept", "approve-extension"].includes(action)) { const actor = addField(form, "actor", "Your name"); if (!actor.value) { try { actor.value = localStorage.getItem("delivery.actor") || ""; } catch { /* storage unavailable */ } } }
+  if (action === "resume" && run.blocked_kind === "handoff") addField(form, "unblock_reason", "What should it clarify?", { multiline: true });
+  if (action === "resume" && run.blocked_kind === "prerequisite") addField(form, "unblock_reason", "What was resolved?", { multiline: true });
   if (action === "extend") {
     const limits = node("div", "limit-inputs");
-    addField(limits, "max_invocations", "Total role-call limit", { type: "number", value: String(Math.min(20, run.budgets.effective.max_invocations + 2)), min: run.budgets.effective.max_invocations, max: 20 });
-    addField(limits, "fix_limit", "Total fix-round limit", { type: "number", value: String(Math.min(5, run.budgets.effective.fix_limit + 1)), min: run.budgets.effective.fix_limit, max: 5 });
-    form.append(limits); addField(form, "reason", "Why is an extension needed?", { multiline: true });
+    addField(limits, "max_invocations", "Total calls", { type: "number", value: String(Math.min(20, run.budgets.effective.max_invocations + 2)), min: run.budgets.effective.max_invocations, max: 20 });
+    addField(limits, "fix_limit", "Total fixes", { type: "number", value: String(Math.min(5, run.budgets.effective.fix_limit + 1)), min: run.budgets.effective.fix_limit, max: 5 });
+    form.append(limits); addField(form, "reason", "Why?", { multiline: true });
   }
   const error = node("p", "form-error"); error.setAttribute("role", "alert"); error.hidden = true;
   const submit = node("button", "button form-submit", buttonText); submit.type = "submit";
@@ -408,6 +475,7 @@ function renderForm(run) {
     if (action === "approve") body.scope_hash = run.scope.scope_hash;
     if (action === "accept") body.candidate = run.candidate;
     if (action === "approve-extension") body.extension_hash = run.extension.extension_hash;
+    if (body.actor) { try { localStorage.setItem("delivery.actor", body.actor); } catch { /* storage unavailable */ } }
     state.busy = true; updateButtons();
     try {
       const response = await api(runPath(run.id, project) + "/actions", body); state.job = response.job; renderJob(); await poll();
@@ -425,6 +493,8 @@ function renderDetail(run) {
   const refs = state.refs;
   if (typeof renderVerificationNeeds === "function") renderVerificationNeeds(refs.evidence, run);
   refs.secondary.hidden = !run.verification_needs;
+  // When the call limit is the real blocker, its options must be visible, not collapsed.
+  if (run.status === "blocked" && run.blocked_kind === "limit" && refs.secondary.dataset.autoOpened !== run.id) { refs.secondary.open = true; refs.secondary.dataset.autoOpened = run.id; }
   if (run.verification_needs) {
     if (refs.closure.panel.parentElement !== refs.secondary) refs.secondary.append(refs.closure.panel);
     if (refs.reason.parentElement !== refs.secondary) refs.secondary.append(refs.reason);
@@ -435,6 +505,11 @@ function renderDetail(run) {
     if (refs.form.parentElement === refs.secondary) refs.extension.after(refs.form);
   }
   if (typeof renderRunClosure === "function") renderRunClosure(refs.closure, run);
+  // A run that can only be retired keeps that option tucked away under its own disclosure.
+  const retireOnly = Boolean(run.run_closure && !run.run_closure.record && !run.run_closure.limits.exhausted && run.run_closure.can_retire);
+  refs.retire.hidden = !retireOnly;
+  if (retireOnly && refs.closure.panel.parentElement !== refs.retire) refs.retire.append(refs.closure.panel);
+  else if (!retireOnly && refs.closure.panel.parentElement === refs.retire) refs.review.insertBefore(refs.closure.panel, refs.reliability);
   const readiness = run.execution_readiness; const gap = run.qa_evidence_gate;
   refs.reliability.hidden = !gap && !(readiness && !readiness.ready);
   setText(refs.reliabilityMessage, gap?.message || [readiness?.message, readiness?.remediation].filter(Boolean).join(" "));
@@ -442,7 +517,7 @@ function renderDetail(run) {
   const gapKey = JSON.stringify(missing);
   if (refs.reliabilityList.dataset.signature !== gapKey) { refs.reliabilityList.dataset.signature = gapKey; refs.reliabilityList.replaceChildren(...missing.map((item) => node("li", "body-text", `${item.criterion}: ${item.reason || "No observed browser case covers this criterion."}`))); }
   const route = run.execution_profile;
-  setText(refs.routeText, route ? `Provider: ${route.provider}. Harness: ${route.harness}. Model: ${route.model || "CLI default"}. Check runner: ${route.check_runner}. This route is fixed for this run.` : "Legacy run: no stored execution profile. Choose the intended route explicitly; the original scope remains unchanged.");
+  setText(refs.routeText, route ? `${route.provider} · ${route.harness} · ${route.model || "CLI default"} · checks: ${route.check_runner}` : "Legacy run · no saved route");
   if (typeof renderDependencyReview === "function") renderDependencyReview(refs.dependencies, run);
   if (typeof renderAcceptedHandoff === "function") renderAcceptedHandoff(refs.acceptedHandoff, run);
   renderHostVerification(refs.hostCheck, run);
@@ -453,22 +528,32 @@ function renderDetail(run) {
   }
   refs.review.hidden = false;
   renderActivity(run.activity);
-  setText(refs.title, run.title || state.tasks.find((task) => task.run_ids?.includes(run.id))?.fields.title || run.id); setText(refs.summary, run.presentation?.summary || run.summary);
+  setText(refs.title, run.title || state.tasks.find((task) => task.run_ids?.includes(run.id))?.fields.title || run.id);
+  // The summary only earns its line when it says something the status line does not.
+  const summaryText = run.presentation?.summary || run.summary || ""; const guide = run.presentation?.guidance;
+  const repeated = !summaryText || [guide?.happened, run.reason, run.presentation?.current_activity].some((value) => value && trimPeriod(value) === trimPeriod(summaryText)) || Boolean(run.verification_needs) || run.status === "running";
+  setText(refs.summary, summaryText); refs.summary.hidden = repeated;
   const linkedTask = state.tasks.find((task) => task.run_ids?.includes(run.id));
   const historical = linkedTask && linkedTask.canonical_run_id !== run.id; refs.historyNotice.hidden = !historical;
   if (historical && refs.historyNotice.dataset.run !== run.id) { refs.historyNotice.dataset.run = run.id; const current = node("button", "button button-quiet", "Open current task result"); current.type = "button"; current.addEventListener("click", () => selectRun(linkedTask.canonical_run_id)); refs.historyNotice.replaceChildren(node("p", "", "Earlier attempt. Its status and decisions belong to this attempt; the task's current result is separate."), current); }
-  renderGuidance(refs.guidance, run.presentation?.guidance, run.presentation?.updated_at || run.updated_at);
+  renderGuidance(refs.guidance, run.presentation?.guidance, run.presentation?.updated_at || run.updated_at, run);
   setText(refs.problemText, linkedTask?.fields.problem || ""); refs.problem.hidden = !linkedTask?.fields.problem;
   setText(refs.outcomeText, linkedTask?.fields.outcome || ""); refs.outcome.hidden = !linkedTask?.fields.outcome;
   renderRunHistory(run, linkedTask); renderVerification(run);
   const statusSignature = statusLabel(run) + statusTone(run);
   if (refs.status.dataset.signature !== statusSignature) { refs.status.replaceChildren(statusNode(run)); refs.status.dataset.signature = statusSignature; }
-  setText(refs.reason, run.reason || ""); refs.reason.hidden = !run.reason || Boolean(run.verification_task?.configured);
+  setText(refs.reason, run.reason || ""); refs.reason.hidden = !run.reason || Boolean(run.verification_task?.configured) || trimPeriod(run.reason) === trimPeriod(guide?.happened);
   for (const [key, cells] of refs.budgetCells) ["original", "effective", "consumed"].forEach((kind, index) => { setText(cells[index], run.budgets[kind][key]); });
   setText(refs.scopeText, run.scope.scope || run.scope.brief || "No scope proposal has been saved."); refs.scope.hidden = !run.scope.scope && !run.scope.brief; refs.criteria.hidden = !run.scope.criteria.length;
-  const criteriaSignature = JSON.stringify(run.scope.criteria);
-  if (refs.criteriaList.dataset.signature !== criteriaSignature) { refs.criteriaList.replaceChildren(...run.scope.criteria.map((text) => node("li", "", text))); refs.criteriaList.dataset.signature = criteriaSignature; }
-  setText(refs.policy, `Network: ${run.checks.network}. Each process has a ${run.checks.timeout_seconds}-second timeout.`);
+  // Criteria double as a checklist once QA has judged them.
+  const verdicts = new Map((run.verification?.qa?.criteria || []).map((item) => [item.criterion, item.verdict]));
+  const criteriaSignature = JSON.stringify([run.scope.criteria, [...verdicts]]);
+  if (refs.criteriaList.dataset.signature !== criteriaSignature) {
+    refs.criteriaList.classList.toggle("criteria-checked", verdicts.size > 0);
+    refs.criteriaList.replaceChildren(...run.scope.criteria.map((text) => { const item = node("li"); const verdict = verdicts.get(text); if (verdicts.size) { item.dataset.verdict = verdict || "pending"; item.append(statusIcon(verdict === "pass" ? "done" : verdict === "fail" ? "blocked" : verdict === "blocked" ? "you" : "idle")); item.title = verificationLabel(verdict || "pending"); } item.append(node("span", "", text)); return item; }));
+    refs.criteriaList.dataset.signature = criteriaSignature;
+  }
+  setText(refs.policy, `Network: ${run.checks.network} · ${run.checks.timeout_seconds}s timeout`);
   const checkSignature = JSON.stringify(run.checks.argv);
   if (refs.commandList.dataset.signature !== checkSignature) { refs.commandList.replaceChildren(...run.checks.argv.map((argv) => { const li = node("li"); li.append(node("pre", "", JSON.stringify(argv))); return li; })); refs.commandList.dataset.signature = checkSignature; }
   setText(refs.candidateText, run.candidate);
@@ -488,9 +573,9 @@ async function selectProject(id) {
   $("new-project").removeAttribute("aria-current"); intakeNav();
   rememberFields(); state.project = id; state.run = null; state.detail = null; state.refs = null; state.formKey = null;
   const project = state.projects.find((item) => item.id === id);
-  $("project-title").textContent = project.label; $("project-path").textContent = project.path;
+  $("project-title").textContent = project.label; $("project-title").title = project.path; $("project-path").textContent = "";
   projectNav(); document.querySelector(".work-layout").classList.remove("is-detail"); document.querySelector(".work-layout").classList.add("is-overview");
-  $("detail").replaceChildren(node("div", "empty-state detail-empty", "Choose a work item to review its saved scope, checks and next step."));
+  $("detail").replaceChildren(node("div", "empty-state detail-empty", "Loading…"));
   $("queue").dataset.signature = "";
   $("queue").replaceChildren(node("div", "empty-state", "Loading saved work…"));
   $("run-count").textContent = "—";
@@ -547,14 +632,14 @@ function renderJob() {
   }
   const jobProject = state.projects.find((project) => project.id === job.project_id)?.label;
   const knownTitle = state.project === job.project_id ? state.tasks.find((task) => task.run_ids?.includes(job.run_id))?.fields.title || state.runs.find((run) => run.id === job.run_id)?.title : null;
-  const subject = setup ? intakeName(state.intakes.find((item) => item.id === job.intake_id)) : knownTitle || (jobProject ? `a task in ${jobProject}` : "this task");
+  const subject = trimPeriod(setup ? intakeName(state.intakes.find((item) => item.id === job.intake_id)) : knownTitle || (jobProject ? `a task in ${jobProject}` : "this task"));
   const browserJob = job.action === "prepare-browser" ? "Preparing browser checks" : job.action === "review-browser-failure" ? "Reviewing the failed browser check with QA" : null;
-  if (job.status === "running" && browserJob) setNotice("job-notice", `${browserJob} for ${subject}. Open Activity to follow progress.`);
-  else if (job.status === "running") setNotice("job-notice", setup ? `Project setup is running for ${subject}. Your progress is saved.` : `Work is running for ${subject}. Open Activity to follow it.`);
+  if (job.status === "running" && browserJob) setNotice("job-notice", `${browserJob}: ${subject}`);
+  else if (job.status === "running") setNotice("job-notice", setup ? `Setting up ${subject}…` : `Running: ${subject}`);
   else if (job.id !== state.lastJob) {
     state.lastJob = job.id;
     const outcome = job.outcome;
-    const message = job.error ? `${subject}: ${job.error}` : outcome?.verification_needed ? `Verification evidence is still needed for ${subject}. Review its missing observations and setup.` : outcome?.status === "accepted" ? `Acceptance is recorded for ${subject}.` : outcome?.status === "blocked" ? `${subject} is paused and needs attention. Open the task for its next action.` : setup ? "The setup request finished. Review the saved project idea's current status." : `The step finished for ${subject}. Review the task's current status and next action.`;
+    const message = job.error ? `${subject}: ${job.error}` : outcome?.verification_needed ? `${subject}: needs evidence` : outcome?.status === "accepted" ? `Accepted: ${subject}` : outcome?.status === "blocked" ? `${subject}: blocked` : setup ? "Setup finished." : `${subject}: step finished`;
     setNotice("job-notice", message, job.error ? "error" : outcome?.status === "accepted" ? "success" : "");
   }
   updateButtons();
@@ -1089,7 +1174,6 @@ function renderRunHistory(run, task) {
     const note = node("p", "history-context", "You are reading an earlier attempt. The task's current result is recorded separately.");
     const current = node("button", "button button-quiet", "Open current task result"); current.type = "button"; current.addEventListener("click", () => selectRun(task.canonical_run_id)); fragment.append(note, current);
   }
-  fragment.append(node("p", "small muted", "Original attempts retain their own decisions, checks and outcomes."));
   const list = node("ul", "task-history");
   for (const id of ids) {
     const saved = state.runs.find((item) => item.id === id); const item = node("li");
@@ -1136,7 +1220,7 @@ function renderVerification(run) {
   for (const limitation of evidence?.changes?.limitations || []) changes.append(node("p", "small muted", limitation)); content.append(changes);
   const acceptance = section("Your acceptance"); acceptance.append(node("p", "verification-verdict", verificationLabel(evidence?.acceptance?.status)));
   if (evidence?.acceptance?.actor) acceptance.append(node("p", "body-text", `Recorded by ${evidence.acceptance.actor}${evidence.acceptance.at ? ` · ${new Date(evidence.acceptance.at).toLocaleString()}` : ""}`));
-  acceptance.append(node("p", "small muted", "Candidate acceptance records the local result. Publication remains a separate decision.")); content.append(acceptance); panel.replaceChildren(content);
+  content.append(acceptance); panel.replaceChildren(content);
 }
 function buildActivity() {
   const panel = section("Run activity"); panel.classList.add("run-activity");
@@ -1145,10 +1229,10 @@ function buildActivity() {
   const stages = node("ol", "run-stages"); stages.setAttribute("aria-label", "Delivery stages");
   const notice = node("p", "activity-notice");
   const toolbar = node("label", "activity-follow"); const follow = node("input"); follow.type = "checkbox";
-  toolbar.append(follow, node("span", "", "Follow latest output"));
+  toolbar.append(follow, node("span", "", "Follow output"));
   const output = node("div", "activity-output"); output.tabIndex = 0; output.setAttribute("role", "region"); output.setAttribute("aria-label", "Recent run output");
-  const empty = node("p", "activity-empty", "Waiting for the next activity. New commands and output appear here as they are recorded.");
-  const timeline = node("details", "activity-timeline"); timeline.append(node("summary", "", "Coordinator events"));
+  const empty = node("p", "activity-empty", "No output yet.");
+  const timeline = node("details", "activity-timeline"); timeline.append(node("summary", "", "Events"));
   const events = node("ol", "activity-events"); timeline.append(events);
   follow.addEventListener("change", () => { if (follow.checked) output.scrollTop = output.scrollHeight; });
   panel.append(current, meta, stages, notice, toolbar, empty, output, timeline);

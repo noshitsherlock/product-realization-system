@@ -196,6 +196,8 @@ First-run reliability work adds selected-runtime no-model preflight, credential-
 
 New browser plans add bounded virtual-clock advancement and a per-case in-memory clipboard API so timers, clearing and unavailable-message behavior can be observed without changing the OS clock or touching the user clipboard. Legacy reviewed plans stay unchanged; the 12×8 action bound, coverage and evidence gates remain. Stopped exhausted runs can explicitly close as **Not accepted**, then separately save a linked follow-up draft without resetting history/budgets or starting a model. Focused independent browser/closure and desktop/narrow QA passed; the broader regression gate is tracked separately. See [semantics, closure and colleague handoff](docs/timed-verification-closure.md).
 
+Stopped work with approved calls remaining can be explicitly **Retired** without acceptance; source, evidence and spent capacity stay preserved. Active, interrupted or acceptance-pending work cannot be retired. Exhausted work keeps its separate **Close as not accepted** action. See [retirement and closure](docs/timed-verification-closure.md).
+
 ## Implementation complete, verification pending
 
 Engineer handoffs now distinguish real implementation blockers from structured pending host checks, native verification and independent QA. An implemented report with empty blockers proceeds to the unchanged verification gates. Contradictory handoffs stop for explicit review and a reasoned **Request corrected handoff**, within the same scope and approved call budget. No pending observation becomes a pass, and historical reports stay unchanged. See [the report contract and limits](docs/engineer-handoff.md).

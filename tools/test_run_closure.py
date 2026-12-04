@@ -225,4 +225,68 @@ class ClosureSurfaceTests(unittest.TestCase):
         self.assertEqual(source_fingerprint(self.target),source)
         self.assertEqual(self.work.load()['status'],'closed_not_accepted')
 
+    def blocked_with_capacity(self):
+        self.executor.overrides['qa']=dict(QA,verdict='blocked',blockers=['Synthetic missing observation.'],acceptance=[dict(criterion=CRITERION,verdict='blocked',evidence='Not observed.')])
+        state=self.work.create('Implement the fixture',[[sys.executable,'-c','pass']],max_invocations=7)
+        state=self.work.approve(self.work.scope_digest(state),'fixture-only')
+        self.assertEqual((state['status'],state['blocked_kind']),('blocked','prerequisite'))
+        self.assertLess(len(state['attempts']),7)
+        return state
+
+    def retire(self,state,**changes):
+        return self.work.retire(changes.get('candidate',state['expected_fingerprint']),changes.get('actor','Synthetic retirer'),changes.get('reason','No longer wanted after source drift.'))
+
+    def test_retire_closes_stopped_run_with_capacity_even_after_source_drift(self):
+        state=self.blocked_with_capacity();saved=state['expected_fingerprint'];calls=list(self.executor.calls)
+        view=limits_view(self.work,state)
+        self.assertTrue(view['can_retire']);self.assertFalse(view['can_close'])
+        with self.assertRaises(WorkError):self.work.close_not_accepted(state['expected_fingerprint'],'Synthetic closer','Capacity remains.')
+        subprocess.run(['git','-C',str(self.target),'add','-A'],check=True)
+        subprocess.run(['git','-C',str(self.target),'-c','user.name=Synthetic Fixture','-c','user.email=fixture@example.test','commit','-qm','Operator commit causes drift'],check=True)
+        self.assertNotEqual(source_fingerprint(self.target),saved)
+        with self.assertRaises(WorkError):self.work.resume('Drift blocks ordinary continuation.')
+        retired=self.retire(state)
+        self.assertEqual(retired['status'],'closed_not_accepted')
+        self.assertEqual(retired['closure']['binding']['trigger'],'retired')
+        self.assertEqual(retired['expected_fingerprint'],saved)
+        self.assertEqual(self.executor.calls,calls)
+        self.assertFalse(limits_view(self.work,retired)['can_retire'])
+        self.assertEqual(self.retire(retired)['closure'],retired['closure'])
+        for action in (lambda:self.work.resume('Reopen retired fixture'),lambda:self.work.recover('Recover retired fixture',True),lambda:self.work.accept(saved,'Synthetic accept actor')):
+            with self.assertRaises(WorkError):action()
+        self.assertEqual(self.work.load()['closure'],retired['closure'])
+
+    def test_retire_refuses_running_interrupted_and_acceptance_pending_work(self):
+        state=self.blocked_with_capacity()
+        for update in ({'inflight':{'role':'engineer'}},{'status':'running','blocked_kind':None},{'status':'interrupted'},{'status':'awaiting_acceptance','blocked_kind':None}):
+            changed=copy.deepcopy(state);changed.update(update)
+            self.work.save(changed,'fixture.controlled_state')
+            with self.subTest(update=update):
+                self.assertFalse(limits_view(self.work,changed)['can_retire'])
+                with self.assertRaises(WorkError):self.retire(changed)
+        self.work.save(state,'fixture.restore')
+        for change in ({'candidate':'0'*64},{'actor':''},{'reason':''}):
+            with self.subTest(change=change),self.assertRaises(WorkError):self.retire(state,**change)
+
+    def test_http_retire_is_offered_only_when_close_is_not_and_records_retired(self):
+        state=self.blocked_with_capacity();server=self.server();calls=list(self.executor.calls)
+        code,detail=self.request(server,path='/api/projects/project-1/runs/closure-fixture')
+        self.assertEqual(code,200)
+        closure=detail['run']['run_closure'];self.assertTrue(closure['can_retire']);self.assertFalse(closure['can_close'])
+        body=dict(action='retire',candidate=state['expected_fingerprint'],actor='Synthetic HTTP retirer',reason='Superseded by a new task.')
+        self.assertEqual(self.request(server,dict(body,extra='x'))[0],409)
+        self.assertEqual(self.request(server,dict(body,action='close-unaccepted'))[0],202)
+        self.assertEqual(self.wait(server)['status'],'failed')
+        self.assertEqual(self.request(server,body)[0],202)
+        self.assertEqual(self.wait(server)['status'],'completed')
+        code,detail=self.request(server,path='/api/projects/project-1/runs/closure-fixture')
+        self.assertEqual(detail['run']['status'],'closed_not_accepted')
+        self.assertEqual(detail['run']['presentation']['status_label'],'Retired')
+        self.assertEqual(self.executor.calls,calls)
+
+    def test_exhausted_runs_keep_close_and_do_not_offer_retire_in_dashboard(self):
+        self.exhausted();server=self.server()
+        _,detail=self.request(server,path='/api/projects/project-1/runs/closure-fixture')
+        self.assertTrue(detail['run']['run_closure']['can_close']);self.assertFalse(detail['run']['run_closure']['can_retire'])
+
 if __name__=='__main__':unittest.main()

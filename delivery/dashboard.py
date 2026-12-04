@@ -216,13 +216,15 @@ class Dashboard:
         from delivery.run_closure import limits_view
         limits = limits_view(work, state)
         record = state.get('closure')
-        if not limits['exhausted'] and not record:
+        if not limits['exhausted'] and not record and not limits['can_retire']:
             return None
         binding = (record or {}).get('binding') or {}
         followup = self.task_store(project_id).followup_for(work.run_id, record['closure_hash']) if record else None
         qa = state.get('reports', {}).get('qa') or {}
         outstanding = [item for item in qa.get('acceptance', []) if item.get('verdict') != 'pass']
-        return {'limits': limits, 'record': record, 'can_close': bool(limits['can_close'] and not self._preview_busy(project_id)),
+        busy = self._preview_busy(project_id)
+        return {'limits': limits, 'record': record, 'can_close': bool(limits['can_close'] and not busy),
+                'can_retire': bool(limits['can_retire'] and not limits['exhausted'] and not busy),
                 'followup': {'id': followup['id'], 'fields': followup['fields']} if followup else None,
                 'unresolved': outstanding, 'blockers': qa.get('blockers', []),
                 'defaults': {'title': ('Follow up: ' + run_title(state))[:120],
@@ -231,19 +233,19 @@ class Dashboard:
                              'priority': 'normal'}}
 
     def submit_closure(self, project_id, run_id, body):
-        fields = {'close-unaccepted': {'action', 'candidate', 'actor', 'reason'},
+        fields = {'close-unaccepted': {'action', 'candidate', 'actor', 'reason'}, 'retire': {'action', 'candidate', 'actor', 'reason'},
                   'create-follow-up': {'action', 'closure_hash', 'actor', 'fields'}}
         action = body.get('action')
         if action not in fields or set(body) != fields[action]:
             raise WorkError('Unknown closure action or unsupported fields.')
         if not isinstance(body.get('actor'), str) or not body['actor'].strip() or len(body['actor'].encode()) > 200:
             raise WorkError('Name the operator recording this decision.')
-        identity = body.get('candidate') if action == 'close-unaccepted' else body.get('closure_hash')
+        identity = body.get('candidate') if action in {'close-unaccepted', 'retire'} else body.get('closure_hash')
         if not isinstance(identity, str) or len(identity) != 64 or any(char not in 'abcdef0123456789' for char in identity):
             raise WorkError('Review the exact saved candidate or closure hash.')
-        if action == 'close-unaccepted':
+        if action in {'close-unaccepted', 'retire'}:
             if not isinstance(body['reason'], str) or not body['reason'].strip() or len(body['reason'].encode()) > 4000:
-                raise WorkError('Explain why the exhausted run is being closed without acceptance.')
+                raise WorkError('Explain why this run is being closed without acceptance.')
         else:
             TaskStore.fields(body['fields'])
         work = self.coordinator(project_id, run_id)
@@ -263,6 +265,8 @@ class Dashboard:
         try:
             if body['action'] == 'close-unaccepted':
                 work.close_not_accepted(body['candidate'], body['actor'], body['reason'])
+            elif body['action'] == 'retire':
+                work.retire(body['candidate'], body['actor'], body['reason'])
             else:
                 task = self.task_store(project_id).create_followup(work.run_id, body['closure_hash'], body['actor'], body['fields'])
                 task_id = task['id']
@@ -891,6 +895,8 @@ class Dashboard:
             if browser['status'] == 'preparing':
                 browser_next = ('Preparing browser checks', 'Factory', 'The product lead is preparing a bounded browser plan using the remaining approved role budget.', 'View browser planning')
                 presentation['section'] = 'in_progress'
+            elif browser.get('plan_hash') and (browser.get('already_failed') or browser.get('plan_problem')):
+                browser_next = ('Browser plan failed', 'You', 'This plan failed and its failure was already reviewed. Prepare a revised plan that addresses the finding instead of sending the same evidence to QA again.', 'Prepare a new plan')
             elif browser.get('can_review_failure'):
                 browser_next = ('Browser check failed', 'You', 'The observed assertion failed. Review the saved evidence, then send that exact failure to QA for a bounded fix review.', 'Review failed browser check')
             elif browser['status'] == 'stale':
@@ -924,12 +930,14 @@ class Dashboard:
         if closure:
             result['run_closure'] = closure
             closed = bool(closure['record'])
+            retired = closed and closure['record']['binding'].get('trigger') == 'retired'
+            closed_label = 'Retired' if retired else 'Closed without acceptance'
             if closed or closure['limits']['absolute_ceiling']:
                 presentation.update(section='closed' if closed else 'needs_decision',
-                    status_label='Closed without acceptance' if closed else 'Capacity exhausted',
+                    status_label=closed_label if closed else 'Capacity exhausted',
                     next_action='Open follow-up task' if closure['followup'] else 'Save follow-up task' if closed else 'Review exhausted run',
                     current_activity='The original decision, candidate and spent capacity are preserved.' if closed else closure['limits']['reason'])
-                presentation['guidance'].update(state='Closed without acceptance' if closed else 'Capacity exhausted', owner='You', target='closure',
+                presentation['guidance'].update(state=closed_label if closed else 'Capacity exhausted', owner='You', target='closure',
                     action='Open follow-up task' if closure['followup'] else 'Save follow-up task' if closed else 'Review exhausted run',
                     happened=presentation['current_activity'],
                     consequence='Saving a follow-up creates a separate draft only. Planning, scope approval and future model calls remain explicit.' if closed else 'Close this result without accepting unverified work. You can then save a separately reviewed follow-up draft.')
@@ -996,6 +1004,8 @@ class Dashboard:
         if needs and needs['verification']['status'] not in {'running', 'reserved'}:
             ready = needs['status'] == 'ready_for_review'
             label = 'Evidence ready for review' if ready else 'Verification setup needed' if needs['status'] == 'setup_needed' else 'Verification evidence needed'
+            if state.get('status') == 'blocked' and state.get('blocked_kind') == 'limit':
+                label = 'Call limit reached · ' + ('evidence ready' if ready else 'needs evidence')
             message = (f"QA reports {len(needs['passing'])} criteria passed; {len(needs['missing'])} still need observations. "
                        + ('Review the recorded verification before asking QA to assess it.' if ready else
                           'More AI calls cannot supply the missing observations.'))
@@ -1072,7 +1082,7 @@ class Dashboard:
             return self._job.copy() if self._job else None
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
-        if body.get('action') in {'close-unaccepted', 'create-follow-up'}:
+        if body.get('action') in {'close-unaccepted', 'retire', 'create-follow-up'}:
             return self.submit_closure(project_id, run_id, body)
         if body.get('action') in {'dependencies-prepare', 'dependencies-install', 'dependencies-record', 'dependencies-recover'}:
             return self.submit_dependencies(project_id, run_id, body)
