@@ -12,6 +12,12 @@ Review the project's reusable check profile first. A proposal comes from an acce
 
 Refreshing or repeating Plan does not launch another run for that task. An interrupted or uncertain invocation requires inspection and the coordinator's recovery path. Editing a task or reviewing another profile cannot alter a run already created from its frozen request.
 
+## Correct a proposed scope
+
+Before approving a planned task, use **Request changes** to submit attributed feedback against the displayed proposal. **Request revised scope** requests one product-lead reply within the existing allowance. It preserves the frozen task request, checks, connection and limits. A revised proposal has a fresh identity and needs separate approval even when its text is unchanged. Earlier proposals stay readable in **Scope revision history**. The same task and canonical run continue; the original task is not silently rewritten or replanned as a new run. See [scope revisions](scope-revisions.md).
+
+Revision applies only to unapproved scope awaiting review. Approved, running and accepted work requires a separately scoped task. With no planning capacity, the request is refused and the current proposal is preserved.
+
 ## Historical attempts
 
 Link related runs beneath a task and designate its canonical run. A completed task requires actual acceptance of that canonical candidate. Earlier blocked or unapproved attempts stay accessible with their original statuses and evidence; grouping them does not approve them, retry them or reset their budgets.

@@ -29,7 +29,8 @@ EVENTS = {
     "dependencies.applied": "Dependency installation verified and recorded",
     "dependencies.recovered": "Dependency transaction recovery recorded",
     "run.created": "Planning requested", "scope.requested": "Scope ready for your review",
-    "scope.approved": "Scope approved", "implementation.submitted": "Implementation submitted",
+    "scope.approved": "Scope approved", "scope.revision_requested": "Scope changes requested",
+    "implementation.submitted": "Implementation submitted",
     "checks.passed": "Project checks passed", "handoff.ready": "Candidate ready for your review",
     "handoff.accepted": "Candidate accepted", "run.interrupted": "Execution interrupted",
     "run.recovered": "Run recovered; review the next decision", "fix.requested": "Correction round requested",
@@ -153,11 +154,12 @@ def _stages(state, live):
     status = state.get("status")
     current = {"lead": "planning", "engineer": "engineering", "checks": "checks", "qa": "qa", "handoff": "acceptance"}.get(phase, "planning")
     events = [event for event in state.get("events", []) if isinstance(event, dict)]
+    last_revision = max((i for i, event in enumerate(events) if event.get("event") == "scope.revision_requested"), default=-1)
     last_fix = max((i for i, event in enumerate(events) if event.get("event") == "fix.requested"), default=-1)
     names = {event.get("event") for event in events if isinstance(event.get("event"), str)}
     cycle = {event.get("event") for event in events[last_fix + 1:] if isinstance(event.get("event"), str)}
     completed = set()
-    if "scope.requested" in names:
+    if any(event.get("event") == "scope.requested" for event in events[last_revision + 1:]):
         completed.add("planning")
     if "scope.approved" in names:
         completed.add("scope")

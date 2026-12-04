@@ -395,11 +395,12 @@ function buildDetail() {
   const closure = typeof buildRunClosure === "function" ? buildRunClosure() : { panel: node("div") };
   const dependencies = typeof buildDependencyReview === "function" ? buildDependencyReview() : { panel: node("div") };
   const acceptedHandoff = typeof buildAcceptedHandoff === "function" ? buildAcceptedHandoff() : { panel: node("div") };
+  const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
   // Decision form sits right under the status area; reference material follows.
-  const review = node("div", "run-review"); review.append(evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, form, problem, outcome, scope, criteria, plan, retire, history); overview.append(acceptedHandoff.panel, review);
+  const review = node("div", "run-review"); review.append(evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, form, scopeRevision.panel, problem, outcome, scope, criteria, plan, retire, history); overview.append(acceptedHandoff.panel, review);
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, status, title, summary, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
+  state.refs = { evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -486,11 +487,13 @@ function renderForm(run) {
 }
 function updateButtons() {
   for (const button of document.querySelectorAll(".form-submit")) button.disabled = state.busy || state.job?.status === "running";
+  if (typeof updateScopeRevisionButtons === "function") updateScopeRevisionButtons(state.refs?.scopeRevision);
 }
 function renderDetail(run) {
   if (!state.refs) buildDetail();
   state.detail = run;
   const refs = state.refs;
+  if (typeof renderScopeRevision === "function") renderScopeRevision(refs.scopeRevision, run);
   if (typeof renderVerificationNeeds === "function") renderVerificationNeeds(refs.evidence, run);
   refs.secondary.hidden = !run.verification_needs;
   // When the call limit is the real blocker, its options must be visible, not collapsed.
@@ -598,6 +601,15 @@ async function selectRun(id) {
 function renderJob() {
   const job = state.job;
   if (!job) return;
+  if (job.action === "revise-scope") {
+    const current = state.view === "project" && state.selection === "run" && state.project === job.project_id && state.run === job.run_id;
+    const message = job.status === "running" ? "The product lead is preparing a revised scope. Building waits for your next approval."
+      : job.outcome?.status === "awaiting_scope" ? "Revised scope ready. Review the proposal and its criteria before approving."
+      : "Scope revision paused. Review the saved state and its next action.";
+    setNotice("job-notice", current ? job.error || message : "", job.error ? "error" : "");
+    updateButtons();
+    return;
+  }
   if (job.discussion_id) {
     const project = state.projects.find((item) => item.id === job.project_id)?.label || "this project";
     if (job.status === "running") setNotice("job-notice", `The product lead is preparing a reply for ${project}. Your message is saved; follow progress in Add task.`);

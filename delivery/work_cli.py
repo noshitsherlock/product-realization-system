@@ -12,7 +12,7 @@ from delivery.work import Coordinator, WorkError
 def register_work_parser(subparsers, handler):
     parser = subparsers.add_parser("work", help="real local lead/engineer/QA coordination with saved human gates")
     actions = parser.add_subparsers(dest="work_action", required=True)
-    for action in ("start", "status", "resume", "approve", "accept", "recover", "extend", "approve-extension",
+    for action in ("start", "status", "resume", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
                    "verify-register", "verify", "verification-status", "verification-step", "verification-recover", "continue-verified", "record-verification", "handoff-status", "review-commit", "create-commit", "github-status", "review-github", "publish-github", "reconcile-github", "github-sync-status", "github-sync-check", "github-sync-review", "github-sync-update", "github-sync-reconcile", "dependencies-status", "dependencies-prepare", "dependencies-install", "dependencies-record", "dependencies-recover", "close-unaccepted", "retire", "create-follow-up"):
         help_text = {"extend": "prepare a limit-only continuation review; executes nothing",
                      "retire": "close a stopped run that still has capacity, without acceptance; history is kept",
@@ -93,6 +93,11 @@ def register_work_parser(subparsers, handler):
         elif action == "approve":
             command.add_argument("--scope-hash", required=True)
             command.add_argument("--actor", required=True, help="human operator attribution; not authenticated identity")
+        elif action == 'revise-scope':
+            command.add_argument('--scope-hash', required=True)
+            command.add_argument('--actor', required=True, help='human reviewer attribution; not authenticated identity')
+            command.add_argument('--feedback-file', type=Path, required=True,
+                help='UTF-8 feedback file outside product source; at most 4000 bytes; one planning call within remaining budget')
         elif action == "accept":
             command.add_argument("--candidate", required=True)
             command.add_argument("--actor", required=True)
@@ -207,6 +212,9 @@ def handle_work(args, executor: ExecutionPort | None) -> int:
                                        check_network=getattr(args, "check_network", "none"))
         elif action == "status":
             state = coordinator.load()
+        elif action == 'revise-scope':
+            from delivery.project_setup import _read
+            state = coordinator.revise_scope(args.scope_hash, args.actor, _read(args.feedback_file, 4000).decode('utf-8'))
         elif action == "approve":
             state = coordinator.approve(args.scope_hash, args.actor)
         elif action == "accept":
@@ -244,8 +252,22 @@ def handle_work(args, executor: ExecutionPort | None) -> int:
             print("Extension approval recorded; no role or check executed. Next: delivery work resume --target <same target> --id <same id>")
         if state.get("reason"):
             print(f"reason: {state['reason']}")
+        revision = coordinator.scope_revision_view(state)
+        if revision['history']:
+            print(f"scope revision: {revision['current_revision']} (previous proposals and attributed feedback are preserved)")
+            for item in revision['history']:
+                print(f"revision {item['number']}: {item['status']} — requested by {item['actor']}")
+                print(f"feedback: {item['feedback']}")
+                print(f"previous scope: {item['parent_scope_hash']}")
+                archive = coordinator.directory / 'scope-revisions' / format(item['number'], '02d')
+                print(f"archive: {archive}")
         if state["status"] == "awaiting_scope":
             print(f"scope hash: {coordinator.scope_digest(state)}")
+            print(f"Request changes uses {revision['cost']} planning call; {revision['remaining_calls']} calls remain in the existing budget.")
+            if revision['can_revise']:
+                print('Or: delivery work revise-scope --target <same target> --id <same id> --scope-hash <hash above> --actor <human> --feedback-file /outside/project/feedback.txt')
+            elif revision['reason']:
+                print('Scope changes unavailable: ' + revision['reason'])
             print(f"Read brief.md, scope.md and plan.md in the saved-records directory before approving.")
             print("Next: delivery work approve --target <same target> --id <same id> --scope-hash <hash above> --actor <human>")
         elif state['status'] == 'awaiting_dependencies':

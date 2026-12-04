@@ -48,4 +48,6 @@ Open-work acceptance conditions:
 
 These are open findings, not implemented fixes.
 
+Subsequent implementation: the unapproved-scope revision finding is addressed by [Request changes](scope-revisions.md), with [independent verification](scope-revision-qa.md). The recommendation/consequence and completion-clarity findings remain open. The assessment above records the interface as observed during the audit, before that implementation.
+
 Source references: `delivery/dashboard.py:474` (approval-only scope action); `delivery/project_tasks.py:289` (second planning request refused); `delivery/dashboard_assets/app.js:192` and `delivery/project_overview.py:330` (unused recommendation); `delivery/dashboard_assets/app.js:256` (detached consequence); `delivery/dashboard_assets/app.js:289` (terminal call-limit styling); `delivery/dashboard_assets/app.js:614` (global completion notice); `delivery/dashboard_assets/github_sync.js:116` (newest completed task selection).

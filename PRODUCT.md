@@ -28,6 +28,8 @@ Registered host-verification recipes can collect missing candidate-bound evidenc
 
 ## Operating Context
 
+Unapproved scope proposals can receive attributed change requests. Each request uses one explicit planning reply within the saved route and existing capacity, preserves prior proposals and feedback, and produces a fresh scope identity for separate approval. Refreshing does not replay planning; approved or active work is outside this revision flow.
+
 The CLI remains available for existing repositories. The browser also supports the authorized New project flow: saved intake, exact setup review, known scaffold/recipe, durable registration and a real first-feature run. The dashboard shows projects, work status and pending setup/scope/candidate/extension decisions. The user confirmed this purpose and delegated the recommended stack in conversation on 2026-11-25.
 
 ## Capabilities and Constraints

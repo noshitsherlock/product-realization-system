@@ -16,6 +16,20 @@ from delivery.run_activity import OUTPUT_BYTES, TAIL_BYTES, project_activity
 
 
 class ActivityTests(unittest.TestCase):
+    def test_revision_planning_does_not_inherit_the_previous_completed_stage(self):
+        self.state['events'].extend([
+            {'event': 'scope.requested'}, {'event': 'scope.revision_requested'},
+        ])
+        result = project_activity(self.root, self.state, live=True)
+        stages = {item['id']: item['status'] for item in result['stages']}
+        self.assertEqual(stages['planning'], 'running')
+        self.assertEqual(stages['scope'], 'pending')
+        self.state['events'].append({'event': 'scope.requested'})
+        self.state['status'] = 'awaiting_scope'
+        stages = {item['id']: item['status'] for item in project_activity(self.root, self.state)['stages']}
+        self.assertEqual(stages['planning'], 'completed')
+        self.assertEqual(stages['scope'], 'waiting')
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

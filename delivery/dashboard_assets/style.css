@@ -325,5 +325,14 @@
 .handoff-progress-label { margin: 0 0 5px; font-size: 14px; font-weight: 600; }
 .handoff-progress p:last-child { margin-bottom: 0; }
 .handoff-spinner { flex: 0 0 16px; height: 16px; margin-top: 3px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: handoff-working 800ms linear infinite; }
+.scope-revisions { margin-block: 20px; }
+.scope-revision-request > summary, .scope-revision-history > summary { cursor: pointer; font-weight: 600; }
+.scope-revision-request form { margin-top: 16px; }
+.scope-revision-request textarea { min-height: 120px; }
+.scope-revision-progress { display: flex; align-items: flex-start; gap: 9px; color: var(--accent); font-size: 13px; }
+.scope-revision-history { margin-top: 20px; }
+.scope-revision-record { padding-block: 14px; border-bottom: 1px solid var(--line); }
+.scope-revision-record h4 { margin: 18px 0 6px; }
+.scope-revision-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
 @keyframes handoff-working { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .handoff-spinner { animation: none; } }

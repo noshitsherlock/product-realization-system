@@ -440,7 +440,7 @@ class DashboardTests(unittest.TestCase):
         self.work.state_path.write_text(json.dumps(state))
         (self.work.directory / "private-log.txt").write_text("PRIVATE-OPERATIONAL-SENTINEL")
         detail = self.detail()
-        self.assertEqual(detail["actions"], ["approve"])
+        self.assertEqual(detail["actions"], ["approve", "revise-scope"])
         self.assertEqual(len(detail["scope"]["scope_hash"]), 64)
         self.assertEqual(detail["checks"]["argv"], self.checks)
         self.assertEqual(detail["budgets"]["consumed"], {"max_invocations": 1, "fix_limit": 0})

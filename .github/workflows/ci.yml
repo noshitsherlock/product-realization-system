@@ -205,6 +205,12 @@ jobs:
         run: python tools/test_verification_needs.py
       - name: Durable project tasks preserve planning and check-profile authority
         run: python tools/test_project_tasks.py
+
+      - name: Scope revision preserves proposal history and fresh approval authority
+        run: python tools/test_scope_revision.py
+
+      - name: Independent scope revision and HTTP contracts
+        run: python tools/test_scope_revision_independent.py
       - name: Project overviews derive progress and verification from observed evidence
         run: python tools/test_project_overview.py
       - name: Task discussions preserve read-only calls and explicit task saves

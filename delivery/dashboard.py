@@ -471,7 +471,7 @@ class Dashboard:
         if state.get("inflight") or state["status"] in {"interrupted", "running", "accepted"}:
             return []
         if state["status"] == "awaiting_scope":
-            return ["approve"]
+            return ["approve", "revise-scope"]
         if state["status"] == "awaiting_acceptance":
             return ["accept"]
         if state["status"] == "ready":
@@ -848,6 +848,9 @@ class Dashboard:
                               "effective": effective, "consumed": {"max_invocations": len(state["attempts"]), "fix_limit": state["fix_rounds"]}},
                   "approved_extensions": sum(item["approval"] is not None for item in state.get("extensions", []))}
         result['execution_profile'] = state['definition'].get('execution_profile')
+        result['scope_revision'] = coordinator.scope_revision_view(state)
+        if self.executor_factory is None:
+            result['scope_revision'].update(can_revise=False, reason='Connect an AI execution route before requesting a revised scope.')
         result['execution_readiness'] = state.get('execution_readiness')
         saved_gate = state.get('qa_evidence_gate') or {}
         result['qa_evidence_gate'] = saved_gate if (state['status'] == 'blocked' and state['phase'] == 'qa'
@@ -1100,6 +1103,7 @@ class Dashboard:
             return self.submit_verification(project_id, run_id, body)
         allowed_fields = {
             "approve": {"action", "scope_hash", "actor"}, "accept": {"action", "candidate", "actor"},
+            "revise-scope": {"action", "scope_hash", "actor", "feedback"},
             "approve-extension": {"action", "extension_hash", "actor"},
             "resume": {"action", "unblock_reason"}, "extend": {"action", "max_invocations", "fix_limit", "reason"}}
         action = body.get("action")
@@ -1118,7 +1122,7 @@ class Dashboard:
         state = coordinator.load()
         if action not in self.allowed_actions(state):
             raise WorkError("That action is not available for the current saved state. Refresh and review it again.")
-        if action in {"approve", "resume"} and coordinator.executor is None:
+        if action in {"approve", "resume", "revise-scope"} and coordinator.executor is None:
             raise WorkError("No execution adapter is configured for this dashboard.")
         if action == "resume" and state.get("blocked_kind") in {"prerequisite", "handoff"} and not body.get("unblock_reason", "").strip():
             raise WorkError("Explain which prerequisite was resolved before resuming.")
@@ -1260,6 +1264,8 @@ class Dashboard:
             action = body["action"]
             if action == "approve":
                 coordinator.approve(body["scope_hash"], body["actor"])
+            elif action == "revise-scope":
+                coordinator.revise_scope(body["scope_hash"], body["actor"], body["feedback"])
             elif action == "accept":
                 coordinator.accept(body["candidate"], body["actor"])
             elif action == "approve-extension":
@@ -1368,6 +1374,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                   "/accepted_handoff.js": ("accepted_handoff.js", "text/javascript"),
                       "/github_handoff.js": ("github_handoff.js", "text/javascript"),
                       "/github_sync.js": ("github_sync.js", "text/javascript"),
+                      "/scope_revisions.js": ("scope_revisions.js", "text/javascript"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),
                   "/dependency_review.js": ("dependency_review.js", "text/javascript"), "/style.css": ("style.css", "text/css")}

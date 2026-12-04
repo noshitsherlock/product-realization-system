@@ -184,6 +184,8 @@ Open the launch URL printed in the terminal. The server binds only to 127.0.0.1 
 
 Plan task opens a live activity pane with observed stages, commands, bounded output and coordinator events. It follows planning through human approvals, engineering, checks and QA; saved activity remains available after refresh. See [activity verification](docs/run-activity-qa.md).
 
+If the proposed scope misses your intent, open **Request changes**, enter your feedback and choose **Request revised scope**. This requests one planning reply within the run's existing call allowance. Review the revised proposal before separately approving engineering. Previous proposals and attributed feedback remain in **Scope revision history**. See [scope revisions and CLI use](docs/scope-revisions.md).
+
 Configured verification blockers offer **Run verification**, guided **Check this step**/cancel controls, and **Continue to QA** after candidate-bound evidence passes. The native port-filter check uses a freshly built app, owned loopback fixtures and window capture/OCR; native interactions are guided when automated input is unavailable. The same attempt can be controlled from the CLI/chat. See [host verification](docs/host-verification.md).
 
 See [usage and boundaries](docs/local-dashboard.md), [task planning](docs/project-backlog.md), [dashboard verification](docs/local-dashboard-qa.md) and the [accepted second-product pilot](docs/family-calendar-reuse-pilot.md).

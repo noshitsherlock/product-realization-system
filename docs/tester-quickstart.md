@@ -128,6 +128,8 @@ That action creates a separate local project Git repository and asks the product
 
 ## 6. Review the scope and follow the build
 
+If the proposal misunderstands the task, choose **Request changes** before approving. Enter your name and what should change, review the one-reply cost and remaining call allowance, then choose **Request revised scope**. The product lead returns another proposal; inspect its scope and criteria before approving it. Building does not start from a revision request. **Scope revision history** keeps the previous proposal and your feedback. With no planning calls left, the current proposal stays unchanged; use a separately reviewed task/run with planning capacity. See [scope revisions](scope-revisions.md) for CLI use, interruption handling and boundaries.
+
 Open the created project and its first feature. Read the exact scope, acceptance criteria, prerequisites, checks and limits. If they match your intent, enter your name and choose **Approve scope and run**.
 
 Use **Activity** to follow observed engineering, frozen checks and independent QA. **Overview** and **Recommended next step** explain who acts next. A saved idea, a proposal, a passing test and your acceptance are different states.

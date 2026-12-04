@@ -65,6 +65,10 @@ Extend the existing accepted-version panel with a ruled Share for review section
 A project-level GitHub updates button opens the newest completed task's sync section. Keep saved publication receipts separate from explicitly checked current PR state. Check, review, update and interruption inspection have distinct labels; all network or source effects are explained next to their controls. Preserve actor input, checkbox consent, diffs and commit disclosures across polling. Show old/new commits before a local update, retain history after it, and call older accepted tasks historical without implying that remote changes passed their QA. Reuse the ruled review desk sections and instant operational status changes.
 
 
+## Scope revision
+
+Keep **Request changes** beside the unapproved scope decision as a quiet disclosure. Show attribution, specific feedback, the one-reply planning effect and remaining allowance before submission. Keep submitted text visible as read-only with nearby confirmed progress. Preserve draft/focus/disclosure state through polling, use an explicit ready message when the new proposal returns, and keep historical proposals under stable **Scope revision history** disclosure. Current approval always targets the new identity; historical identities are clearly labeled. No extra modal or decorative animation is needed.
+
 ## Live handoff work
 
 A submitted local/GitHub handoff immediately acknowledges the request and disables repeat decisions. A compact text-and-spinner status follows confirmed owned worker stages. It replaces interruption/recovery messaging during active work; a stopped or unconfirmed intent keeps its inspection state. Keep source/review inputs and disclosures stable, with draft inputs disabled during review instead of disappearing. The spinner communicates ongoing work, uses a brief linear loop and becomes static under reduced motion. Show no invented percentages or estimated time.
