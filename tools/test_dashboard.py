@@ -129,7 +129,8 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.action(**control)[0], 409)
         control["step"] = "inspect"
         self.assertEqual(self.action(**control)[0], 202)
-        self.assertEqual(self.wait_job()["status"], "completed")
+        completed = self.wait_job()
+        self.assertEqual(completed["status"], "completed", completed)
         task = self.detail()["verification_task"]
         self.assertTrue(task["can_continue"])
         self.assertEqual(self.detail()['presentation']['guidance']['action'], 'Continue to QA')

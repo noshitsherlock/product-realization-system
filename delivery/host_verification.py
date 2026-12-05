@@ -103,14 +103,20 @@ class HostVerification:
         _directory(self.directory, create=create)
 
     @contextlib.contextmanager
-    def locked(self):
+    def locked(self, *, wait_seconds=0):
         self._root(True)
         fd = os.open(self.directory / ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as stream:
-            try:
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise WorkError("Another verification decision is running. Wait for it to finish.") from None
+            deadline = time.monotonic() + min(2, max(0, wait_seconds))
+            while True:
+                try:
+                    fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise WorkError("Another verification decision is running. Wait for it to finish.") from None
+                    time.sleep(min(.02, remaining))
             try:
                 yield
             finally:
@@ -303,6 +309,7 @@ class HostVerification:
             for key, value in replace.items():
                 argument = argument.replace(key, value)
             argv.append(argument)
+        owned_attempt_id = journal["attempt_id"]
         error, result, report = None, None, None
         try:
             with (attempt / "stdout.txt").open("xb") as stdout, (attempt / "stderr.txt").open("xb") as stderr:
@@ -323,8 +330,15 @@ class HostVerification:
                 raise WorkError("Verification reported pass but its process did not exit successfully.")
         except (OSError, ValueError, TypeError, KeyError) as exc:
             error = str(exc) if isinstance(exc, WorkError) else "Verification stopped. Inspect its recorded diagnostics before retrying."
-        with self.locked():
+        # A fast helper may exit while its final step request still persists the
+        # controller journal. Only this owned completion waits briefly; human
+        # decisions keep their immediate conflict refusal and nothing replays.
+        with self.locked(wait_seconds=2):
             journal = self._read_json(self.directory / "journal.json")
+            if journal.get("attempt_id") != owned_attempt_id or journal.get("status") != "running":
+                raise WorkError("Verification changed before completion could be recorded. Inspect its saved state; no result was overwritten.")
+            if source_fingerprint(self.work.target) != journal["candidate"]:
+                error = "Product source changed before verification completion; no passing receipt was recorded."
             journal.update(status="failed" if error else report["status"], error=error, returncode=result, finished_at=now())
             if report:
                 journal["report"] = report

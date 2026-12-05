@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import fcntl
 import json
 from pathlib import Path
 import subprocess
@@ -11,12 +12,13 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 from delivery.host_verification import HostVerification
-from delivery.work import Coordinator, WorkError
+from delivery.work import Coordinator, WorkError, source_fingerprint
 from test_work_coordinator import FixtureExecutor, QA
 
 HELPER = r'''
@@ -172,6 +174,120 @@ class HostVerificationTests(unittest.TestCase):
         thread.join(timeout=5)
         self.assertFalse(thread.is_alive())
         self.assertEqual(self.host.view()["status"], "passed")
+
+    def test_fast_capture_finalization_waits_for_the_controller_journal_lock(self):
+        """A real fast fixture may finish before step() releases its journal lock."""
+        recipe = self.register('guided')
+        reserved = self.host.reserve(recipe['recipe_hash'], recipe['candidate'], 'fixture-only')
+        before_source = source_fingerprint(self.target)
+        before_state = self.work.state_path.read_bytes()
+        before_calls = list(self.executor.calls)
+        step_holds_lock = threading.Event()
+        release_step = threading.Event()
+        contention = threading.Event()
+        worker_finished = threading.Event()
+        result, errors = {}, {}
+        original_save = self.host._save_journal
+        original_flock = fcntl.flock
+
+        def held_controller_save(journal):
+            if journal.get('status') == 'running' and journal.get('control_sequence') == 1:
+                # control.json is already atomically published; leave the real
+                # controller lock held while the subprocess consumes it/exits.
+                step_holds_lock.set()
+                if not release_step.wait(4):
+                    raise AssertionError('Owned controller gate was not released')
+            return original_save(journal)
+
+        def observed_flock(fd, operation):
+            try:
+                return original_flock(fd, operation)
+            except BlockingIOError:
+                if threading.current_thread() is worker and step_holds_lock.is_set():
+                    contention.set()
+                raise
+
+        def perform():
+            try:
+                result['view'] = self.host.perform()
+            except Exception as error:
+                errors['worker'] = error
+            finally:
+                worker_finished.set()
+
+        def capture():
+            try:
+                self.host.step(reserved['attempt_id'], 'inspect', 'capture')
+            except Exception as error:
+                errors['controller'] = error
+
+        worker = threading.Thread(target=perform, name='qa-owned-finalizer')
+        controller = threading.Thread(target=capture, name='qa-owned-controller')
+        with mock.patch.object(self.host, '_save_journal', side_effect=held_controller_save), \
+                mock.patch('delivery.host_verification.fcntl.flock', side_effect=observed_flock):
+            try:
+                worker.start()
+                deadline = time.monotonic() + 4
+                while time.monotonic() < deadline and not self.host.view().get('can_capture'):
+                    time.sleep(.01)
+                self.assertTrue(self.host.view().get('can_capture'), errors)
+                controller.start()
+                self.assertTrue(step_holds_lock.wait(2), errors)
+                self.assertTrue(contention.wait(2), errors)
+                self.assertFalse(worker_finished.wait(.1),
+                    f'Transient controller contention must not fail finalization: {errors}')
+            finally:
+                release_step.set()
+                if controller.ident is not None:
+                    controller.join(timeout=5)
+                worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
+        self.assertFalse(controller.is_alive())
+        self.assertEqual(errors, {})
+        self.assertEqual(result['view']['status'], 'passed')
+        self.assertTrue(result['view']['receipt_hash'])
+        self.assertEqual(len(list((self.host.directory / 'attempts').glob('*/receipt.json'))), 1)
+        self.assertEqual(source_fingerprint(self.target), before_source)
+        self.assertEqual(self.work.state_path.read_bytes(), before_state)
+        self.assertEqual(self.executor.calls, before_calls)
+        with self.assertRaises(WorkError):
+            self.host.perform()
+
+    def test_external_lock_refuses_immediately_and_bounded_wait_expires_without_mutation(self):
+        before_state = self.work.state_path.read_bytes()
+        before_source = source_fingerprint(self.target)
+        attempts = []
+
+        def acquire(options, finished):
+            started = time.monotonic()
+            try:
+                with self.host.locked(**options):
+                    attempts.append(('unexpected_acquisition', 0))
+            except Exception as error:
+                attempts.append((error, time.monotonic() - started))
+            finally:
+                finished.set()
+
+        with self.host.locked():
+            for options in ({}, {'wait_seconds': .08}):
+                with self.subTest(options=options):
+                    finished = threading.Event()
+                    thread = threading.Thread(target=acquire, args=(options, finished))
+                    thread.start()
+                    try:
+                        self.assertTrue(finished.wait(1), 'Lock acquisition exceeded its explicit bound')
+                    finally:
+                        thread.join(timeout=1)
+                    self.assertFalse(thread.is_alive())
+                    error, elapsed = attempts[-1]
+                    self.assertIsInstance(error, WorkError)
+                    if options:
+                        self.assertGreaterEqual(elapsed, .06)
+                    else:
+                        self.assertLess(elapsed, .5)
+        self.assertEqual(self.work.state_path.read_bytes(), before_state)
+        self.assertEqual(source_fingerprint(self.target), before_source)
+        self.assertFalse((self.host.directory / 'journal.json').exists())
 
     def test_uncertain_reservation_is_not_replayed_and_recovery_is_explicit(self):
         recipe = self.register()

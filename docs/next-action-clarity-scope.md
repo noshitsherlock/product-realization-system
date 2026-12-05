@@ -31,3 +31,7 @@ Use disposable state fixtures and controlled responses to verify recommendation 
 No new recommendation algorithm, broad visual redesign, scope-revision behavior, budget increase, automatic engineering, publication, deployment or current-product execution is included. This slice does not promise dismissal persistence across a full browser restart: dismissal must survive polling and routine navigation in the current dashboard session. Durable operation records and existing recovery behavior remain authoritative.
 
 The main risks are confusing navigation cost with the downstream action's model cost, hiding a real active blocker when muting terminal budget emphasis, and suppressing a later failure by reusing an old notice identity. Verify these boundaries with separate state and job fixtures rather than changing workflow rules.
+
+## Verification-driven repair
+
+Hosted regression checking exposed a reproducible pre-existing race between guided verification's final controller write and its completed helper's result write. The bounded repair lets only the already-owned completion wait up to two seconds for that metadata lock, then rechecks attempt identity, running state and source before recording. Interactive decisions retain immediate conflict refusal. This adds no check, replay, model call, approval, capacity or passing-evidence authority; stale/recovered attempts cannot be overwritten. Deterministic before/after and deadline tests accompany the repair.

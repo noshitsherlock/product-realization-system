@@ -31,3 +31,11 @@ The design detector reported only the cream-palette warning. The user explicitly
 Private browser scripts/results/screenshots are under `.git/operator-preflight/next-action-clarity-qa-001/`; focused command logs and detector output are under `.git/operator-preflight/`. The owned dashboard and Chromium stopped, and disposable repositories were cleaned up. Controlled role responses establish presentation and routing behavior, not a new paid delivery or a native product verification. No real model, existing product mutation, GitHub publication or deployment was needed for QA.
 
 Completed intake/conversation notice ownership was exercised by the pure-helper contracts. The actual browser batch covered task/project notices and unrelated New project navigation, not complete intake/conversation workflows or browser-restart dismissal persistence.
+
+## Hosted regression finding and bounded repair
+
+The first hosted run for `5e69feb` failed the existing guided-verification HTTP test after its capture request. A deterministic local reproduction confirmed that a fast helper could finish while the controller still held the verification journal lock. The completion write then used the same nonblocking acquisition as interactive commands and reported a false operation failure before saving its receipt.
+
+The fix lets only the owned completion wait at most two seconds, while interactive commands still refuse immediately. Completion rechecks the attempt identity/running status and source after acquiring the lock. A recovered or replacement attempt is not overwritten, and changed source cannot receive a passing receipt. No model or helper is replayed.
+
+Two tracked regressions prove actual lock contention completes with one receipt and unchanged coordinator/source/call state, and that external refusal/deadline expiry remain bounded without mutation. The first regression failed against the original implementation and passed after the repair. Independent QA also reran the original HTTP flow under confirmed contention through receipt creation and QA continuation. All 15 host-verification tests and 25 dashboard tests passed locally after the change. Before/after logs remain under the private QA `lock-race/` folder; the failed hosted run is retained rather than represented as passing.
