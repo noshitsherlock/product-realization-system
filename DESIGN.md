@@ -71,4 +71,6 @@ Keep **Request changes** beside the unapproved scope decision as a quiet disclos
 
 ## Live handoff work
 
+Project guidance shows the existing computed recommendation, its owner, reason and consequence before the unchanged task groups. Header buttons name navigation and expose the later action's effect in visible text. Terminal accepted work keeps budget details and lengthy QA prose accessible without urgent styling. Operation notices name their source; active shared-worker progress stays discoverable, while finished notices are contextual and dismissible across polls in the current session. Preserve focus and disclosure state; dismissal never changes saved results or workflow authority.
+
 A submitted local/GitHub handoff immediately acknowledges the request and disables repeat decisions. A compact text-and-spinner status follows confirmed owned worker stages. It replaces interruption/recovery messaging during active work; a stopped or unconfirmed intent keeps its inspection state. Keep source/review inputs and disclosures stable, with draft inputs disabled during review instead of disappearing. The spinner communicates ongoing work, uses a brief linear loop and becomes static under reduced motion. Show no invented percentages or estimated time.

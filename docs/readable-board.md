@@ -31,6 +31,12 @@ After acceptance, **Accepted locally** confirms the exact candidate decision. **
 
 ## Read the evidence accurately
 
+Header controls such as **Review scope**, **Review planning** and **Review QA continuation** open the relevant existing section. Opening a section requests no AI work. Nearby text explains the effect of the separate confirmation: planning requests a reply, continuation can spend remaining approved calls, and acceptance records a local decision. The reviewed forms remain the place to approve or execute work.
+
+Accepted tasks keep their consumed/original/approved call totals under **Details** rather than showing an urgent capacity warning in the header. Actual exhausted blocked work still shows its capacity state and recovery options. Long completed QA summaries appear under **Read the QA review summary**; expand it to read the complete recorded text. Polling preserves its expansion and focus.
+
+Operation notices identify their owning project and task, setup or conversation. **View task**, **View setup** or **View conversation** navigates to that saved work. A different project's active worker can remain visible with its source so the shared worker's status is understandable. Finished notices appear only in their own context. **Dismiss** hides a finished notice across polls and navigation during this dashboard session; it does not remove any saved result or receipt. A new operation can produce its own notice.
+
 A finished plan is ready for scope review; it is not a finished feature. Implementation, checks, QA and candidate acceptance are separate steps. Check counts refer to recorded command invocations, not a guessed number of unit tests. Current verification excludes results from earlier correction rounds or mismatched candidates.
 
 Changed paths and prose outcomes supplied by agents are labelled as reported. They are not reconstructed historical Git diffs. Missing records remain unavailable or not run. The interface does not infer success from an agent summary or a phase name.

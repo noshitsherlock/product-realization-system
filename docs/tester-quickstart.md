@@ -225,6 +225,10 @@ Choose **GitHub updates** in the project toolbar, then explicitly **Check GitHub
 
 ## 9. Add the next feature
 
+Open the project's **Recommended next step** first. It names who acts next, the saved task and the reason it is ahead of other work. **Open recommended task** opens that task for review; it starts no AI work. When no pending work remains, **Find your next task** opens the conversation/draft entry. Task-header **Review…** controls also navigate only: read the visible consequence and confirm separately in the action form.
+
+For completed tasks, expand **Read the QA review summary** for long recorded QA text and **Details** for historical call use. A consumed allowance is not a new blocker after acceptance. Finished operation notices name their project/task; use **View task** to revisit the result or **Dismiss** to hide that notice for this dashboard session. Dismissal preserves saved evidence and receipts.
+
 Return to the project's **Recommended next step** or work queue. Choose **Add task** to discuss an idea or ask what could be built next. You can also choose **Write task myself**.
 
 Apply/edit a draft and **Save task**. Saving does not start delivery. Review/adopt the project's check profile when prompted, then choose **Plan task**. The next feature goes through its own proposal, exact scope approval, checks, QA and candidate acceptance.

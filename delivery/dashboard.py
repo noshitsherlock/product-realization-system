@@ -1375,6 +1375,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/github_handoff.js": ("github_handoff.js", "text/javascript"),
                       "/github_sync.js": ("github_sync.js", "text/javascript"),
                       "/scope_revisions.js": ("scope_revisions.js", "text/javascript"),
+                      "/next_actions.js": ("next_actions.js", "text/javascript"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),
                   "/dependency_review.js": ("dependency_review.js", "text/javascript"), "/style.css": ("style.css", "text/css")}

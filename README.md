@@ -184,6 +184,8 @@ Open the launch URL printed in the terminal. The server binds only to 127.0.0.1 
 
 Plan task opens a live activity pane with observed stages, commands, bounded output and coordinator events. It follows planning through human approvals, engineering, checks and QA; saved activity remains available after refresh. See [activity verification](docs/run-activity-qa.md).
 
+Start with **Recommended next step** on the project overview: it shows the existing priority decision, who acts next and why. Task-header buttons open reviews; their nearby text explains the separate action's AI effect. Completed tasks keep call totals under Details and long QA summaries under a disclosure. Finished notices name their project/task and can be dismissed without returning on the next poll. See [reading the board](docs/readable-board.md).
+
 If the proposed scope misses your intent, open **Request changes**, enter your feedback and choose **Request revised scope**. This requests one planning reply within the run's existing call allowance. Review the revised proposal before separately approving engineering. Previous proposals and attributed feedback remain in **Scope revision history**. See [scope revisions and CLI use](docs/scope-revisions.md).
 
 Configured verification blockers offer **Run verification**, guided **Check this step**/cancel controls, and **Continue to QA** after candidate-bound evidence passes. The native port-filter check uses a freshly built app, owned loopback fixtures and window capture/OCR; native interactions are guided when automated input is unavailable. The same attempt can be controlled from the CLI/chat. See [host verification](docs/host-verification.md).

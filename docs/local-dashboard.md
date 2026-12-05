@@ -19,6 +19,8 @@ Open the launch URL printed in the terminal. Its fragment supplies this launch's
 
 ## Workflow
 
+The project overview's **Recommended next step** uses saved task priorities and pending decisions. Its button opens the matching work without starting a model. Task-header navigation has visible effect/cost guidance; execution and approval stay in the reviewed forms. Accepted work keeps detailed QA text under disclosure and historical call totals under Details. Finished notices identify their source and support session dismissal; they do not carry another task's success into New project or an unrelated project. See [the board guide](readable-board.md).
+
 Select a project to open its **Project overview**: **Needs you**, **Working now**, **Up next** and **Completed**. Open a task for its **Overview**, **Activity** and **Changes & verification** tabs. Overview explains the current outcome or decision and what the next action does. Detailed attempts and run IDs remain under History. [Reading project progress](readable-board.md) explains the view and evidence labels.
 
 Start with **Recommended next step** on project overview. Task guidance explains what happened, who acts next and where to continue. After acceptance, **Try and save accepted version** opens the managed preview and exact local commit review; its navigation button does not submit a decision. A recorded commit provides its real ID and **Choose next task** returns to the queue. Publication remains separate. See [the handoff guide](accepted-handoff.md).

@@ -334,5 +334,21 @@
 .scope-revision-record { padding-block: 14px; border-bottom: 1px solid var(--line); }
 .scope-revision-record h4 { margin: 18px 0 6px; }
 .scope-revision-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+.project-recommendation { padding: 4px 12px 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+.project-recommendation h3 { font-size: 18px; margin: 0 0 14px; }
+.recommendation-title { font-weight: 600; font-size: 16px; overflow-wrap: anywhere; margin: 0 0 6px; }
+.recommendation-owner { font-size: 13px; font-weight: 600; color: var(--accent); margin: 0 0 8px; overflow-wrap: anywhere; }
+.recommendation-consequence { color: var(--muted); font-size: 13px; line-height: 1.65; max-width: 70ch; overflow-wrap: anywhere; }
+.project-recommendation .body-text { margin: 8px 0; }
+.detail-summary-disclosure { margin-top: 20px; font-size: 13px; }
+.detail-summary-disclosure summary { cursor: pointer; color: var(--accent); padding-block: 8px; }
+.job-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.job-notice-content { min-width: 0; }
+.job-notice.notice-complete { background: var(--rail); color: var(--ink); }
+.job-notice-content p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.job-notice-content p:first-child { font-weight: 600; }
+.job-notice-content .button { margin-top: 6px; }
+.job-notice > .button { flex: 0 0 auto; }
+@media(max-width:600px) { .job-notice { flex-direction: column; gap: 8px; } .project-recommendation { padding-inline: 0; } }
 @keyframes handoff-working { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .handoff-spinner { animation: none; } }
