@@ -19,6 +19,8 @@ Open the launch URL printed in the terminal. Its fragment supplies this launch's
 
 ## Workflow
 
+**Delivery & GitHub** opens the [project delivery desk](project-github-handoff.md). Select a recorded accepted version or PR explicitly, inspect its five saved lifecycle stages and last-checked GitHub observation, then use its existing publication/sync review. Older PRs remain accessible; current local HEAD is shown separately from historical acceptance. Rendering does not contact GitHub, and no newest task is selected automatically.
+
 The project overview's **Recommended next step** uses saved task priorities and pending decisions. Its button opens the matching work without starting a model. Task-header navigation has visible effect/cost guidance; execution and approval stay in the reviewed forms. Accepted work keeps detailed QA text under disclosure and historical call totals under Details. Finished notices identify their source and support session dismissal; they do not carry another task's success into New project or an unrelated project. See [the board guide](readable-board.md).
 
 Select a project to open its **Project overview**: **Needs you**, **Working now**, **Up next** and **Completed**. Open a task for its **Overview**, **Activity** and **Changes & verification** tabs. Overview explains the current outcome or decision and what the next action does. Detailed attempts and run IDs remain under History. [Reading project progress](readable-board.md) explains the view and evidence labels.

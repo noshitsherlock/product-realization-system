@@ -221,6 +221,8 @@ If the app has no configured remote, stop at the setup guidance. Creating a GitH
 
 ### After the pull request merges
 
+Open **Delivery & GitHub** and select that delivery explicitly. Inspect the saved PR state and last-checked time, then choose **Check GitHub** for a fresh observation. Use the existing **Review update** and separate **Update local project** confirmation. Earlier acceptance remains historical after the update; its PR receipt stays available. A recorded update proves the shown old/new local transition, not that remote main can never have changed again. See [the project delivery desk](project-github-handoff.md).
+
 Choose **GitHub updates** in the project toolbar, then explicitly **Check GitHub**. This observes the actual PR/default-branch state and fetches into separate storage without changing your project. For a clean same-history update, choose **Review update**, inspect the incoming files/commits, then confirm **Update local project**. A merge on GitHub alone never pulls source automatically. Dirty or diverged/squashed history needs manual reconciliation. Historical task acceptance remains readable and cannot verify newly fetched changes. See [sync, interruption handling and CLI commands](github-sync.md).
 
 ## 9. Add the next feature

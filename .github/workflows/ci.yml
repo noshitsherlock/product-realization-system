@@ -214,6 +214,12 @@ jobs:
 
       - name: Independent next-action navigation and notice provenance contracts
         run: python tools/test_next_action_clarity_independent.py
+
+      - name: Project delivery records preserve historical PR and sync evidence
+        run: python tools/test_project_delivery.py
+
+      - name: Independent multi-delivery and historical publication contracts
+        run: python tools/test_project_delivery_independent.py
       - name: Project overviews derive progress and verification from observed evidence
         run: python tools/test_project_overview.py
       - name: Task discussions preserve read-only calls and explicit task saves

@@ -21,6 +21,7 @@ from delivery.project_tasks import TaskStore
 from delivery.accepted_handoff import AcceptedHandoff
 from delivery.github_handoff import GitHubHandoff
 from delivery.github_sync import GitHubSync
+from delivery.project_delivery import ProjectDelivery
 from delivery.dependency_updates import DependencyUpdates
 from delivery.task_discussions import DiscussionStore
 from delivery.host_verification import HostVerification
@@ -791,6 +792,13 @@ class Dashboard:
                 item['presentation'] = present_run(dict(item, run_id=item['id']))
         return result
 
+    def project_delivery(self, project_id):
+        project = self.project(project_id)
+        annotations = {run['id']: {'title': run.get('title', run['id']),
+            'task_id': run.get('presentation', {}).get('task_id'),
+            'canonical': run.get('presentation', {}).get('is_canonical', True)} for run in self.runs(project_id)}
+        return ProjectDelivery(project.target, coordinator_factory=lambda run_id: self.coordinator(project_id, run_id)).view(annotations)
+
     def verification_setup(self, project_id, run_id):
         run = self.detail(project_id, run_id)
         needs = run.get('verification_needs')
@@ -1376,6 +1384,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/github_sync.js": ("github_sync.js", "text/javascript"),
                       "/scope_revisions.js": ("scope_revisions.js", "text/javascript"),
                       "/next_actions.js": ("next_actions.js", "text/javascript"),
+                      "/project_delivery.js": ("project_delivery.js", "text/javascript"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),
                   "/dependency_review.js": ("dependency_review.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
@@ -1406,6 +1415,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 result = {"task": self.server.dashboard.task(parts[3], parts[5])}
             elif len(parts) == 5 and parts[1:3] == ["api", "projects"] and parts[4] == "profile":
                 result = {"profile": self.server.dashboard.task_store(parts[3]).profile()}
+            elif len(parts) == 5 and parts[1:3] == ["api", "projects"] and parts[4] == "delivery":
+                result = {"delivery": self.server.dashboard.project_delivery(parts[3])}
             elif len(parts) == 5 and parts[1:3] == ["api", "projects"] and parts[4] == "runs":
                 result = {"runs": self.server.dashboard.runs(parts[3])}
             elif len(parts) == 7 and parts[1:3] == ["api", "projects"] and parts[4] == "runs" and parts[6] == "verification-setup":

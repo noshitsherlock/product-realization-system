@@ -85,6 +85,48 @@ class GitHubHandoffTests(unittest.TestCase):
         self.assertEqual(self.publish(review)['receipt'],value['receipt']);self.assertEqual(len(self.adapter.mutations),2)
         self.assertEqual(source_fingerprint(self.target),source);self.assertEqual(self.work.state_path.read_bytes(),self.before_state)
         self.assertEqual((self.target/'.git/index').read_bytes(),self.before_index);self.assertEqual(self.git('branch','--show-current'),'main')
+    def test_published_receipt_survives_merged_sync_head_move_without_network(self):
+        review=self.review();published=self.publish(review);receipt=copy.deepcopy(published['receipt'])
+        before=self.handoff.receipt_path.read_bytes()
+        (self.target/'README.md').write_text('Merged main with other reviewed changes\n')
+        self.git('add','README.md');self.git('commit','-qm','Merged upstream version')
+        self.assertNotEqual(self.git('rev-parse','HEAD'),receipt['commit'])
+        with mock.patch.object(self.adapter,'account',side_effect=AssertionError('view must not use network')), \
+                mock.patch.object(self.handoff,'_local',side_effect=AssertionError('historical receipt must not require current source')):
+            value=self.handoff.view()
+        self.assertEqual(value['status'],'published');self.assertTrue(value['historical'])
+        self.assertEqual(value['receipt'],receipt);self.assertEqual(self.handoff.receipt_path.read_bytes(),before)
+        self.assertFalse(value['can_publish']);self.assertFalse(value['can_review']);self.assertFalse(value['can_reconcile'])
+        self.assertIn('history',value['notice'])
+        with self.assertRaises(WorkError):self.publish(review)
+        with self.assertRaises(WorkError):self.handoff.reconcile(review['review_hash'],'Tester')
+        self.assertEqual(len(self.adapter.mutations),2)
+
+    def test_published_receipt_survives_dirty_worktree_but_cannot_publish_again(self):
+        review=self.review();self.publish(review)
+        (self.target/'README.md').write_text('New unaccepted work\n')
+        value=self.handoff.view();self.assertEqual(value['status'],'published');self.assertTrue(value['historical'])
+        self.assertFalse(value['can_publish'])
+        with self.assertRaises(WorkError):self.publish(review)
+        self.assertEqual(len(self.adapter.mutations),2)
+
+    def test_historical_receipt_requires_saved_acceptance_and_review_binding(self):
+        review=self.review();self.publish(review)
+        original=self.handoff._record(self.handoff.receipt_path)
+        wrong=dict(original,candidate='b'*64)
+        self.handoff._save(self.handoff.receipt_path,wrong)
+        value=self.handoff.view();self.assertEqual(value['status'],'unavailable');self.assertIsNone(value['receipt'])
+        self.handoff._save(self.handoff.receipt_path,original)
+        state=self.work.load();state['acceptance']['candidate']='a'*64
+        self.work.state_path.write_text(json.dumps(state))
+        value=self.handoff.view();self.assertEqual(value['status'],'unavailable');self.assertIsNone(value['receipt'])
+
+    def test_historical_receipt_rejects_changed_local_commit_mapping(self):
+        review=self.review();self.publish(review)
+        local=self.local._record(self.local.receipt_path);local['commit']='a'*40
+        self.local._save(self.local.receipt_path,local)
+        value=self.handoff.view();self.assertEqual(value['status'],'unavailable');self.assertIsNone(value['receipt'])
+
     def test_existing_fork_allows_read_only_upstream(self):
         self.git('remote','add','fork',GITHUB_FIXTURE_URLS['fork_ssh'])
         self.adapter.repos['team/project']['permissions']['push']=False

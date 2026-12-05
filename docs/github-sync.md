@@ -1,6 +1,6 @@
 # Review and update local source from GitHub
 
-After a pull request merges, choose **GitHub updates** in the project toolbar. This opens the newest completed task's sync panel. You can also find the panel below an accepted task's local commit and publication controls, including when that acceptance is now historical.
+After a pull request merges, choose **Delivery & GitHub** in the project toolbar, then explicitly select its recorded delivery. The desk keeps older PRs accessible instead of choosing the newest completed task. Its selected **GitHub updates** panel reuses the same exact check/review/update flow. You can also find that panel within the original accepted task, including historical acceptance. See [the project desk](project-github-handoff.md).
 
 ## Check the actual repository and PR
 

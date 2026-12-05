@@ -124,6 +124,7 @@ function renderGitHubHandoff(refs, run) {
   refs.savedLocally = savedLocally;
   setText(refs.status, value.status === "waiting" ? "Waiting for the current handoff step to finish" : value.receipt ? "Pull request created" : !savedLocally ? "Save the accepted version locally first" : value.status === "branch_published" ? "Branch published; create its draft pull request next" : value.can_reconcile ? "Publication needs inspection" : !value.configured || value.status === "needs_setup" ? "GitHub setup needed" : value.status === "unavailable" ? "GitHub handoff needs attention" : "Ready for a separate publication review");
   setText(refs.reason, value.reason || ""); refs.reason.hidden = !value.reason;
+  refs.reason.className = value.receipt && value.historical ? "small muted" : "handoff-reason";
   setText(refs.help, Array.isArray(value.setup_help) ? value.setup_help.join(" ") : value.setup_help || ""); refs.help.hidden = !refs.help.textContent;
   refs.form.hidden = Boolean(value.receipt || value.can_reconcile || (!value.can_review && !value.operation?.active));
   refs.changeReview.hidden = Boolean(value.receipt || value.can_reconcile);

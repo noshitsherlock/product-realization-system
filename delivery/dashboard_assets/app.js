@@ -35,7 +35,8 @@ const dismissedJobNotices = new Set();
 function renderJobNotice(message, kind = "") {
   const element = $("job-notice"), job = state.job;
   const task = state.tasks.find(item => item.id === state.taskId);
-  const context = jobNoticeContext(job, { view: state.view, projectId: state.project, selection: state.selection,
+  const noticeSelection = state.selection === "delivery" ? state.deliveryRunId ? "run" : "project" : state.selection;
+  const context = jobNoticeContext(job, { view: state.view, projectId: state.project, selection: noticeSelection,
     runId: state.run, taskRunIds: task?.run_ids, intakeId: state.intakeId, discussionId: typeof taskChat === "undefined" ? null : taskChat.refs?.id });
   const key = job ? jobNoticeIdentity(job) : "";
   const text = message || (context.active ? "The factory is working. Open its saved work to follow progress." : "");
@@ -197,7 +198,7 @@ function openBoardItem(item) {
 }
 function renderQueue() {
   const groups = boardGroups();
-  $("github-updates").disabled = !groups.some((group) => group.id === "done" && group.items.some((item) => item.run_id || item.kind === "run"));
+  $("github-updates").disabled = !state.project;
   $("project-overview").setAttribute("aria-current", String(state.selection === "project"));
   const signature = JSON.stringify([groups, state.unlinkedRuns, state.selection, state.taskId, state.run]);
   if ($("queue").dataset.signature === signature) return;
@@ -663,6 +664,7 @@ async function selectRun(id) {
 function renderJob() {
   const job = state.job;
   refreshJobNotice();
+  if (typeof updateProjectDeliveryButtons === "function") updateProjectDeliveryButtons();
   if (!job) return;
   if (job.action === "revise-scope") {
     const current = state.view === "project" && state.selection === "run" && state.project === job.project_id && state.run === job.run_id;
@@ -740,6 +742,7 @@ async function poll() {
       if (state.selection === "project") renderProjectOverview();
       if (state.selection === "task" && state.taskId && !state.taskRequest) { const task = state.tasks.find((item) => item.id === state.taskId); if (task) renderTask(task); }
       if (state.selection === "profile" && !state.taskRequest) renderProfile();
+      if (state.selection === "delivery") await loadProjectDelivery();
       if (state.selection === "discussion") await pollDiscussion();
       if (state.selection === "run" && state.run && state.runs.some((item) => item.id === state.run)) {
         const id = state.run; const response = await api(runPath(id, project));

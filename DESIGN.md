@@ -62,7 +62,7 @@ Extend the existing accepted-version panel with a ruled Share for review section
 
 ## GitHub sync
 
-A project-level GitHub updates button opens the newest completed task's sync section. Keep saved publication receipts separate from explicitly checked current PR state. Check, review, update and interruption inspection have distinct labels; all network or source effects are explained next to their controls. Preserve actor input, checkbox consent, diffs and commit disclosures across polling. Show old/new commits before a local update, retain history after it, and call older accepted tasks historical without implying that remote changes passed their QA. Reuse the ruled review desk sections and instant operational status changes.
+A project-level **Delivery & GitHub** desk lists recorded accepted deliveries without choosing the newest task automatically. Use a readable record list and a focused selected-delivery pane, stacking at narrow widths. Show current local HEAD separately from candidate/commit history and timestamp saved PR observations. Keep existing publication and sync review components, their exact confirmations and input/disclosure stability. Hide stale record controls while another selection loads. Historical PR receipts use quiet informational text; they are neither new authority nor a failed local update. Check, review, update and interruption inspection retain their distinct effects and safeguards.
 
 
 ## Scope revision

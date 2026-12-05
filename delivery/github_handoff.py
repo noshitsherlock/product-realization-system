@@ -275,15 +275,63 @@ class GitHubHandoff:
             raise WorkError('Committed history exceeds the supported publication bound; use manual Git.')
         return [dict(sha=sha, subject=self.local._text('show', '-s', '--format=%s', sha)[:400]) for sha in shas]
 
+    def _historical_receipt(self, receipt, review):
+        """Validate durable acceptance/publication lineage without current source.
+
+        A later safe project sync must not invalidate an earlier successful PR.
+        This read-only validation never authorizes reuse of its publishing review.
+        """
+        state = self.work.load()
+        accepted = state.get('expected_fingerprint')
+        acceptance = state.get('acceptance') or {}
+        recorded = any(event.get('event') == 'handoff.accepted'
+            and event.get('detail', {}).get('candidate') == accepted for event in state.get('events', []))
+        if (state.get('status') != 'accepted' or not recorded or not acceptance.get('actor')
+                or acceptance.get('candidate') != accepted or not review
+                or receipt.get('status') != 'complete' or receipt.get('review_hash') != digest(review)
+                or receipt.get('candidate') != accepted or review.get('candidate') != accepted
+                or review.get('local', {}).get('candidate') != accepted
+                or receipt.get('commit') != review.get('commit')
+                or review.get('local', {}).get('commit') != review.get('commit')
+                or not isinstance(receipt.get('commit'), str) or not SHA.fullmatch(receipt['commit'])):
+            raise WorkError('Recorded publication does not match the saved accepted candidate and review.')
+        for key in ('branch', 'base', 'base_sha'):
+            if receipt.get(key) != review.get(key):
+                raise WorkError('Recorded publication destination does not match its saved review.')
+        for key in ('upstream', 'push_repository'):
+            if receipt.get(key) != review.get(key, {}).get('full_name'):
+                raise WorkError('Recorded publication repository does not match its saved review.')
+            repository_name(receipt[key])
+        number = receipt.get('number')
+        if (type(number) is not int or number < 1
+                or receipt.get('url') != 'https://github.com/'+receipt['upstream']+'/pull/'+str(number)
+                or not isinstance(receipt.get('actor'), str) or not receipt['actor'].strip()):
+            raise WorkError('Recorded publication link or attribution is invalid.')
+        local_hash = review['local'].get('local_receipt_hash')
+        if local_hash is not None:
+            local = self.local._record(self.local.receipt_path)
+            if (not local or digest(local) != local_hash or local.get('candidate') != accepted
+                    or local.get('commit') != receipt['commit']):
+                raise WorkError('The recorded local commit no longer matches publication history.')
+
     def view(self):
         result = dict(status='not_ready', reason=None, setup_help=None, configured=False, remotes=[],
             defaults=dict(upstream='', push_repository='', base='', branch='factory/'+self.work.run_id, title='', body=''),
-            can_review=False, can_publish=False, can_reconcile=False, review=None, receipt=None)
+            can_review=False, can_publish=False, can_reconcile=False, review=None, receipt=None, historical=False)
         try:
-            result['receipt'] = self._record(self.receipt_path)
+            recorded = self._record(self.receipt_path)
             saved = self._record(self.review_path)
             if saved:
                 result['review'] = dict(saved, review_hash=digest(saved))
+            if recorded:
+                self._historical_receipt(recorded, saved)
+                notice = ('This PR was recorded for the accepted version shown here. GitHub updates shows the current project; '
+                    'the original acceptance and publication are preserved as history.')
+                result.update(status='published', configured=True, receipt=recorded,
+                    historical=True, reason=notice, notice=notice)
+                result['defaults'].update(upstream=recorded['upstream'], push_repository=recorded['push_repository'],
+                    base=recorded['base'], branch=recorded['branch'], title=saved['title'], body=saved['body'])
+                return result
             local = self._local()
             remotes = self._remotes(); result['remotes'] = remotes
             origin = next((item for item in remotes if item['name'] == 'origin'), remotes[0] if remotes else None)
@@ -294,9 +342,6 @@ class GitHubHandoff:
                 push_repository=origin['repository'] if origin else '', title=title,
                 body='Accepted local update.\n\nAccepted candidate: '+local['candidate']+'\n\nQA: '+str((state.get('reports', {}).get('qa') or {}).get('summary', 'See the recorded task verification.'))[:3000])
             result['configured'] = bool(remotes)
-            if result['receipt']:
-                result['status'] = 'published'
-                return result
             if not remotes:
                 result.update(status='needs_setup', reason='This project has no configured GitHub remote.',
                     setup_help='Connect this app to its own existing GitHub repository with a published shared baseline. Repository creation and the initial baseline push need a separate review. Do not select a GitHub profile repository just because its name matches the app.')
@@ -317,7 +362,7 @@ class GitHubHandoff:
             stale = bool(saved and (saved['local'] != local or saved['remotes_hash'] != digest(remotes)))
             result.update(status='needs_review' if stale else 'ready', can_review=True, can_publish=bool(saved) and not stale,
                 reason='Local source, commit or remotes changed. Review the current destination again.' if stale else None)
-        except (WorkError, OSError, ValueError, KeyError, TypeError) as error:
+        except (WorkError, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             result.update(status='unavailable', reason=str(error), can_review=False, can_publish=False, can_reconcile=False)
         return result
 

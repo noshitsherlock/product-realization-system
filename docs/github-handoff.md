@@ -73,3 +73,7 @@ The first adapter supports ordinary `github.com` HTTPS/SSH remotes, the current 
 ## After the PR merges
 
 Use the separate [GitHub sync flow](github-sync.md) to check actual merged/default-branch state and review incoming changes. Only an explicit clean fast-forward update changes local source; PR publication or merge never pulls automatically. Old acceptance stays historical.
+
+## Project-wide history
+
+Use **Delivery & GitHub** to choose among recorded accepted versions and PRs. A successful local update changes HEAD, so the earlier accepted version becomes historical. Its validated publication receipt and PR link remain readable; this is not a failed sync and does not permit a new publication of unrelated current source. A missing or invalid receipt is never manufactured. See [the project desk](project-github-handoff.md).

@@ -114,11 +114,5 @@ async function githubSyncAction(refs, body) {
   finally { refs.pendingAction = null; state.busy = false; refreshHandoffButtons(); if (revision === state.viewRevision) updateGitHubSyncButtons(refs); }
 }
 async function openProjectGitHubSync() {
-  const latest = boardGroups().find((group) => group.id === "done")?.items.find((item) => item.run_id || item.kind === "run");
-  const id = latest?.run_id || (latest?.kind === "run" ? latest.id : null);
-  if (!id) { setNotice("connection-notice", "GitHub updates are available from an accepted task after local setup."); return; }
-  await selectRun(id);
-  if (state.refs?.acceptedHandoff?.githubSync) {
-    state.refs.tabs?.select("overview"); revealSection(state.refs.acceptedHandoff.githubSync.panel);
-  }
+  await openProjectDelivery();
 }

@@ -32,6 +32,7 @@ function updateHandoffProgress(refs, actions) {
   return operation;
 }
 function refreshHandoffButtons() {
+  if (typeof updateProjectDeliveryButtons === "function") updateProjectDeliveryButtons();
   if (state.refs?.acceptedHandoff) updateAcceptedButtons(state.refs.acceptedHandoff);
 }
 function buildAcceptedHandoff() {
