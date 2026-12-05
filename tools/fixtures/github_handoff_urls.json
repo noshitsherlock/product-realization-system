@@ -8,5 +8,9 @@
   "inspector_upstream": "https://github.com/upstream/inspector.git",
   "inspector_fork": "git@github.com:daniel/inspector.git",
   "inspector_pr_one": "https://github.com/upstream/inspector/pull/1",
-  "upstream_pr_seven": "https://github.com/team/project/pull/7"
+  "upstream_pr_seven": "https://github.com/team/project/pull/7",
+  "inspector_check_run": "https://github.com/upstream/inspector/actions/runs/99",
+  "inspector_review_one": "https://github.com/upstream/inspector/pull/1#pullrequestreview-1",
+  "unrelated_pr_one": "https://github.com/different/project/pull/1",
+  "unrelated_pr_99": "https://github.com/different/project/pull/99"
 }

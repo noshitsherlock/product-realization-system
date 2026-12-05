@@ -22,6 +22,7 @@ from delivery.accepted_handoff import AcceptedHandoff
 from delivery.github_handoff import GitHubHandoff
 from delivery.github_sync import GitHubSync
 from delivery.project_delivery import ProjectDelivery
+from delivery.pr_readiness import PRReadiness
 from delivery.dependency_updates import DependencyUpdates
 from delivery.task_discussions import DiscussionStore
 from delivery.host_verification import HostVerification
@@ -117,7 +118,8 @@ class Dashboard:
                   'review-github': 'Checking the GitHub destination', 'publish-github': 'Preparing publication',
                   'reconcile-github': 'Checking the saved publication outcome',
                   'check-github-sync': 'Checking GitHub for updates', 'review-github-sync': 'Preparing the incoming change review',
-                  'update-github-sync': 'Preparing the local update', 'reconcile-github-sync': 'Inspecting the saved local update'}
+                  'update-github-sync': 'Preparing the local update', 'reconcile-github-sync': 'Inspecting the saved local update',
+                  'check-pr-readiness': 'Reading PR checks, reviews and merge status'}
         phase = 'preparing'
         label = labels[job['action']]
         if owner is not None and job.get('review_hash'):
@@ -342,6 +344,35 @@ class Dashboard:
             self._job.update({key: body[key] for key in ('review_hash', 'candidate') if key in body})
             self._future = self._pool.submit(self._perform_handoff, project_id, work, body.copy(), job['id'])
             return job
+
+    def submit_pr_readiness(self, project_id, run_id, body):
+        if body != {'action': 'check-pr-readiness'}:
+            raise WorkError('Supply only the selected PR readiness check action.')
+        work = self.coordinator(project_id, run_id)
+        readiness = PRReadiness(work)
+        view = readiness.view()
+        if not view['can_check']:
+            raise WorkError(view.get('reason') or 'A verified recorded PR is required before checking readiness.')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': 'check-pr-readiness', 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_pr_readiness, readiness, job['id'])
+        return job
+
+    def _perform_pr_readiness(self, readiness, job_id):
+        error = None
+        try:
+            readiness.check()
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'Readiness could not be read. Inspect the saved observation before checking again.'
+        except Exception:
+            error = 'Readiness check stopped unexpectedly. No GitHub changes were made.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit_github_sync(self, project_id, run_id, body):
         fields = {'check-github-sync': {'action'}, 'review-github-sync': {'action'},
@@ -969,6 +1000,9 @@ class Dashboard:
         handoff = self.handoff(project_id, run_id, coordinator)
         if handoff['accepted']:
             result['accepted_handoff'] = handoff
+            if not summary:
+                result['pr_readiness'] = self._working_handoff(PRReadiness(coordinator).view(),
+                    self._handoff_operation(project_id, run_id, {'check-pr-readiness'}))
             saved = handoff.get('commit')
             guide = presentation['guidance']
             guide['delivery'] = [{'label': 'Accepted locally', 'status': 'Recorded'},
@@ -1093,6 +1127,8 @@ class Dashboard:
             return self._job.copy() if self._job else None
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') == 'check-pr-readiness':
+            return self.submit_pr_readiness(project_id, run_id, body)
         if body.get('action') in {'close-unaccepted', 'retire', 'create-follow-up'}:
             return self.submit_closure(project_id, run_id, body)
         if body.get('action') in {'dependencies-prepare', 'dependencies-install', 'dependencies-record', 'dependencies-recover'}:
@@ -1385,6 +1421,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/scope_revisions.js": ("scope_revisions.js", "text/javascript"),
                       "/next_actions.js": ("next_actions.js", "text/javascript"),
                       "/project_delivery.js": ("project_delivery.js", "text/javascript"),
+                      "/pr_readiness.js": ("pr_readiness.js", "text/javascript"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),
                   "/dependency_review.js": ("dependency_review.js", "text/javascript"), "/style.css": ("style.css", "text/css")}

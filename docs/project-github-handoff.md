@@ -14,6 +14,8 @@ Rendering, polling and selecting a delivery request no GitHub operation or model
 
 ## Continue the selected delivery
 
+Use **Check PR readiness** above the lifecycle history to read the selected PR's CI/review/conflict state, with links, a timestamp and a truthful next action. This optional read-only check has its own cache and permissions handling; it does not replace **Check GitHub** or authorize a local update. Missing or partial evidence never becomes merge permission. See [the readiness guide](pr-readiness.md).
+
 - **Review accepted task and local save** opens that exact task's existing candidate/change/commit review. A historical delivery instead offers **Inspect accepted task history**. New commits require a matching accepted candidate and the existing explicit review.
 - The selected **Share for review** section reuses the existing exact destination/history/feature-branch review and separate publication confirmation. A historical published receipt remains a link to the original PR. A historical version with no recorded PR explains its limitation instead of offering to publish unrelated current source.
 - **GitHub updates** reuses **Check GitHub → Review update → Update local project** for the selected run. The review names exact incoming commits/files and the old/new local identities before a separate confirmation.

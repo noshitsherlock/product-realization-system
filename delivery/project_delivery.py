@@ -13,6 +13,7 @@ from delivery.accepted_handoff import AcceptedHandoff
 from delivery.github_handoff import GitHubHandoff, SHA, repository_name
 from delivery.github_sync import GitHubSync
 from delivery.project_setup import _directory, _read
+from delivery.pr_readiness import PRReadiness
 from delivery.work import Coordinator, RUN_ID, WorkError, digest, now, source_fingerprint
 
 MAX_RUNS = 200
@@ -177,7 +178,7 @@ class ProjectDelivery:
         if receipt is None:
             return None
         result = dict(number=receipt['number'], url=receipt['url'], repository=receipt['upstream'], base=receipt['base'],
-            state='not_checked', checked_at=None, recorded_at=timestamp(receipt.get('at')), stale=True)
+            state='not_checked', checked_at=None, recorded_at=timestamp(receipt.get('at')), stale=True, observation_source='publication_receipt')
         check = self._record(sync, sync.check_path)
         if check is None or check.get('pr') is None:
             return result
@@ -193,8 +194,34 @@ class ProjectDelivery:
             or check.get('local', {}).get('branch') != local['ref']
             or check.get('local', {}).get('source_fingerprint') != local['fingerprint']
             or check.get('remotes_hash') != local['remotes_hash'])
-        result.update(state=observed['state'], checked_at=checked_at, stale=stale)
+        result.update(state=observed['state'], checked_at=checked_at, stale=stale, observation_source='github_sync')
         return result
+
+    def _readiness_observation(self, work, receipt, current):
+        """Use a newer exact PR observation, never sync/update authority."""
+        readiness = PRReadiness(work)
+        if receipt is None or current is None or not (readiness.snapshot_path.exists() or readiness.snapshot_path.is_symlink()):
+            return current, []
+        view = readiness.view()
+        snapshot = view.get('snapshot')
+        if not isinstance(snapshot, dict):
+            return dict(current, stale=True), ['Saved PR readiness is unavailable; the earlier PR observation is retained as history.']
+        observed_at = timestamp(snapshot.get('checked_at'))
+        newer = current['checked_at'] is None or dt.datetime.fromisoformat(observed_at.replace('Z', '+00:00')) > dt.datetime.fromisoformat(current['checked_at'].replace('Z', '+00:00'))
+        if not newer:
+            return current, []
+        pr = snapshot.get('pr') or {}
+        binding = snapshot.get('binding') or {}
+        if (snapshot.get('observed') is not True or pr.get('candidate_matches') is not True
+                or pr.get('head_sha') != receipt['commit'] or pr.get('number') != receipt['number']
+                or pr.get('url') != receipt['url'] or binding.get('receipt_hash') != digest(receipt)
+                or repository_name(binding.get('upstream')) != repository_name(receipt['upstream'])
+                or pr.get('state') not in {'open', 'merged', 'closed'}):
+            return dict(current, stale=True), ['A newer readiness check does not verify this PR for the original accepted head; its earlier observation remains historical.']
+        state = 'draft' if pr['state']=='open' and pr.get('draft') is True else pr['state']
+        result = dict(current, state=state, checked_at=observed_at, stale=view.get('stale') is not False,
+            observation_source='pr_readiness')
+        return result, []
 
     @staticmethod
     def _stages(item):
@@ -272,7 +299,12 @@ class ProjectDelivery:
             item['issues'].append(str(error))
             if receipt:
                 item['pull_request'] = dict(number=receipt['number'], url=receipt['url'], repository=receipt['upstream'], base=receipt['base'],
-                    state='not_checked', checked_at=None, recorded_at=receipt['at'], stale=True)
+                    state='not_checked', checked_at=None, recorded_at=receipt['at'], stale=True, observation_source='publication_receipt')
+        try:
+            item['pull_request'], readiness_issues = self._readiness_observation(work, receipt, item['pull_request'])
+            item['issues'].extend(readiness_issues)
+        except (WorkError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as error:
+            item['issues'].append(str(error))
         for owner, label in ((commit_owner, 'local save'), (publication, 'GitHub publication'), (sync, 'local GitHub update')):
             try:
                 intent = self._record(owner, owner.intent_path)

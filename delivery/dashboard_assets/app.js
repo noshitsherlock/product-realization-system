@@ -675,6 +675,11 @@ function renderJob() {
     updateButtons();
     return;
   }
+  if (job.action === "check-pr-readiness") {
+    setNotice("job-notice", job.error || (job.status === "running" ? "Reading the selected PR's checks, reviews and conflict status…" : "Readiness check finished. Review the saved observation; merging remains on GitHub."), job.error ? "error" : "");
+    if (typeof updateProjectDeliveryButtons === "function") updateProjectDeliveryButtons();
+    return;
+  }
   if (job.discussion_id) {
     const project = state.projects.find((item) => item.id === job.project_id)?.label || "this project";
     if (job.status === "running") setNotice("job-notice", `The product lead is preparing a reply for ${project}. Your message is saved; follow progress in Add task.`);

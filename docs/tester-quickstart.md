@@ -219,6 +219,10 @@ Inspect the commit range, visibility, exact base and proposed PR. Explicitly con
 
 If the app has no configured remote, stop at the setup guidance. Creating a GitHub repository, publishing an initial baseline and configuring existing remotes are separate reviewed setup steps; a username/profile repository is not an inferred product destination. See [setup, recovery and CLI details](github-handoff.md).
 
+### Check PR readiness before merging
+
+Before merging on GitHub, select the recorded PR in **Delivery & GitHub** and use **Check PR readiness**. Read draft/CI/review/conflict status and its last-checked time, expand check links as needed, and follow the next-action link to GitHub. Missing or partial data stays unknown; the factory does not merge or grant merge permission. This optional query is separate from checking and applying local source updates. See [PR readiness](pr-readiness.md).
+
 ### After the pull request merges
 
 Open **Delivery & GitHub** and select that delivery explicitly. Inspect the saved PR state and last-checked time, then choose **Check GitHub** for a fresh observation. Use the existing **Review update** and separate **Update local project** confirmation. Earlier acceptance remains historical after the update; its PR receipt stays available. A recorded update proves the shown old/new local transition, not that remote main can never have changed again. See [the project delivery desk](project-github-handoff.md).

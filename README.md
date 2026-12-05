@@ -188,6 +188,8 @@ Start with **Recommended next step** on the project overview: it shows the exist
 
 **Delivery & GitHub** lists the project's recorded accepted deliveries and PRs. Select the right delivery to inspect acceptance → local commit → PR → observed merge → local update, with current local HEAD separate from history and timestamped GitHub observations. Check GitHub explicitly, then use the existing exact publication or fast-forward update review. See [the project delivery desk](docs/project-github-handoff.md).
 
+For a selected recorded PR, **Check PR readiness** reads draft status, CI checks, reviews and conflicts without changing GitHub or requesting AI work. Observations are timestamped, partial/unknown results stay explicit, and the next-action link takes you to GitHub for the final review/merge decision. See [PR readiness](docs/pr-readiness.md).
+
 If the proposed scope misses your intent, open **Request changes**, enter your feedback and choose **Request revised scope**. This requests one planning reply within the run's existing call allowance. Review the revised proposal before separately approving engineering. Previous proposals and attributed feedback remain in **Scope revision history**. See [scope revisions and CLI use](docs/scope-revisions.md).
 
 Configured verification blockers offer **Run verification**, guided **Check this step**/cancel controls, and **Continue to QA** after candidate-bound evidence passes. The native port-filter check uses a freshly built app, owned loopback fixtures and window capture/OCR; native interactions are guided when automated input is unavailable. The same attempt can be controlled from the CLI/chat. See [host verification](docs/host-verification.md).

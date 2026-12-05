@@ -27,11 +27,12 @@ function buildProjectDelivery() {
     if (state.run === id && state.refs?.acceptedHandoff) revealSection(state.refs.acceptedHandoff.panel);
   });
   const publication = buildGitHubHandoff(); const sync = buildGitHubSync();
+  const readiness = buildPRReadiness();
   const historicalPublication = node("p", "small muted", "This is an earlier accepted version with no recorded PR. Inspect its history; a new publication requires a matching accepted candidate."); historicalPublication.hidden = true;
-  content.append(selectedTitle, provenance, stages, issues, next, task, loading, historicalPublication, publication.panel, sync.panel);
+  content.append(selectedTitle, provenance, readiness.panel, stages, issues, next, task, loading, historicalPublication, publication.panel, sync.panel);
   selection.append(placeholder, content); layout.append(records, selection);
   panel.append(back, title, intro, limitations, local, localReason, notice, empty, layout); $("detail").replaceChildren(panel);
-  return { panel, records, empty, layout, placeholder, content, selectedTitle, provenance, stages, issues, next, task, loading, loadedRunId: null, historicalPublication, limitations, local, localReason, notice, publication, sync, project: state.project };
+  return { panel, records, empty, layout, placeholder, content, selectedTitle, provenance, stages, issues, next, task, loading, loadedRunId: null, historicalPublication, limitations, local, localReason, notice, publication, sync, readiness, project: state.project };
 }
 
 async function openProjectDelivery() {
@@ -71,6 +72,7 @@ async function loadProjectDeliveryRun() {
     if (state.selection !== "delivery" || state.project !== project || state.deliveryRunId !== id || state.viewRevision !== revision) return;
     const refs = state.deliveryRefs; refs.notice.hidden = true; refs.loadedRunId = id; refs.loading.hidden = true;
     renderGitHubHandoff(refs.publication, response.run); renderGitHubSync(refs.sync, response.run);
+    renderPRReadiness(refs.readiness, response.run);
     const record = state.deliveryData?.items.find(item => item.run_id === id);
     const historicalUnpublished = response.run.accepted_handoff?.status === "historical" && !response.run.accepted_handoff?.github?.receipt && !(record?.issues || []).length;
     refs.historicalPublication.hidden = !historicalUnpublished;
@@ -109,7 +111,7 @@ function renderProjectDelivery(value) {
   if (!selected) return;
   const loading = refs.loadedRunId !== selected.run_id;
   refs.loading.hidden = !loading;
-  if (loading) { refs.publication.panel.hidden = true; refs.sync.panel.hidden = true; refs.historicalPublication.hidden = true; }
+  if (loading) { refs.publication.panel.hidden = true; refs.sync.panel.hidden = true; refs.historicalPublication.hidden = true; refs.readiness.panel.hidden = true; }
   setText(refs.selectedTitle, selected.title || selected.run_id);
   const pr = selected.pull_request;
   const checked = !pr ? "No pull request has been recorded for this accepted version." : pr.checked_at ? `GitHub last checked ${new Date(pr.checked_at).toLocaleString()}.` : "GitHub state has not been checked for this recorded PR.";
@@ -130,4 +132,5 @@ function renderProjectDelivery(value) {
 function updateProjectDeliveryButtons() {
   if (state.selection !== "delivery" || !state.deliveryRefs) return;
   updateGitHubButtons(state.deliveryRefs.publication); updateGitHubSyncButtons(state.deliveryRefs.sync);
+  updatePRReadinessButtons(state.deliveryRefs.readiness);
 }

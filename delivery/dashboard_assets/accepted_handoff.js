@@ -1,6 +1,7 @@
 "use strict";
 const acceptedDrafts = new Map();
 const handoffActionLabels = {
+  "check-pr-readiness": "Reading PR checks, reviews and merge status",
   "review-commit": "Preparing the local change review", "create-commit": "Creating the local commit",
   "review-github": "Checking the GitHub destination", "publish-github": "Preparing publication",
   "reconcile-github": "Checking the saved publication outcome", "check-github-sync": "Checking GitHub for updates",

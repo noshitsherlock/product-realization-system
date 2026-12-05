@@ -28,6 +28,8 @@ Registered host-verification recipes can collect missing candidate-bound evidenc
 
 ## Operating Context
 
+Selected recorded PRs support an explicit read-only readiness observation: draft status, CI checks, review decision and conflicts with a timestamp and GitHub next action. Cache views do not query GitHub; unknown/partial data and changed heads cannot grant merge readiness or verify changed source. A valid newer observation may update the ledger's PR state, but local update eligibility and original acceptance remain separate.
+
 The project-level Delivery & GitHub desk lists factory-recorded accepted versions, commit/PR receipts, timestamped GitHub observations and local update receipts. Current local Git state is separate from historical acceptance. Selection is explicit; rendering contacts no GitHub service. Existing exact per-run publication and clean fast-forward review controls remain authoritative. Valid historical PR receipts survive later source updates without authorizing new publication.
 
 Unapproved scope proposals can receive attributed change requests. Each request uses one explicit planning reply within the saved route and existing capacity, preserves prior proposals and feedback, and produces a fresh scope identity for separate approval. Refreshing does not replay planning; approved or active work is outside this revision flow.

@@ -220,6 +220,12 @@ jobs:
 
       - name: Independent multi-delivery and historical publication contracts
         run: python tools/test_project_delivery_independent.py
+
+      - name: PR readiness observes bounded GitHub evidence without merge authority
+        run: python tools/test_pr_readiness.py
+
+      - name: Independent PR readiness completeness and identity contracts
+        run: python tools/test_pr_readiness_independent.py
       - name: Project overviews derive progress and verification from observed evidence
         run: python tools/test_project_overview.py
       - name: Task discussions preserve read-only calls and explicit task saves

@@ -357,6 +357,15 @@
 .delivery-record[aria-current=true] { background: var(--accent-soft); }
 .delivery-record-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .delivery-selection { min-width: 0; }
+.pr-readiness { padding-block: 18px; margin-block: 16px; border-block: 1px solid var(--line); }
+.pr-readiness > h4 { margin: 0 0 8px; font-size: 15px; }
+.readiness-observation { margin-top: 20px; }
+.readiness-facts { margin-block: 16px; }
+.readiness-checks, .readiness-reviews { margin-top: 20px; font-size: 13px; }
+.readiness-checks > summary, .readiness-reviews > summary { cursor: pointer; padding-block: 8px; font-weight: 600; }
+.readiness-check-row { display: flex; flex-direction: column; gap: 5px; }
+.readiness-reviews a { display: block; margin-top: 5px; }
+.readiness-issues { margin-top: 12px; }
 .delivery-selection > div > h3 { font-size: 18px; }
 .delivery-placeholder { color: var(--muted); line-height: 1.7; }
 .delivery-stages { list-style: none; padding: 0; margin: 20px 0; }

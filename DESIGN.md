@@ -62,6 +62,8 @@ Extend the existing accepted-version panel with a ruled Share for review section
 
 ## GitHub sync
 
+The selected delivery's PR readiness sits before the historical lifecycle rows. Keep draft, checks, reviews and conflict observations separate, timestamped and readable; unknown/partial data has no positive readiness styling. Use stable native disclosures for individual check/review links, one explicit read-only check button and a GitHub next-action link. Focus moves to the stable readiness heading only when a check is explicitly started, then remains unchanged through polling/completion. Sync inputs and exact confirmations are preserved; readiness never becomes a merge control.
+
 A project-level **Delivery & GitHub** desk lists recorded accepted deliveries without choosing the newest task automatically. Use a readable record list and a focused selected-delivery pane, stacking at narrow widths. Show current local HEAD separately from candidate/commit history and timestamp saved PR observations. Keep existing publication and sync review components, their exact confirmations and input/disclosure stability. Hide stale record controls while another selection loads. Historical PR receipts use quiet informational text; they are neither new authority nor a failed local update. Check, review, update and interruption inspection retain their distinct effects and safeguards.
 
 
