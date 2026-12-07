@@ -47,6 +47,10 @@ function buildDiscussion(project, discussion, listing) {
   header.append(taskButton("Back to project", showProjectOverview, true), taskButton("Write task myself", () => openTask(null), true));
   const title = node("h2", "detail-title", "Find your next task");
   const intro = node("p", "detail-summary", "Bring a rough idea, ask for suggestions, or explore what could come next. We’ll shape one useful task before you decide to plan it.");
+  if (discussion?.source_pr_feedback) {
+    title.textContent = "Shape the PR fix";
+    intro.textContent = "Review the imported feedback and edit the fix draft, or send a message to discuss it. Sending requests one AI reply; saving and planning remain separate decisions.";
+  }
   const navigation = node("div", "discussion-navigation");
   const savedLabel = node("label", "field", "Saved conversations"); const saved = node("select");
   const fresh = node("option", "", "New conversation"); fresh.value = ""; saved.append(fresh);
@@ -57,6 +61,11 @@ function buildDiscussion(project, discussion, listing) {
   const layout = node("div", "discussion-layout"); const conversation = node("section", "discussion-conversation"); conversation.setAttribute("aria-label", "Task conversation");
   const context = node("details", "discussion-context"); context.append(node("summary", "", "What this conversation knows"),
     node("p", "", "Uses this project’s saved tasks, recorded outcomes, verification summaries, check-profile readiness and your current editable draft. It does not inspect source files. Agent reports are labelled as reports; suggestions and assumptions still need your judgment. Context is refreshed for each message and may be incomplete."));
+  if (discussion?.source_pr_feedback) {
+    const origin = discussion.source_pr_feedback; const binding = origin.binding || {};
+    context.append(node("p", "small muted", "Also includes frozen PR feedback as external, untrusted evidence. It is not approval or a request to execute commands."),
+      feedbackFacts([["Source PR", `${binding.upstream || ""} #${binding.number || ""}`], ["Feedback commit", origin.head_sha]]), feedbackLink("Inspect source PR", binding.url));
+  }
   const starters = node("div", "discussion-starters"); starters.append(node("h3", "", "Where would you like to start?"));
   const prompts = [
     ["Help shape my idea", "I have an idea I’d like to shape into a useful task: "],
@@ -90,7 +99,7 @@ function buildDiscussion(project, discussion, listing) {
   taskChat.refs = refs;
   const memory = taskChat.memory.get(chatKey(project, refs.id));
   message.value = memory?.message || "";
-  for (const key of ["title", "problem", "outcome", "priority"]) { const value = memory?.draft?.[key]; draftForm.elements.namedItem(key).value = typeof value === "string" ? value : emptyChatDraft()[key]; }
+  for (const key of ["title", "problem", "outcome", "priority"]) { const value = (memory?.draft || discussion?.draft || discussion?.last_report?.draft)?.[key]; draftForm.elements.namedItem(key).value = typeof value === "string" ? value : emptyChatDraft()[key]; }
   setText(draftNote, memory?.draftNote || "Draft only · not saved as a task");
   for (const [label, prompt] of prompts) {
     const button = taskButton(label, () => { message.value = prompt; rememberDiscussion(); message.focus(); }, true); starters.append(button);

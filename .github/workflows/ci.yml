@@ -226,6 +226,18 @@ jobs:
 
       - name: Independent PR readiness completeness and identity contracts
         run: python tools/test_pr_readiness_independent.py
+
+      - name: PR feedback stays bound through task planning
+        run: python tools/test_pr_feedback.py
+
+      - name: Accepted fixes update the reviewed existing PR branch
+        run: python tools/test_pr_fix_handoff.py
+
+      - name: Independent PR feedback fix and HTTP contracts
+        run: python tools/test_pr_feedback_independent.py
+
+      - name: Fix conversations can read accepted source context without deadlock
+        run: python tools/test_pr_feedback_dashboard.py
       - name: Project overviews derive progress and verification from observed evidence
         run: python tools/test_project_overview.py
       - name: Task discussions preserve read-only calls and explicit task saves

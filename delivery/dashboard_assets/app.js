@@ -675,6 +675,12 @@ function renderJob() {
     updateButtons();
     return;
   }
+  if (["collect-pr-feedback", "seed-pr-feedback", "review-pr-fix", "publish-pr-fix", "reconcile-pr-fix"].includes(job.action)) {
+    const messages = {"collect-pr-feedback": "Feedback read finished. Review the saved evidence before preparing a fix.", "seed-pr-feedback": "The fix conversation is saved. Continue shaping it before saving and planning the task.", "review-pr-fix": "PR update review is ready. Inspect the commits and files before separately confirming publication.", "publish-pr-fix": "PR update finished. Inspect the saved publication result; CI, reviews and merging remain separate.", "reconcile-pr-fix": "PR update inspection finished. Review its recorded outcome before continuing."};
+    setNotice("job-notice", job.error || (job.status === "running" ? `${handoffActionLabels[job.action]}…` : messages[job.action]), job.error ? "error" : "");
+    refreshHandoffButtons();
+    return;
+  }
   if (job.action === "check-pr-readiness") {
     setNotice("job-notice", job.error || (job.status === "running" ? "Reading the selected PR's checks, reviews and conflict status…" : "Readiness check finished. Review the saved observation; merging remains on GitHub."), job.error ? "error" : "");
     if (typeof updateProjectDeliveryButtons === "function") updateProjectDeliveryButtons();
@@ -1110,6 +1116,15 @@ function renderTask(task) {
   const dirty = memory && ["title", "problem", "outcome", "priority"].some((key) => memory[key] !== task.fields[key]);
   const saveNote = node("p", "save-note", dirty ? "Unsaved changes. Save before planning." : task.id ? "Saved task. Planning is a separate step." : "This idea stays in your backlog until you plan it.");
   form.append(actions, saveNote); form.addEventListener("submit", (event) => { event.preventDefault(); saveTask(task); });
+  if (task.source_pr_feedback) {
+    const origin = task.source_pr_feedback; const reference = section("PR feedback being addressed");
+    const binding = origin.binding || {};
+    reference.append(node("p", "body-text", "This task tracks the imported feedback below. Completing it records local acceptance; it does not mark a GitHub conversation resolved or establish that the PR has passed CI."),
+      feedbackFacts([["Source PR", `${binding.upstream || ""} #${binding.number || ""}`], ["Feedback commit", origin.head_sha]]),
+      feedbackLink("View source pull request", binding.url));
+    if (origin.source_run_id) reference.append(taskButton("Inspect original delivery", () => selectRun(origin.source_run_id), true));
+    panel.append(reference);
+  }
   if (task.source_closure) {
     const origin = task.source_closure; const reference = section("Follow-up reference");
     reference.append(node("p", "body-text", `This draft follows run ${origin.run_id}, closed without acceptance. It references the historical candidate; it copies no source or old approval.`), node("code", "identifier", origin.candidate), taskButton("Open original closure", () => selectRun(origin.run_id)));

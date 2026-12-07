@@ -171,6 +171,14 @@ class GitHubHandoff:
         if path.is_symlink():
             raise WorkError('GitHub handoff records must not be symlinks.')
         if not path.exists():
+            if path in {self.review_path, self.receipt_path}:
+                # Existing-PR updates have their own canonical reviewed records.
+                # Normalize successful history for offline readers only; never
+                # write create-only authority or change the source PR receipt.
+                from delivery.pr_fix_handoff import PRFixHandoff
+                recorded = PRFixHandoff(self.work, self.adapter).recorded_publication()
+                if recorded is not None:
+                    return recorded['review' if path == self.review_path else 'receipt']
             return None
         _directory(path.parent)
         value = json.loads(_read(path, 4*1024*1024))
@@ -367,6 +375,9 @@ class GitHubHandoff:
         return result
 
     def review(self, upstream, push_repository, base, branch, title, body):
+        from delivery.project_tasks import TaskStore
+        if TaskStore(self.work.target).pr_feedback_origin(self.work.run_id) is not None:
+            raise WorkError('This feedback task updates its existing PR. Review the separate PR fix handoff instead of creating another PR.')
         upstream, push_repository = repository_name(upstream), repository_name(push_repository)
         branch = self._branch(branch)
         base = field(base, 'base branch', 180, empty=True)
@@ -442,6 +453,9 @@ class GitHubHandoff:
         self._save(self.intent_path, dict(intent, status='complete', phase='verified'))
 
     def publish(self, review_hash, candidate, actor):
+        from delivery.project_tasks import TaskStore
+        if TaskStore(self.work.target).pr_feedback_origin(self.work.run_id) is not None:
+            raise WorkError('This feedback task updates its existing PR. Use its separately reviewed PR fix publication.')
         actor = field(actor, 'reviewer name', 200)
         with self.work.locked():
             review = self._reviewed(review_hash, candidate)

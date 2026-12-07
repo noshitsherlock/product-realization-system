@@ -23,6 +23,8 @@ from delivery.github_handoff import GitHubHandoff
 from delivery.github_sync import GitHubSync
 from delivery.project_delivery import ProjectDelivery
 from delivery.pr_readiness import PRReadiness
+from delivery.pr_feedback import PRFeedback
+from delivery.pr_fix_handoff import PRFixHandoff
 from delivery.dependency_updates import DependencyUpdates
 from delivery.task_discussions import DiscussionStore
 from delivery.host_verification import HostVerification
@@ -86,7 +88,10 @@ class Dashboard:
         if factory_store is not None:
             factory_store.register_projects(projects)
             self._reload_projects()
-        self._lock = threading.Lock()
+        # Conversation context includes run views, which read owned job progress
+        # under this same mutex. Keep cross-thread exclusion and allow those
+        # nested reads while reserving one explicit conversation turn.
+        self._lock = threading.RLock()
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="delivery-dashboard")
         self._future = None
         self._job = None
@@ -119,7 +124,12 @@ class Dashboard:
                   'reconcile-github': 'Checking the saved publication outcome',
                   'check-github-sync': 'Checking GitHub for updates', 'review-github-sync': 'Preparing the incoming change review',
                   'update-github-sync': 'Preparing the local update', 'reconcile-github-sync': 'Inspecting the saved local update',
-                  'check-pr-readiness': 'Reading PR checks, reviews and merge status'}
+                  'check-pr-readiness': 'Reading PR checks, reviews and merge status',
+                  'collect-pr-feedback': 'Reading failed checks and requested changes',
+                  'seed-pr-feedback': 'Preparing the saved fix conversation',
+                  'review-pr-fix': 'Reviewing the exact update to the existing PR',
+                  'publish-pr-fix': 'Publishing the reviewed fix to the existing PR',
+                  'reconcile-pr-fix': 'Inspecting the saved PR update outcome'}
         phase = 'preparing'
         label = labels[job['action']]
         if owner is not None and job.get('review_hash'):
@@ -151,7 +161,7 @@ class Dashboard:
         if operation is None:
             return value
         value.update(status='working', operation=operation, reason=None)
-        for key in ('can_review', 'can_publish', 'can_check', 'can_update', 'can_reconcile'):
+        for key in ('can_review', 'can_publish', 'can_check', 'can_update', 'can_reconcile', 'can_collect', 'can_seed'):
             if key in value: value[key] = False
         return value
 
@@ -163,15 +173,21 @@ class Dashboard:
             {'review-commit', 'create-commit'}, local))
         value['github'] = self._working_handoff(publication.view(), self._handoff_operation(project_id, run_id,
             {'review-github', 'publish-github', 'reconcile-github'}, publication))
+        fix = PRFixHandoff(coordinator)
+        fix_view = fix.view()
+        if fix_view.get('is_fix'):
+            value['pr_fix'] = self._working_handoff(fix_view, self._handoff_operation(project_id, run_id,
+                {'review-pr-fix', 'publish-pr-fix', 'reconcile-pr-fix'}, fix))
         value['github_sync'] = self._working_handoff(sync.view(), self._handoff_operation(project_id, run_id,
             {'check-github-sync', 'review-github-sync', 'update-github-sync', 'reconcile-github-sync'}, sync))
         active = self._handoff_operation(project_id, run_id,
             {'review-commit', 'create-commit', 'review-github', 'publish-github', 'reconcile-github',
-             'check-github-sync', 'review-github-sync', 'update-github-sync', 'reconcile-github-sync'})
+             'check-github-sync', 'review-github-sync', 'update-github-sync', 'reconcile-github-sync',
+             'review-pr-fix', 'publish-pr-fix', 'reconcile-pr-fix'})
         if active:
             # Dependent panels can see transient source identities or an intent
             # owned by the other live step. They must wait, not invite recovery.
-            for dependent in (value, value['github'], value['github_sync']):
+            for dependent in (value, value['github'], value['github_sync'], *([value['pr_fix']] if 'pr_fix' in value else [])):
                 if not dependent.get('operation') and dependent.get('reason'):
                     self._working_handoff(dependent, active)
                     dependent.pop('operation', None)
@@ -345,6 +361,53 @@ class Dashboard:
             self._future = self._pool.submit(self._perform_handoff, project_id, work, body.copy(), job['id'])
             return job
 
+    def submit_pr_feedback(self, project_id, run_id, body):
+        fields = {'collect-pr-feedback': {'action'},
+                  'seed-pr-feedback': {'action', 'feedback_hash', 'actor'},
+                  'review-pr-fix': {'action'},
+                  'publish-pr-fix': {'action', 'review_hash', 'candidate', 'actor'},
+                  'reconcile-pr-fix': {'action', 'review_hash', 'actor'}}
+        action = body.get('action')
+        if action not in fields or set(body) != fields[action]:
+            raise WorkError('Supply only the selected feedback or PR update action and its exact review fields.')
+        if any(not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000 for value in body.values()):
+            raise WorkError('Feedback actions require bounded nonempty text fields.')
+        if action in {'review-pr-fix', 'publish-pr-fix'} and self._preview_busy(project_id):
+            raise WorkError('Stop project preview before reviewing or publishing the accepted fix.')
+        work = self.coordinator(project_id, run_id)
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._job.update({key: body[key] for key in ('review_hash', 'candidate') if key in body})
+            self._future = self._pool.submit(self._perform_pr_feedback, work, body.copy(), job['id'])
+        return job
+
+    def _perform_pr_feedback(self, work, body, job_id):
+        error, result = None, {}
+        try:
+            action = body['action']
+            if action == 'collect-pr-feedback':
+                PRFeedback(work).collect()
+            elif action == 'seed-pr-feedback':
+                discussion = PRFeedback(work).seed_discussion(body['feedback_hash'], body['actor'])
+                result['discussion_id'] = discussion['id']
+            elif action == 'review-pr-fix':
+                PRFixHandoff(work).review()
+            elif action == 'publish-pr-fix':
+                PRFixHandoff(work).publish(body['review_hash'], body['candidate'], body['actor'])
+            else:
+                PRFixHandoff(work).reconcile(body['review_hash'], body['actor'])
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'Feedback work stopped. Inspect the saved result before retrying; no action is replayed automatically.'
+        except Exception:
+            error = 'Feedback work stopped unexpectedly. Inspect the saved result before another action.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now(), **result)
+
     def submit_pr_readiness(self, project_id, run_id, body):
         if body != {'action': 'check-pr-readiness'}:
             raise WorkError('Supply only the selected PR readiness check action.')
@@ -412,6 +475,8 @@ class Dashboard:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit_github(self, project_id, run_id, body):
+        if self.task_store(project_id).pr_feedback_origin(run_id) is not None:
+            raise WorkError('This fix belongs to an existing PR. Use Review PR update and its separate confirmation.')
         fields = {'review-github': {'action', 'upstream', 'push_repository', 'base', 'branch', 'title', 'body'},
                   'publish-github': {'action', 'candidate', 'review_hash', 'actor'},
                   'reconcile-github': {'action', 'review_hash', 'actor'}}
@@ -685,6 +750,9 @@ class Dashboard:
             if self._future is not None and not self._future.done():
                 raise WorkError('Another dashboard action is still running. Your message has not been sent.')
             context = self.discussion_context(project_id)
+            feedback_context = store.feedback_context(discussion_id)
+            if feedback_context:
+                context.update(feedback_context)
             if 'draft' in body:
                 draft = body['draft']
                 if not isinstance(draft, dict) or set(draft) != {'title', 'problem', 'outcome', 'priority'}:
@@ -1001,6 +1069,8 @@ class Dashboard:
         if handoff['accepted']:
             result['accepted_handoff'] = handoff
             if not summary:
+                result['pr_feedback'] = self._working_handoff(PRFeedback(coordinator).view(),
+                    self._handoff_operation(project_id, run_id, {'collect-pr-feedback', 'seed-pr-feedback'}))
                 result['pr_readiness'] = self._working_handoff(PRReadiness(coordinator).view(),
                     self._handoff_operation(project_id, run_id, {'check-pr-readiness'}))
             saved = handoff.get('commit')
@@ -1127,6 +1197,8 @@ class Dashboard:
             return self._job.copy() if self._job else None
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') in {'collect-pr-feedback', 'seed-pr-feedback', 'review-pr-fix', 'publish-pr-fix', 'reconcile-pr-fix'}:
+            return self.submit_pr_feedback(project_id, run_id, body)
         if body.get('action') == 'check-pr-readiness':
             return self.submit_pr_readiness(project_id, run_id, body)
         if body.get('action') in {'close-unaccepted', 'retire', 'create-follow-up'}:
@@ -1422,6 +1494,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/next_actions.js": ("next_actions.js", "text/javascript"),
                       "/project_delivery.js": ("project_delivery.js", "text/javascript"),
                       "/pr_readiness.js": ("pr_readiness.js", "text/javascript"),
+                      "/pr_feedback.js": ("pr_feedback.js", "text/javascript"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),
                   "/dependency_review.js": ("dependency_review.js", "text/javascript"), "/style.css": ("style.css", "text/css")}

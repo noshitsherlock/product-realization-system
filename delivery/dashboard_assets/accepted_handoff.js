@@ -1,6 +1,8 @@
 "use strict";
 const acceptedDrafts = new Map();
 const handoffActionLabels = {
+  "collect-pr-feedback": "Reading failed checks and requested changes", "seed-pr-feedback": "Preparing the saved fix conversation",
+  "review-pr-fix": "Reviewing the exact PR update", "publish-pr-fix": "Publishing the reviewed fix to the existing PR", "reconcile-pr-fix": "Inspecting the PR update outcome",
   "check-pr-readiness": "Reading PR checks, reviews and merge status",
   "review-commit": "Preparing the local change review", "create-commit": "Creating the local commit",
   "review-github": "Checking the GitHub destination", "publish-github": "Preparing publication",
@@ -57,8 +59,8 @@ function buildAcceptedHandoff() {
   }
   form.append(node("p", "small muted", "Author details apply to this commit. Your Git configuration stays as it is.")); const review = node("button", "button", "Review changes"); review.type = "submit"; form.append(review);
   const changeReview = node("div", "handoff-change-review"); const draftWarning = node("p", "small handoff-reason"); draftWarning.hidden = true; draftWarning.textContent = "Your edits need a fresh review. Choose Review changes again.";
-  commit.append(committed, form, draftWarning, changeReview); const github = buildGitHubHandoff(); const githubSync = buildGitHubSync(); panel.append(intro, reason, progress.panel, preview, commit, github.panel, githubSync.panel);
-  const refs = { panel, intro, reason, progress, previewState, previewHelp, start, open, stop, restart, logs, output, follow, committed, form, fields, review, changeReview, draftWarning, github, githubSync, value: null, run: null, key: null, confirm: null };
+  commit.append(committed, form, draftWarning, changeReview); const github = buildGitHubHandoff(); const githubSync = buildGitHubSync(); const prFix = buildPRFixHandoff(); panel.append(intro, reason, progress.panel, preview, commit, github.panel, prFix.panel, githubSync.panel);
+  const refs = { panel, intro, reason, progress, previewState, previewHelp, start, open, stop, restart, logs, output, follow, committed, form, fields, review, changeReview, draftWarning, github, githubSync, prFix, value: null, run: null, key: null, confirm: null };
   for (const [button, action] of [[start, "preview-start"], [stop, "preview-stop"], [restart, "preview-restart"]]) button.addEventListener("click", () => acceptedAction(refs, { action, candidate: refs.value.candidate }));
   form.addEventListener("input", () => { if (refs.key) acceptedDrafts.set(refs.key, Object.fromEntries(new FormData(form))); updateAcceptedButtons(refs); });
   form.addEventListener("submit", (event) => { event.preventDefault(); if (!form.reportValidity() || refs.review.disabled) return; acceptedAction(refs, { action: "review-commit", ...Object.fromEntries(new FormData(form)) }); });
@@ -67,7 +69,7 @@ function buildAcceptedHandoff() {
 function updateAcceptedButtons(refs) {
   if (!refs?.value) return;
   updateGitHubButtons(refs.github);
-  updateGitHubSyncButtons(refs.githubSync);
+  updateGitHubSyncButtons(refs.githubSync); updatePRFixButtons(refs.prFix);
   const operation = updateHandoffProgress(refs, ["review-commit", "create-commit"]);
   refs.reason.hidden = Boolean(operation) || !refs.value.reason;
   const busy = Boolean(operation) || state.busy || state.job?.status === "running";
@@ -130,7 +132,7 @@ function renderAcceptedHandoff(refs, run) {
   setText(refs.output, logs || "No preview output recorded."); refs.output.scrollTop = refs.follow.checked ? refs.output.scrollHeight : position; refs.logs.hidden = !logs && !active;
   const saved = value.commit; refs.form.hidden = Boolean(saved); refs.changeReview.hidden = Boolean(saved); refs.committed.hidden = !saved;
   if (saved && refs.committed.dataset.commit !== saved.commit) { refs.committed.dataset.commit = saved.commit; refs.committed.replaceChildren(node("p", "handoff-state", "Accepted version saved in Git"), node("code", "identifier", saved.commit), node("p", "small muted", `Local commit recorded by ${saved.actor}. Publishing and deployment remain separate actions.`)); }
-  renderCommitReview(refs, value.review); renderGitHubHandoff(refs.github, run); renderGitHubSync(refs.githubSync, run); updateAcceptedButtons(refs);
+  renderCommitReview(refs, value.review); renderGitHubHandoff(refs.github, run); renderGitHubSync(refs.githubSync, run); renderPRFixHandoff(refs.prFix, run); updateAcceptedButtons(refs);
 }
 async function acceptedAction(refs, body) {
   if (state.busy || state.job?.status === "running") return;

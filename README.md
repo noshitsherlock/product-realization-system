@@ -190,6 +190,8 @@ Start with **Recommended next step** on the project overview: it shows the exist
 
 For a selected recorded PR, **Check PR readiness** reads draft status, CI checks, reviews and conflicts without changing GitHub or requesting AI work. Observations are timestamped, partial/unknown results stay explicit, and the next-action link takes you to GitHub for the final review/merge decision. See [PR readiness](docs/pr-readiness.md).
 
+To address failed CI or requested changes, use **Read PR feedback → Plan a fix**. This prepares an editable saved conversation without an AI call. Saving, planning, scope approval and accepted-fix publication are separate steps; the reviewed update targets the same PR branch. See [PR feedback fixes](docs/pr-feedback-fixes.md).
+
 If the proposed scope misses your intent, open **Request changes**, enter your feedback and choose **Request revised scope**. This requests one planning reply within the run's existing call allowance. Review the revised proposal before separately approving engineering. Previous proposals and attributed feedback remain in **Scope revision history**. See [scope revisions and CLI use](docs/scope-revisions.md).
 
 Configured verification blockers offer **Run verification**, guided **Check this step**/cancel controls, and **Continue to QA** after candidate-bound evidence passes. The native port-filter check uses a freshly built app, owned loopback fixtures and window capture/OCR; native interactions are guided when automated input is unavailable. The same attempt can be controlled from the CLI/chat. See [host verification](docs/host-verification.md).

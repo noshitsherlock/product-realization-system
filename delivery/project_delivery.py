@@ -14,6 +14,7 @@ from delivery.github_handoff import GitHubHandoff, SHA, repository_name
 from delivery.github_sync import GitHubSync
 from delivery.project_setup import _directory, _read
 from delivery.pr_readiness import PRReadiness
+from delivery.pr_fix_handoff import PRFixHandoff
 from delivery.work import Coordinator, RUN_ID, WorkError, digest, now, source_fingerprint
 
 MAX_RUNS = 200
@@ -254,6 +255,8 @@ class ProjectDelivery:
                     reason='This accepted version differs from the current project. Its saved record stays available; a new local commit requires its exact source, not a historical acceptance.')
             return dict(label='Review local save', target='local', reason='Inspect this accepted version and its exact local Git save status.')
         if not item['pull_request']:
+            if item.get('is_pr_fix'):
+                return dict(label='Review update to the existing PR', target='publish', reason='Review the additional commits, files and expected PR head before separately publishing this accepted fix to the existing branch.')
             return dict(label='Review GitHub publication', target='publish', reason='Review the destination and draft PR separately before publishing this accepted version.')
         state = item['pull_request']['state']
         if state == 'merged' and item['update'] and item['update']['matches_local']:
@@ -268,7 +271,7 @@ class ProjectDelivery:
         work = self.coordinator_factory(run_id)
         state = work.load()
         accepted = self._acceptance(state)
-        paths = [work.directory/'local-handoff/commit.json', work.directory/'github-handoff/receipt.json', work.directory/'github-sync/receipt.json']
+        paths = [work.directory/'local-handoff/commit.json', work.directory/'github-handoff/receipt.json', work.directory/'github-sync/receipt.json', work.directory/'pr-fix-handoff/receipt.json']
         if not accepted and not any(path.exists() or path.is_symlink() for path in paths):
             return None
         request = state.get('definition', {}).get('request', '')
@@ -280,6 +283,9 @@ class ProjectDelivery:
         commit_owner = AcceptedHandoff(work)
         publication = GitHubHandoff(work)
         sync = GitHubSync(work)
+        fix = PRFixHandoff(work)
+        fix_view = fix.view()
+        item['is_pr_fix'] = fix_view.get('is_fix') is True
         try:
             item['commit'] = self._commit(commit_owner, accepted)
         except (WorkError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as error:
@@ -305,12 +311,12 @@ class ProjectDelivery:
             item['issues'].extend(readiness_issues)
         except (WorkError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as error:
             item['issues'].append(str(error))
-        for owner, label in ((commit_owner, 'local save'), (publication, 'GitHub publication'), (sync, 'local GitHub update')):
+        for owner, label in ((commit_owner, 'local save'), (publication, 'GitHub publication'), (sync, 'local GitHub update'), (fix, 'existing PR update')):
             try:
                 intent = self._record(owner, owner.intent_path)
                 if intent and intent.get('status') != 'complete':
                     item['issues'].append('A saved '+label+' operation needs inspection. Nothing is replayed by this ledger.')
-                    item['pending_operation'] = 'sync' if owner is sync else 'publish' if owner is publication else 'local'
+                    item['pending_operation'] = 'sync' if owner is sync else 'publish' if owner in (publication, fix) else 'local'
             except (WorkError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as error:
                 item['issues'].append(str(error))
         matches_accepted = (bool(item['commit']) and local['clean'] is True and local['head'] == item['commit']['sha'])

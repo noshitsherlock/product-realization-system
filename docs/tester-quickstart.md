@@ -223,6 +223,12 @@ If the app has no configured remote, stop at the setup guidance. Creating a GitH
 
 Before merging on GitHub, select the recorded PR in **Delivery & GitHub** and use **Check PR readiness**. Read draft/CI/review/conflict status and its last-checked time, expand check links as needed, and follow the next-action link to GitHub. Missing or partial data stays unknown; the factory does not merge or grant merge permission. This optional query is separate from checking and applying local source updates. See [PR readiness](pr-readiness.md).
 
+### Address failed CI or requested changes
+
+In **Delivery & GitHub**, select the recorded PR, choose **Read PR feedback** and inspect its commit, failed checks and requested review changes. **Plan a fix** prepares a saved draft with no AI call. Continue the conversation if useful, edit and save the task, then use the existing **Plan task** and separate scope approval. Repeated handoff opens the existing draft instead of duplicating it.
+
+After engineering, QA, acceptance and a separately reviewed local commit, use **Review PR update**. Inspect the exact additional commits/files and expected PR head before explicitly publishing the fix to the existing branch. Changed heads stop the action. Publication does not mark comments resolved or merge the PR; explicitly check readiness again. See [the full fix workflow and recovery](pr-feedback-fixes.md).
+
 ### After the pull request merges
 
 Open **Delivery & GitHub** and select that delivery explicitly. Inspect the saved PR state and last-checked time, then choose **Check GitHub** for a fresh observation. Use the existing **Review update** and separate **Update local project** confirmation. Earlier acceptance remains historical after the update; its PR receipt stays available. A recorded update proves the shown old/new local transition, not that remote main can never have changed again. See [the project delivery desk](project-github-handoff.md).

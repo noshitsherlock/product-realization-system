@@ -108,7 +108,8 @@ function renderGitHubReview(refs) {
   refs.changeReview.append(node("h5", "", "Review before publishing"), facts, history, description, identity, form);
 }
 function renderGitHubHandoff(refs, run) {
-  const value = run.accepted_handoff?.github; refs.panel.hidden = !value;
+  const value = run.accepted_handoff?.pr_fix?.is_fix ? null : run.accepted_handoff?.github; refs.panel.hidden = !value;
+  if (!value) { refs.value = null; refs.run = run; }
   if (!value) return;
   refs.run = run; refs.value = value;
   const key = `${state.project}/${run.id}`;

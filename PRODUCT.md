@@ -28,6 +28,8 @@ Registered host-verification recipes can collect missing candidate-bound evidenc
 
 ## Operating Context
 
+Recorded PR failures and requested review changes can seed one frozen, editable fix conversation per PR head. Import and draft preparation request no model call; chat, task save, planning and scope approval are explicit. Accepted committed fixes have a separate reviewed fast-forward publication to the existing PR branch, guarded by its expected head. Local task completion does not resolve GitHub feedback, authorize a merge or establish current CI results.
+
 Selected recorded PRs support an explicit read-only readiness observation: draft status, CI checks, review decision and conflicts with a timestamp and GitHub next action. Cache views do not query GitHub; unknown/partial data and changed heads cannot grant merge readiness or verify changed source. A valid newer observation may update the ledger's PR state, but local update eligibility and original acceptance remain separate.
 
 The project-level Delivery & GitHub desk lists factory-recorded accepted versions, commit/PR receipts, timestamped GitHub observations and local update receipts. Current local Git state is separate from historical acceptance. Selection is explicit; rendering contacts no GitHub service. Existing exact per-run publication and clean fast-forward review controls remain authoritative. Valid historical PR receipts survive later source updates without authorizing new publication.

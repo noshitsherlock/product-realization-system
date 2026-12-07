@@ -12,6 +12,8 @@ An applied-update receipt records an exact old/new local transition. Matching th
 
 Rendering, polling and selecting a delivery request no GitHub operation or model reply. Use **Check GitHub** explicitly to refresh the selected delivery's GitHub/default-branch observation. The existing per-task source, preview, active-work, remote-identity and interrupted-operation checks remain in force.
 
+For failed CI or requested changes, **Read PR feedback → Plan a fix** prepares a bound, editable conversation. The existing task flow still requires saving, planning and scope approval. After accepting and committing the fix, a separate **Review PR update** targets that same PR branch with an exact expected-head guard. See [PR feedback fixes](pr-feedback-fixes.md).
+
 ## Continue the selected delivery
 
 Use **Check PR readiness** above the lifecycle history to read the selected PR's CI/review/conflict state, with links, a timestamp and a truthful next action. This optional read-only check has its own cache and permissions handling; it does not replace **Check GitHub** or authorize a local update. Missing or partial evidence never becomes merge permission. See [the readiness guide](pr-readiness.md).

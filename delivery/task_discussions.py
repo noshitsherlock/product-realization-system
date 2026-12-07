@@ -152,6 +152,11 @@ class DiscussionStore:
         result = {key: copy.deepcopy(value.get(key)) for key in
                   ('id', 'revision', 'messages', 'status', 'error', 'calls_used', 'created_at', 'updated_at', 'task_id')}
         result['call_limit'] = CALL_LIMIT
+        if value.get('source_pr_feedback'):
+            result['source_pr_feedback'] = copy.deepcopy(value['source_pr_feedback'])
+            latest = next((message.get('draft') for message in reversed(value['messages'])
+                           if message.get('role') == 'assistant' and message.get('draft')), None)
+            result['draft'] = copy.deepcopy(latest or value.get('seed_draft'))
         if value['status'] == 'running' and not active:
             result.update(status='interrupted', error='The saved reply has no confirmed worker. Nothing is replayed automatically. Start a new conversation if its owner cannot be recovered.')
         result['status_label'] = {'ready': 'Ready to discuss', 'running': 'Shaping your next task',
@@ -190,11 +195,55 @@ class DiscussionStore:
     def get(self, discussion_id, active=False):
         return self._view(self._load(discussion_id), active=active)
 
+    def pr_feedback_for(self, binding, head):
+        from delivery.pr_feedback import feedback_key
+        discussion_id = feedback_key(binding, head)
+        path = self._path(discussion_id)
+        if not path.exists() and not path.is_symlink():
+            return None
+        value = self._load(discussion_id)
+        origin = value.get('source_pr_feedback') or {}
+        if origin.get('head_sha') != head or origin.get('binding', {}).get('upstream_id') != binding['upstream_id'] or origin.get('binding', {}).get('number') != binding['number']:
+            raise WorkError('The existing PR fix conversation has conflicting provenance.')
+        return self._view(value)
+
+    def seed_from_pr_feedback(self, origin, fields):
+        from delivery.pr_feedback import PRFeedback, feedback_key
+        fields = TaskStore.fields(fields)
+        PRFeedback.origin_snapshot(self.target, origin)
+        discussion_id = feedback_key(origin['binding'], origin['head_sha'])
+        with self._lock():
+            path = self._path(discussion_id)
+            if path.exists() or path.is_symlink():
+                value = self._load(discussion_id)
+                if (value.get('source_pr_feedback') or {}).get('feedback_hash') != origin['feedback_hash']:
+                    raise WorkError('A fix draft already exists for this PR head with different feedback. Continue it rather than overwriting the conversation or duplicating its task.')
+                return self._view(value)
+            if len(list(self.directory.glob('discussion-*.json'))) >= 64:
+                raise WorkError('This project already has 64 conversations. Continue an existing conversation.')
+            value = {'id': discussion_id, 'target': str(self.target), 'revision': 1,
+                'messages': [], 'status': 'ready', 'error': None, 'calls_used': 0,
+                'created_at': now(), 'updated_at': now(), 'task_id': None, 'turn': None,
+                'source_pr_feedback': copy.deepcopy(origin), 'seed_draft': fields}
+            self._save(value)
+        return self._view(value)
+
+    def feedback_context(self, discussion_id):
+        value = self._load(discussion_id)
+        origin = value.get('source_pr_feedback')
+        if not origin:
+            return None
+        from delivery.pr_feedback import PRFeedback, POLICY, discussion_packet
+        feedback = PRFeedback.origin_snapshot(self.target, origin)
+        return {'pr_feedback': discussion_packet(feedback), 'pr_feedback_policy': POLICY}
+
     def reserve(self, discussion_id, revision, message, context):
         if not isinstance(message, str) or not message.strip() or len(message) > 4000 or '\0' in message:
             raise WorkError('Enter a conversation message of 1–4000 characters.')
         if not isinstance(context, dict):
             raise WorkError('Project conversation context must be an object.')
+        context = dict(context)
+        context.update(self.feedback_context(discussion_id) or {})
         try:
             context_json = json.dumps(context, ensure_ascii=False, allow_nan=False)
         except (TypeError, ValueError):
@@ -306,7 +355,10 @@ class DiscussionStore:
             self._revision(value, revision)
             if value['status'] == 'running':
                 raise WorkError('Wait for this reply to finish before saving its task.')
-            task = store.save_from_discussion(fields, discussion_id)
+            if value.get('source_pr_feedback'):
+                task = store.save_from_pr_feedback(fields, value['source_pr_feedback'], discussion_id)
+            else:
+                task = store.save_from_discussion(fields, discussion_id)
             value.update(task_id=task['id'], status='saved', error=None, revision=value['revision'] + 1)
             self._save(value)
         return task

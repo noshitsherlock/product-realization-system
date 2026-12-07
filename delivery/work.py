@@ -515,6 +515,7 @@ class Coordinator:
             raise WorkError('Name the local reviewer for this dependency action.')
 
     def install_dependencies(self, review_hash, actor):
+        self._assert_pr_feedback()
         self._dependency_review_hash(review_hash)
         self._dependency_actor(actor)
         from delivery.dependency_updates import DependencyUpdates
@@ -767,6 +768,7 @@ class Coordinator:
             state = self.load()
             if state["status"] != "awaiting_scope":
                 raise WorkError("This run is not awaiting scope approval.")
+            self._assert_pr_feedback()
             self._assert_source(state)
             self._assert_proposal_artifacts(state)
             if scope_hash != self.scope_digest(state) or not actor.strip():
@@ -1062,7 +1064,14 @@ class Coordinator:
         self.save(state, 'execution.not_started', {'attempt': attempt['number'], 'role': attempt['role'], 'charged': False})
         return True
 
+    def _assert_pr_feedback(self):
+        # A recorded PR fix cannot bypass changed-head checks through the CLI.
+        # Legacy work has no origin and performs no remote request.
+        from delivery.project_tasks import TaskStore
+        TaskStore(self.target).validate_pr_feedback(run_id=self.run_id)
+
     def _execute_role(self, state: dict, role: str) -> dict | None:
+        self._assert_pr_feedback()
         if len(state["attempts"]) >= self.effective_limits(state)["max_invocations"]:
             state["limit_pending"] = {"action": "role", "role": role, "phase": state["phase"]}
             self._block(state, "Agent invocation limit reached; no further call was made.", "limit")
@@ -1123,6 +1132,7 @@ class Coordinator:
         return report
 
     def _checks(self, state: dict) -> bool:
+        self._assert_pr_feedback()
         if not self._prepare_execution(state, checks_only=True):
             return False
         state["check_results"] = []
@@ -1251,6 +1261,7 @@ class Coordinator:
         return diagnostics
 
     def _advance(self, state: dict) -> dict:
+        self._assert_pr_feedback()
         while state["status"] in {"ready", "running"}:
             self._assert_source(state)
             phase = state["phase"]

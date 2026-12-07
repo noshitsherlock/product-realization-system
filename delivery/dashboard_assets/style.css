@@ -377,3 +377,13 @@
 @media(max-width:600px) { .job-notice { flex-direction: column; gap: 8px; } .project-recommendation { padding-inline: 0; } }
 @keyframes handoff-working { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .handoff-spinner { animation: none; } }
+
+.pr-feedback, .pr-fix-handoff { padding-block: 20px; margin-block: 16px; border-block: 1px solid var(--line); }
+.pr-feedback > h4, .pr-fix-handoff > h4 { margin: 0 0 8px; font-size: 15px; }
+.feedback-evidence { margin-block: 20px; }
+.feedback-evidence > summary { cursor: pointer; padding-block: 8px; font-size: 13px; font-weight: 600; }
+.feedback-item { padding-block: 16px; border-bottom: 1px solid var(--line); }
+.feedback-item h5 { margin: 0 0 8px; font-size: 14px; }
+.feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font: inherit; font-size: 13px; line-height: 1.65; }
+.feedback-prepare, .feedback-continuation, .fix-publish-confirm { margin-top: 20px; }
+.feedback-continuation .button { margin: 0 8px 8px 0; }
