@@ -67,14 +67,17 @@ for (const [guide,run,expected] of [
  [{target:'plan'},null,'one AI planning reply'],
  [{target:'review'},{status:'awaiting_scope'},'engineering and QA'],
  [{target:'review'},{status:'awaiting_acceptance'},'local decision with no AI call'],
- [{target:'review'},{status:'blocked',blocked_kind:'limit'},'Resuming is a separate action'],
+ [{target:'review'},{status:'blocked',blocked_kind:'limit'},'resuming work are separate'],
  [{target:'review'},{status:'blocked',blocked_kind:'prerequisite'},'remaining approved AI allowance']]) {
- const text=guidanceNavigationEffect({...guide,consequence:'Preserved specific action consequence.'},run);
- assert.ok(text.startsWith('Opening this section requests no AI work.'));
- assert.ok(text.includes('Preserved specific action consequence.'));
- assert.ok(text.includes(expected));
+ const before=JSON.stringify([guide,run]);
+ const immediate=guidanceNavigationEffect(guide,run);
+ const later=guidanceDecisionEffect(guide,run);
+ assert.ok(immediate.includes('This button starts no AI work.'));
+ assert.ok(later.includes(expected),later);
+ assert.equal(immediate.includes(expected),false);
+ assert.equal(JSON.stringify([guide,run]),before);
 }
-assert.ok(guidanceNavigationEffect({target:'host',consequence:'Starts one QA review.'},{}).includes('Starts one QA review.'));
+assert.equal(guidanceDecisionEffect({target:'host',consequence:'Preserved observed verification consequence'},{}),'Preserved observed verification consequence');
 """)
 
     def test_setup_and_conversation_notices_do_not_leak_into_other_work(self):

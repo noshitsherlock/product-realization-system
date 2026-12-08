@@ -1495,6 +1495,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/project_delivery.js": ("project_delivery.js", "text/javascript"),
                       "/pr_readiness.js": ("pr_readiness.js", "text/javascript"),
                       "/pr_feedback.js": ("pr_feedback.js", "text/javascript"),
+                      "/journey.css": ("journey.css", "text/css"),
+                      "/project_delivery.css": ("project_delivery.css", "text/css"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),
                   "/dependency_review.js": ("dependency_review.js", "text/javascript"), "/style.css": ("style.css", "text/css")}

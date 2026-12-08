@@ -172,6 +172,8 @@ Each project opens with a readable overview of **Needs you**, **Working now**, *
 
 Start with **Recommended next step**. Each task explains what happened, whether you or the factory acts next, and where to continue. Accepted results offer **Try and save accepted version** for supported previews and exact local commit review. Recorded commits remain separate from publication; **Choose next task** returns to the project queue after saving.
 
+The overview separates **Needs you**, **Working now** and **Up next**; completed/closed history stays available under disclosure. Saved tasks lead with their next controls and keep editing/history in disclosures. Review buttons distinguish opening a section from the later AI or publication decision. On narrow screens, use the project selector. **Delivery & GitHub** groups controls into **PR & feedback**, **Share changes**, **Local update** and **History**; switching sections changes no files and contacts no service. See [the journey review and improvements](docs/journey-design-review.md).
+
 A local control room shows explicitly registered projects, a durable task backlog and pending reviews. **Add task** opens a [project conversation](docs/task-discussions.md): describe an idea, ask for suggestions or explore what could be built next. Each explicit message requests a bounded read-only reply. Apply/edit a draft and **Save task** without starting delivery, or use **Write task myself** for direct entry. **Plan task** uses a reviewed project check profile and starts the existing coordinator, retaining its exact scope/candidate/extension approvals. The New project wizard starts supported projects and their first feature; CLI work creation remains available.
 
 ```sh

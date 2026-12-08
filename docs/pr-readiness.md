@@ -1,6 +1,6 @@
 # Read PR readiness before continuing
 
-Open **Delivery & GitHub**, select a recorded PR and choose **Check PR readiness**. The factory reads that PR's draft status, checks, reviews and conflict/merge status. It requests no AI work, changes no PR and does not update local source. This is separate from **Check GitHub**, which checks the local project's synchronization target.
+Open **Delivery & GitHub**, select a recorded PR, open **PR & feedback** and choose **Check PR readiness**. The factory reads that PR's draft status, checks, reviews and conflict/merge status. It requests no AI work, changes no PR and does not update local source. This is separate from **Check GitHub**, which checks the local project's synchronization target.
 
 The readiness panel keeps the last-checked time visible. It shows a draft or ready-for-review label only from observed draft data, separate check/review/conflict states, the observed PR head and whether the response is complete or partial. Expand **Checks** or **Reviews** for the individual observations and available links. Opening and polling the desk does not contact GitHub automatically.
 

@@ -238,6 +238,9 @@ jobs:
 
       - name: Fix conversations can read accepted source context without deadlock
         run: python tools/test_pr_feedback_dashboard.py
+
+      - name: Journey presentation distinguishes observed work from navigation
+        run: python tools/test_journey_presentation.py
       - name: Project overviews derive progress and verification from observed evidence
         run: python tools/test_project_overview.py
       - name: Task discussions preserve read-only calls and explicit task saves

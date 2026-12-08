@@ -1,12 +1,77 @@
 "use strict";
 const deliverySelections = new Map();
+const deliverySections = new Map();
+
+function deliverySectionKey() { return `${state.project}/${state.deliveryRunId}`; }
+
+function deliveryNextSection(item) {
+  return ({ publish: "share", sync: "update", local: "history" })[item?.next_action?.target] || "history";
+}
+
+function selectDeliverySection(refs, id, focus = false) {
+  if (!refs.sections[id]) return;
+  deliverySections.set(deliverySectionKey(), id);
+  for (const [key, section] of Object.entries(refs.sections)) {
+    section.tab.setAttribute("aria-selected", String(key === id));
+    section.tab.tabIndex = key === id ? 0 : -1;
+    section.panel.hidden = key !== id;
+  }
+  if (focus) refs.sections[id].tab.focus({ preventScroll: true });
+}
+
+function buildDeliverySections() {
+  const tabs = node("div", "delivery-tabs"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Delivery workspaces");
+  const sections = {};
+  for (const [id, label] of [["status", "PR & feedback"], ["share", "Share changes"], ["update", "Local update"], ["history", "History"]]) {
+    const tab = node("button", "delivery-tab"); tab.type = "button"; tab.id = `delivery-tab-${id}`;
+    tab.setAttribute("role", "tab"); tab.setAttribute("aria-controls", `delivery-section-${id}`); tab.setAttribute("aria-selected", "false"); tab.tabIndex = -1;
+    const caption = node("span", "delivery-tab-status"); tab.append(node("span", "delivery-tab-label", label), caption);
+    const panel = node("section", "delivery-workspace"); panel.id = `delivery-section-${id}`; panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", tab.id); panel.tabIndex = 0; panel.hidden = true;
+    const empty = node("p", "body-text delivery-workspace-empty"); empty.hidden = true; panel.append(empty);
+    sections[id] = { tab, panel, caption, empty }; tabs.append(tab);
+    tab.addEventListener("click", () => selectDeliverySection(state.deliveryRefs, id));
+    tab.addEventListener("keydown", event => {
+      const ids = Object.keys(sections), index = ids.indexOf(id);
+      const target = event.key === "Home" ? ids[0] : event.key === "End" ? ids.at(-1) : event.key === "ArrowRight" ? ids[(index + 1) % ids.length] : event.key === "ArrowLeft" ? ids[(index + ids.length - 1) % ids.length] : null;
+      if (target) { event.preventDefault(); selectDeliverySection(state.deliveryRefs, target, true); }
+    });
+  }
+  return { tabs, sections };
+}
+
+function updateDeliverySections(refs) {
+  const item = state.deliveryData?.items.find(entry => entry.run_id === state.deliveryRunId);
+  if (!item) return;
+  const loaded = refs.loadedRunId === item.run_id;
+  const isWorking = component => component.panel.getAttribute("aria-busy") === "true";
+  const sectionState = (component, fallback) => !loaded ? "Loading saved controls" : isWorking(component) ? "Operation in progress" : component.value?.can_reconcile ? "Needs inspection" : component.error ? "Request needs attention" : fallback;
+  const readiness = refs.readiness.value;
+  setText(refs.sections.status.caption, sectionState(refs.readiness, item.pull_request ? readiness?.snapshot ? `Saved: ${String(readiness.snapshot.status || "unknown").replaceAll("_", " ")}` : "No readiness check recorded" : "No PR recorded"));
+  if (loaded && isWorking(refs.feedback)) setText(refs.sections.status.caption, "Feedback operation in progress");
+  setText(refs.sections.share.caption, sectionState(!refs.prFix.panel.hidden ? refs.prFix : refs.publication, item.pull_request ? `PR #${item.pull_request.number} recorded` : item.is_pr_fix ? "Update existing PR" : "Review before publishing"));
+  setText(refs.sections.update.caption, sectionState(refs.sync, item.update ? "Local update recorded" : "Check, review, then apply"));
+  setText(refs.sections.history.caption, item.issues?.length ? `${item.issues.length} saved-record issue${item.issues.length === 1 ? "" : "s"}` : "Acceptance & saved receipts");
+  for (const [id, components, message] of [
+    ["status", [refs.readiness, refs.feedback], "No PR is recorded for this accepted version. Review Share changes to inspect the publication controls."],
+    ["share", [refs.publication, refs.prFix], "Publication controls are unavailable for this saved version. Inspect its History and accepted task before continuing."],
+    ["update", [refs.sync], "Local update controls are unavailable for this accepted version. Inspect its History for the saved handoff."]
+  ]) {
+    setText(refs.sections[id].empty, message);
+    refs.sections[id].empty.hidden = !loaded || components.some(component => !component.panel.hidden) || (id === "share" && !refs.historicalPublication.hidden);
+  }
+  const chosen = deliverySections.get(deliverySectionKey()) || (item.pull_request && !item.pending_operation && !item.issues?.length && !["merged", "closed"].includes(item.pull_request.state) ? "status" : deliveryNextSection(item));
+  selectDeliverySection(refs, chosen);
+  const target = deliveryNextSection(item);
+  setText(refs.nextStep, `Open ${refs.sections[target].tab.querySelector(".delivery-tab-label").textContent.toLowerCase()}`);
+}
 
 function buildProjectDelivery() {
   const panel = node("section", "project-delivery"); panel.setAttribute("aria-label", "Project delivery and GitHub");
   const back = node("button", "button button-quiet", "Back to project"); back.type = "button"; back.addEventListener("click", showProjectOverview);
   const title = node("h2", "", "Delivery & GitHub");
-  const intro = node("p", "body-text", "Follow each accepted version from local save to pull request and local update. These are saved records; GitHub is checked only when you explicitly request it.");
+  const intro = node("p", "body-text", "Choose an accepted version to review its saved PR, share changes or update locally. GitHub is checked only on request.");
   const limitations = node("p", "small muted");
+  const observationInfo = node("details", "delivery-observation-info"); observationInfo.append(node("summary", "", "About saved observations"), limitations);
   const local = node("p", "delivery-local"); const localReason = node("p", "handoff-reason"); localReason.hidden = true;
   const notice = node("p", "form-error"); notice.setAttribute("role", "alert"); notice.hidden = true;
   const layout = node("div", "delivery-layout");
@@ -19,6 +84,13 @@ function buildProjectDelivery() {
   const selectedTitle = node("h3"); const provenance = node("p", "small muted");
   const stages = node("ol", "delivery-stages"); const issues = node("div", "delivery-issues");
   const next = node("p", "body-text");
+  const nextStep = node("button", "button button-quiet"); nextStep.type = "button";
+  nextStep.addEventListener("click", () => {
+    const item = state.deliveryData?.items.find(entry => entry.run_id === state.deliveryRunId);
+    if (item) selectDeliverySection(state.deliveryRefs, deliveryNextSection(item), true);
+  });
+  const nextSummary = node("div", "delivery-next"); nextSummary.append(next, nextStep);
+  const { tabs, sections } = buildDeliverySections();
   const task = node("button", "button button-quiet", "Review accepted task and local save"); task.type = "button";
   task.addEventListener("click", async () => {
     const id = state.deliveryRunId;
@@ -29,10 +101,14 @@ function buildProjectDelivery() {
   const publication = buildGitHubHandoff(); const sync = buildGitHubSync();
   const readiness = buildPRReadiness(); const feedback = buildPRFeedback(); const prFix = buildPRFixHandoff();
   const historicalPublication = node("p", "small muted", "This is an earlier accepted version with no recorded PR. Inspect its history; a new publication requires a matching accepted candidate."); historicalPublication.hidden = true;
-  content.append(selectedTitle, provenance, readiness.panel, feedback.panel, stages, issues, next, task, loading, historicalPublication, publication.panel, prFix.panel, sync.panel);
+  sections.status.panel.append(readiness.panel, feedback.panel);
+  sections.share.panel.append(historicalPublication, publication.panel, prFix.panel);
+  sections.update.panel.append(sync.panel);
+  sections.history.panel.append(issues, stages, task);
+  content.append(selectedTitle, provenance, nextSummary, tabs, loading, ...Object.values(sections).map(section => section.panel));
   selection.append(placeholder, content); layout.append(records, selection);
-  panel.append(back, title, intro, limitations, local, localReason, notice, empty, layout); $("detail").replaceChildren(panel);
-  return { panel, records, empty, layout, placeholder, content, selectedTitle, provenance, stages, issues, next, task, loading, loadedRunId: null, historicalPublication, limitations, local, localReason, notice, publication, sync, readiness, feedback, prFix, project: state.project };
+  panel.append(back, title, intro, observationInfo, local, localReason, notice, empty, layout); $("detail").replaceChildren(panel);
+  return { panel, records, empty, layout, placeholder, content, selectedTitle, provenance, stages, issues, next, nextStep, tabs, sections, task, loading, loadedRunId: null, historicalPublication, limitations, local, localReason, notice, publication, sync, readiness, feedback, prFix, project: state.project };
 }
 
 async function openProjectDelivery() {
@@ -77,6 +153,7 @@ async function loadProjectDeliveryRun() {
     const historicalUnpublished = response.run.accepted_handoff?.status === "historical" && !response.run.accepted_handoff?.github?.receipt && !(record?.issues || []).length;
     refs.historicalPublication.hidden = !historicalUnpublished;
     if (historicalUnpublished) refs.publication.panel.hidden = true;
+    updateDeliverySections(refs);
   } catch (error) {
     if (state.selection === "delivery" && state.project === project && state.deliveryRunId === id) { setText(state.deliveryRefs.notice, error.message); state.deliveryRefs.notice.hidden = false; }
   }
@@ -127,6 +204,7 @@ function renderProjectDelivery(value) {
   const issues = JSON.stringify(selected.issues || []);
   if (refs.issues.dataset.signature !== issues) { refs.issues.replaceChildren(...(selected.issues || []).map(issue => node("p", "handoff-reason", issue))); refs.issues.dataset.signature = issues; }
   setText(refs.next, selected.next_action?.reason || "Review the recorded handoff below.");
+  updateDeliverySections(refs);
 }
 
 function updateProjectDeliveryButtons() {
@@ -134,4 +212,5 @@ function updateProjectDeliveryButtons() {
   updateGitHubButtons(state.deliveryRefs.publication); updateGitHubSyncButtons(state.deliveryRefs.sync);
   updatePRReadinessButtons(state.deliveryRefs.readiness);
   updatePRFeedbackButtons(state.deliveryRefs.feedback); updatePRFixButtons(state.deliveryRefs.prFix);
+  updateDeliverySections(state.deliveryRefs);
 }

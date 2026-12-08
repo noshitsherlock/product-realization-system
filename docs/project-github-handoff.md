@@ -1,5 +1,7 @@
 # Project delivery and GitHub
 
+After selecting a delivery, use **PR & feedback**, **Share changes**, **Local update** or **History**. Each section keeps the existing exact controls and saved evidence; switching sections contacts no service and preserves entered fields and confirmations. The current local HEAD stays visible separately from historical observations.
+
 Choose a project, then **Delivery & GitHub**. The desk lists accepted versions recorded by this factory, including older deliveries. Choose the delivery you want to inspect; the newest completed task is not selected automatically. This view does not discover unrelated, manually created repository PRs.
 
 The current local branch, HEAD and cleanliness appear separately from each accepted candidate. Each delivery shows recorded acceptance, local save, PR, observed merge and applied local update. A missing receipt is labeled **not recorded**, not assumed to be missing from the repository. An earlier accepted version is history, not permission to publish current files.

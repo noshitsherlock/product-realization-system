@@ -1,5 +1,6 @@
 "use strict";
 const resumeReasonContexts = new Map();
+const journeyDisclosureMemory = new Map();
 
 const $ = (id) => document.getElementById(id);
 const state = { projects: [], project: null, runs: [], run: null, detail: null, job: null, lastJob: null, busy: false, polling: false, formKey: null, fields: new Map(), refs: null, view: "project", viewRevision: 0, factory: null, intakes: [], intake: null, intakeId: null, intakeMode: "edit", intakeRefs: null, intakeRequest: false, intakeMemory: new Map(), tasks: [], unlinkedRuns: [], profile: null, selection: "run", taskId: null, taskRefs: null, taskMemory: new Map(), taskRequest: false, overview: null, workspaceTabs: new Map() };
@@ -121,7 +122,8 @@ function runPath(run = state.run, project = state.project) {
 }
 function statusLabel(run) {
   if (run.status === "running" && run.presentation?.section !== "in_progress") return run.presentation?.status_label || "Saved execution needs inspection";
-  if (run.status === "blocked" && run.blocked_kind === "limit") return run.verification_needs ? `Call limit reached · ${run.verification_needs.status === "ready_for_review" ? "evidence ready" : "needs evidence"}` : "Call limit reached";
+  if (run.verification_needs && run.presentation?.guidance?.target === "evidence") return run.verification_needs.status === "ready_for_review" ? "Verification ready for review" : "Verification needs attention";
+  if (run.status === "blocked" && run.blocked_kind === "limit") return run.verification_needs ? `AI allowance reached · ${run.verification_needs.status === "ready_for_review" ? "evidence ready" : "needs evidence"}` : "AI allowance reached";
   if (run.verification_needs?.status === "setup_needed") return "Verification setup needed";
   if (run.verification_needs?.status === "ready_for_review") return "Evidence ready for review";
   const check = run.verification_task;
@@ -145,20 +147,15 @@ function statusTone(run) {
 }
 function statusNode(run) { const pill = node("span", `status status-${statusTone(run)}`); pill.append(statusIcon(runKind(run)), node("span", "", statusLabel(run))); return pill; }
 // One visual vocabulary for state: working, you, blocked, done, closed, idle.
-function runKind(run) {
-  if (!run) return "idle";
-  if (run.activity?.current?.live && run.activity.current.status === "running") return "working";
-  if (run.status === "running") return run.presentation?.section === "in_progress" ? "working" : "blocked";
-  if (run.status === "accepted") return "done";
-  if (run.status === "closed_not_accepted") return "closed";
-  if (["unavailable", "interrupted"].includes(run.status) || (run.status === "blocked" && run.blocked_kind === "limit")) return "blocked";
-  if (run.actions?.length || ["awaiting_scope", "awaiting_acceptance", "awaiting_dependencies", "ready", "blocked"].includes(run.status)) return "you";
-  return "idle";
-}
+function runKind(run) { return journeyRunKind(run); }
 function itemKind(item, groupId) {
-  const label = String(item.status_label || "");
-  if (/blocked|interrupted|inspection|unavailable|limit|exhausted/i.test(label) && groupId !== "done") return "blocked";
-  return { needs_decision: "you", in_progress: "working", up_next: "idle", done: "done", closed: "closed" }[groupId] || "idle";
+  const run = state.runs.find(value => value.id === (item.run_id || (item.kind === "run" ? item.id : null)));
+  return journeyItemKind(item, groupId, run);
+}
+
+function itemStatusLabel(item) {
+  const run = state.runs.find(value => value.id === (item.run_id || (item.kind === "run" ? item.id : null)));
+  return run && (run.blocked_kind === "limit" || (run.verification_needs && run.presentation?.guidance?.target === "evidence")) ? statusLabel(run) : item.status_label || "Saved task";
 }
 function statusIcon(kind) { const icon = node("span", `si si-${kind}`); icon.setAttribute("aria-hidden", "true"); return icon; }
 function shortTime(value) {
@@ -183,6 +180,13 @@ function projectNav() {
     return button;
   });
   $("projects").replaceChildren(...children);
+  const picker = $("project-picker");
+  if (picker) {
+    const signature = JSON.stringify(state.projects.map(project => [project.id,project.label]));
+    if (picker.dataset.signature !== signature) { const placeholder = node("option", "", "Choose a project"); placeholder.value = ""; picker.replaceChildren(placeholder,...state.projects.map(project => { const option = node("option", "", project.label); option.value = project.id; return option; })); picker.dataset.signature = signature; }
+    picker.value = state.view === "project" ? state.project || "" : "";
+    if (!picker.dataset.bound) { picker.addEventListener("change", () => { if (picker.value) selectProject(picker.value); }); picker.dataset.bound = "true"; }
+  }
   if (active) [...$("projects").querySelectorAll("button")].find((item) => item.dataset.project === active)?.focus({ preventScroll: true });
 }
 function boardGroups() {
@@ -211,7 +215,7 @@ function renderQueue() {
     const sectionNode = node("section", "queue-section"); const heading = node("h3", "queue-group", group.id === "done" ? `${group.label} · newest first` : group.label); heading.append(node("span", "group-count", String(group.items.length))); sectionNode.append(heading);
     for (const item of group.items) {
       const selected = item.kind === "task" ? state.taskId === item.id : item.kind === "run" ? state.run === (item.run_id || item.id) : state.selection === "profile";
-      const button = queueButton(item.title, item.status_label, itemKind(item, group.id), `${item.kind}:${item.id}`, selected, item.updated_at);
+      const button = queueButton(item.title, itemStatusLabel(item), itemKind(item, group.id), `${item.kind}:${item.id}`, selected, item.updated_at);
       if (item.kind === "task") button.dataset.task = item.id;
       if (item.kind === "run") button.dataset.run = item.run_id || item.id;
       button.addEventListener("click", () => openBoardItem(item)); sectionNode.append(button);
@@ -234,49 +238,60 @@ function showProjectOverview() {
 }
 function renderProjectOverview() {
   if (state.selection !== "project") return;
-  const panel = $("detail"); const groups = boardGroups();
-  const recommendation = state.overview?.recommendation;
+  const panel = $("detail"), groups = boardGroups(), recommendation = state.overview?.recommendation;
   const signature = JSON.stringify([groups, recommendation]);
   if (panel.dataset.overviewSignature === signature && panel.querySelector(".project-overview")) return;
   const active = document.activeElement?.dataset.overviewKey;
-  // One grounded recommendation leads into the unchanged task groups.
-  const content = node("div", "project-overview"); let total = 0;
+  const historyKey = `${state.project}/overview-history`;
+  const previous = panel.querySelector(".overview-history");
+  if (previous) journeyDisclosureMemory.set(historyKey, previous.open);
+  const content = node("div", "project-overview");
   if (recommendation) {
     const next = node("section", "project-recommendation"); next.setAttribute("aria-label", "Recommended next step");
     next.append(node("h3", "", "Recommended next step"), node("p", "recommendation-title", recommendation.title),
       node("p", "recommendation-owner", `${recommendation.owner === "You" ? "Your move" : recommendation.owner} · ${recommendation.action}`),
-      node("p", "body-text", recommendation.reason), node("p", "recommendation-consequence", recommendation.consequence));
+      node("p", "body-text", recommendation.reason));
     const actions = node("div", "overview-next"); const open = node("button", "button", nextStepNavigationLabel(recommendation));
     open.type = "button"; open.dataset.overviewKey = "recommendation"; open.addEventListener("click", () => openBoardItem(recommendation));
-    const navigationEffect = recommendation.kind === "add_task" ? "Opens a conversation and editable task draft. This button requests no AI work."
-      : recommendation.kind === "profile" ? "Opens the project check review. This button requests no AI work."
-      : "Opens the recommended task for review. This button requests no AI work.";
-    actions.append(open, node("p", "", navigationEffect)); next.append(actions); content.append(next);
+    actions.append(open, node("p", "", "Opens the next review. This button starts no AI work.")); next.append(actions);
+    if (recommendation.consequence) next.append(node("p", "recommendation-consequence", recommendation.consequence));
+    content.append(next);
   }
-  for (const group of groups) {
-    if (!group.items.length) continue;
-    total += group.items.length;
-    const block = node("section", `overview-group overview-${group.id}`); const heading = node("h3", "overview-group-title", group.id === "done" ? `${group.label} · newest first` : group.label); heading.append(node("span", "group-count", String(group.items.length))); block.append(heading);
+  function groupBlock(group) {
+    const block = node("section", `overview-group overview-${group.id}`);
+    const heading = node("h3", "overview-group-title", group.label); heading.append(node("span", "group-count", String(group.items.length))); block.append(heading);
+    if (!group.items.length) block.append(node("p", "overview-empty", boardEmpty(group.id)));
     for (const item of group.items) {
       const row = node("button", "overview-row"); row.type = "button"; row.dataset.overviewKey = `${item.kind}:${item.id}`;
       if (item.kind === "task") row.dataset.task = item.id;
       if (item.kind === "run") row.dataset.run = item.run_id || item.id;
       row.addEventListener("click", () => openBoardItem(item));
       const kind = itemKind(item, group.id);
-      row.append(statusIcon(kind), node("span", "overview-task-title", item.title), node("span", `overview-status tone-${kind}`, item.status_label || "Saved task"));
+      row.append(statusIcon(kind), node("span", "overview-task-title", item.title), node("span", `overview-status tone-${kind}`, itemStatusLabel(item)));
       const time = node("span", "overview-time", item.updated_at ? shortTime(item.updated_at) : ""); if (item.updated_at) time.title = new Date(item.updated_at).toLocaleString(); row.append(time);
       if (group.id === "needs_decision" && item.next_action) row.append(node("span", "overview-action", item.next_action));
       block.append(row);
     }
-    content.append(block);
+    return block;
   }
-  if (!total && !recommendation) {
-    const empty = node("div", "overview-empty-state"); const add = node("button", "button", "Add task"); add.type = "button"; add.dataset.overviewKey = "add"; add.addEventListener("click", () => openDiscussion());
-    empty.append(node("p", "", "No tasks yet."), add); content.append(empty);
+  const current = node("div", "overview-current-work"); current.setAttribute("aria-label", "Current project work");
+  for (const id of ["needs_decision", "in_progress", "up_next"]) {
+    const group = groups.find(value => value.id === id) || {id, label: {needs_decision:"Needs you", in_progress:"Working now", up_next:"Up next"}[id], items:[]};
+    current.append(groupBlock(group));
   }
-  panel.replaceChildren(content); panel.dataset.overviewSignature = signature;
-  if (active) [...panel.querySelectorAll("[data-overview-key]")].find((item) => item.dataset.overviewKey === active)?.focus({ preventScroll: true });
+  content.append(current);
+  const history = node("details", "overview-history"); const completed = groups.filter(group => ["done", "closed"].includes(group.id));
+  const count = completed.reduce((total,group) => total + group.items.length,0);
+  const summary = node("summary", "", `Completed and closed work · ${count}`); summary.dataset.overviewKey = "history";
+  history.append(summary, node("p", "small muted", "Accepted work and closed attempts retain their original evidence. Completed work is shown newest first."));
+  for (const group of completed) if (group.items.length) history.append(groupBlock(group));
+  if (!count) history.append(node("p", "overview-empty", "Accepted and closed work will appear here."));
+  history.open = Boolean(journeyDisclosureMemory.get(historyKey));
+  history.addEventListener("toggle", () => { if (history.isConnected) journeyDisclosureMemory.set(historyKey, history.open); });
+  content.append(history); panel.replaceChildren(content); panel.dataset.overviewSignature = signature;
+  if (active) { const target = [...panel.querySelectorAll("[data-overview-key]")].find(item => item.dataset.overviewKey === active); if (target?.closest(".overview-history") && target !== summary) history.open = true; target?.focus({preventScroll:true}); }
 }
+
 function relativeUpdate(value) {
   const date = new Date(value); const time = node("time", "updated-time");
   if (!Number.isNaN(date.getTime())) { time.dateTime = value; time.textContent = `Updated ${date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`; }
@@ -308,18 +323,19 @@ function buildGuidance(activate) {
   more.addEventListener("click", () => { happened.classList.remove("is-clamped"); more.hidden = true; });
   const tracker = node("ol", "stage-tracker"); tracker.setAttribute("aria-label", "Delivery stages");
   const action = node("button", "button guidance-action"); action.type = "button"; action.addEventListener("click", activate);
-  const consequence = node("p", "guidance-consequence"); const delivery = node("dl", "delivery-record");
-  panel.append(line, happened, more, tracker, action, consequence, delivery);
-  return { panel, icon, heading, owner, meta, happened, more, nextAction, tracker, action, consequence, delivery, updated };
+  const consequence = node("p", "guidance-consequence"); const decisionEffect = node("p", "guidance-decision-effect"); const delivery = node("dl", "delivery-record");
+  panel.append(line, happened, more, tracker, action, consequence, decisionEffect, delivery);
+  return { panel, icon, heading, owner, meta, happened, more, nextAction, tracker, action, consequence, decisionEffect, delivery, updated };
 }
 function budgetText(run) {
   const used = run?.budgets?.consumed?.max_invocations; const limit = run?.budgets?.effective?.max_invocations;
-  return Number.isFinite(used) && Number.isFinite(limit) ? { used, limit, text: `${used}/${limit} calls` } : null;
+  return Number.isFinite(used) && Number.isFinite(limit) ? { used, limit, text: `${used} of ${limit} AI steps used` } : null;
 }
 function guidanceReason(guide, run) {
+  if (run?.verification_needs && guide.target === "evidence") return String(guide.happened || "Review the missing evidence before continuing.");
   if (run?.status === "blocked" && run.blocked_kind === "limit") {
     const budget = budgetText(run); const missing = run.verification_needs?.missing?.length;
-    return [`Call limit reached${budget ? ` (${budget.used}/${budget.limit})` : ""}`, run.verification_needs?.status === "ready_for_review" ? "evidence ready for review" : missing ? `${missing} ${missing === 1 ? "criterion needs" : "criteria need"} evidence` : ""].filter(Boolean).join(" · ") + ".";
+    return [`AI allowance reached${budget ? ` (${budget.used}/${budget.limit})` : ""}`, run.verification_needs?.status === "ready_for_review" ? "evidence ready for review" : missing ? `${missing} ${missing === 1 ? "criterion needs" : "criteria need"} evidence` : ""].filter(Boolean).join(" · ") + ".";
   }
   if (run?.verification_needs && run.verification_needs.status !== "ready_for_review") {
     const missing = run.verification_needs.missing || [];
@@ -338,10 +354,10 @@ function renderGuidance(refs, guide, updatedAt, run = null) {
   setText(refs.happened, reasonText); setText(refs.nextAction, guide.action);
   requestAnimationFrame(() => { refs.more.hidden = !refs.happened.classList.contains("is-clamped") || refs.happened.scrollHeight <= refs.happened.clientHeight + 1; });
   const budget = budgetText(run); const current = run?.activity?.current; const meta = [];
-  if (budget && !["accepted", "closed_not_accepted"].includes(run?.status)) meta.push(budget.text);
+  if (budget && guide.target !== "evidence" && !["accepted", "closed_not_accepted"].includes(run?.status)) meta.push(budget.text);
   if (current?.live && current.status === "running" && current.started_at) { const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(current.started_at)) / 1000)); if (Number.isFinite(seconds)) meta.push(`${Math.floor(seconds / 60)}m ${seconds % 60}s`); }
   setText(refs.meta, meta.join(" · ")); refs.meta.hidden = !meta.length;
-  refs.meta.classList.toggle("at-limit", Boolean(run?.status === "blocked" && run.blocked_kind === "limit"));
+  refs.meta.classList.toggle("at-limit", Boolean(run?.status === "blocked" && run.blocked_kind === "limit" && guide.target !== "evidence"));
   const stages = run?.activity?.stages || []; const stageSignature = JSON.stringify(stages.map((stage) => [stage.label, stage.status]));
   if (refs.tracker.dataset.signature !== stageSignature) {
     refs.tracker.replaceChildren(...stages.map((stage) => { const short = stage.label.replace(/^(Independent|Candidate|Project) /, ""); const item = node("li", "", short.charAt(0).toUpperCase() + short.slice(1)); item.dataset.status = stage.status; item.title = `${stage.label}: ${activityStatus(stage.status)}`; if (["running", "waiting", "blocked"].includes(stage.status)) item.setAttribute("aria-current", "step"); return item; }));
@@ -350,6 +366,7 @@ function renderGuidance(refs, guide, updatedAt, run = null) {
   refs.tracker.hidden = !stages.length;
   setText(refs.action, guidanceNavigationLabel(guide, run));
   setText(refs.consequence, guidanceNavigationEffect(guide, run));
+  setText(refs.decisionEffect, guidanceDecisionEffect(guide, run)); refs.decisionEffect.hidden = !refs.decisionEffect.textContent;
   refs.action.hidden = kind === "done" && !guide.action;
   setText(refs.updated, updatedAt ? shortTime(updatedAt) : ""); refs.updated.hidden = !updatedAt; if (updatedAt) refs.updated.title = new Date(updatedAt).toLocaleString();
   const signature = JSON.stringify(guide.delivery || []);
@@ -362,6 +379,8 @@ function renderGuidance(refs, guide, updatedAt, run = null) {
 }
 function revealSection(element) {
   if (!element) return;
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) if (parent.tagName === "DETAILS") parent.open = true;
+  if (element.tagName === "DETAILS") element.open = true;
   element.scrollIntoView({ block: "start", behavior: "instant" });
   const focus = element.querySelector("input:not(:disabled), textarea:not(:disabled), button:not(:disabled), h3, summary") || element;
   if (!focus.matches("input, textarea, button, summary")) focus.tabIndex = -1;
@@ -383,7 +402,8 @@ function followTaskGuidance() {
   else if (target === "handoff") revealSection(refs.acceptedHandoff?.panel);
   else if (target === "review") {
     const visible = (element) => element && !element.hidden && element.getClientRects().length > 0;
-    const preferred = run.status === "awaiting_scope" ? refs.form : run.extension ? refs.extension : refs.form;
+    if (run.blocked_kind === "limit" && !refs.secondary.hidden) { refs.secondary.open = true; revealSection(refs.form); return; }
+    const preferred = run.status === "awaiting_scope" && !refs.scope.hidden ? refs.scope : run.extension ? refs.extension : refs.form;
     const fallback = [preferred, refs.hostCheck?.panel, refs.browserCheck?.panel, refs.evidence?.panel, refs.closure?.panel].find(visible);
     if (fallback) revealSection(fallback); else { refs.history.open = true; revealSection(refs.history); }
   }
@@ -444,7 +464,7 @@ function buildDetail() {
   for (const label of ["Budget", "Original", "Approved", "Used"]) { const cell = node("th", "", label); cell.scope = "col"; headRow.append(cell); } head.append(headRow);
   const tbody = node("tbody"); const budgetCells = [];
   for (const [key, label] of [["max_invocations", "Role calls"], ["fix_limit", "Fix rounds"]]) { const row = node("tr"); row.append(node("td", "", label)); const cells = [node("td"), node("td"), node("td")]; row.append(...cells); tbody.append(row); budgetCells.push([key, cells]); }
-  table.append(head, tbody); budgets.append(table);
+  table.append(head, tbody); budgets.append(node("p", "small muted", "One AI step is an invocation of the product lead, engineer or QA. These are execution limits, not token or price estimates."), table);
   const checks = section("Checks"); const policy = node("p", "meta-line"); const commandList = node("ul", "check-list"); checks.append(policy, commandList);
   const candidate = section("Candidate"); const candidateText = node("code", "identifier"); candidate.append(candidateText);
   history.append(route, budgets, checks, candidate);
@@ -455,7 +475,9 @@ function buildDetail() {
   const acceptedHandoff = typeof buildAcceptedHandoff === "function" ? buildAcceptedHandoff() : { panel: node("div") };
   const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
   // Decision form sits right under the status area; reference material follows.
-  const review = node("div", "run-review"); review.append(evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, form, scopeRevision.panel, problem, outcome, scope, criteria, plan, retire, history); overview.append(acceptedHandoff.panel, review);
+  const taskContext = node("details", "detail-section run-task-context"); taskContext.append(node("summary", "", "Task context and implementation plan"), problem, outcome, plan);
+  const review = node("div", "run-review"); review.append(evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
+
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, tabs.nav, overview, activityPanel, verificationPanel);
   state.refs = { evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
@@ -554,8 +576,7 @@ function renderDetail(run) {
   if (typeof renderScopeRevision === "function") renderScopeRevision(refs.scopeRevision, run);
   if (typeof renderVerificationNeeds === "function") renderVerificationNeeds(refs.evidence, run);
   refs.secondary.hidden = !run.verification_needs;
-  // When the call limit is the real blocker, its options must be visible, not collapsed.
-  if (run.status === "blocked" && run.blocked_kind === "limit" && refs.secondary.dataset.autoOpened !== run.id) { refs.secondary.open = true; refs.secondary.dataset.autoOpened = run.id; }
+  // Keep optional capacity/closure visible as a disclosure, not a competing first decision.
   if (run.verification_needs) {
     if (refs.closure.panel.parentElement !== refs.secondary) refs.secondary.append(refs.closure.panel);
     if (refs.reason.parentElement !== refs.secondary) refs.secondary.append(refs.reason);
@@ -563,7 +584,7 @@ function renderDetail(run) {
   } else {
     if (refs.closure.panel.parentElement === refs.secondary) refs.review.insertBefore(refs.closure.panel, refs.reliability);
     if (refs.reason.parentElement === refs.secondary) refs.review.insertBefore(refs.reason, refs.problem);
-    if (refs.form.parentElement === refs.secondary) refs.extension.after(refs.form);
+    if (refs.form.parentElement === refs.secondary) refs.criteria.after(refs.form);
   }
   if (typeof renderRunClosure === "function") renderRunClosure(refs.closure, run);
   // A run that can only be retired keeps that option tucked away under its own disclosure.
@@ -1102,7 +1123,7 @@ function renderTask(task) {
   rememberTaskFields(); const active = document.activeElement; const activeName = active?.closest("#task-editor") ? active.name : null;
   const selectionStart = activeName && "selectionStart" in active ? active.selectionStart : null;
   const memory = state.taskMemory.get(taskMemoryKey(task.id));
-  const panel = taskDetailShell(task.id ? task.fields.title : "Add a task", task.id ? task.reason || "A saved idea. You choose when to plan it." : "Capture the next useful improvement. Saving a task starts no agents.");
+  const panel = taskDetailShell(task.id ? task.fields.title : "Add a task", task.id ? String(task.fields.outcome || "Review the next step below.").slice(0, 200) + (String(task.fields.outcome || "").length > 200 ? "…" : "") : "Capture the next useful improvement. Saving a task starts no agents.");
   const notice = node("div", "notice"); notice.id = "task-notice"; notice.setAttribute("role", "status"); notice.hidden = true; panel.append(notice);
   const form = node("form", "task-editor"); form.id = "task-editor";
   taskField(form, "title", "Task title", 120);
@@ -1130,7 +1151,14 @@ function renderTask(task) {
     reference.append(node("p", "body-text", `This draft follows run ${origin.run_id}, closed without acceptance. It references the historical candidate; it copies no source or old approval.`), node("code", "identifier", origin.candidate), taskButton("Open original closure", () => selectRun(origin.run_id)));
     panel.append(reference);
   }
-  panel.append(form); state.taskRefs = { signature, form, saveNote, task };
+  const editorDetails = task.id ? node("details", "task-editor-disclosure") : null;
+  const editorKey = `${state.project}/task:${task.id}/editor`;
+  if (editorDetails) {
+    editorDetails.append(node("summary", "", task.run_id || task.canonical_run_id || task.planning ? "Saved task details" : "Task details and editing"), form);
+    editorDetails.open = Boolean(dirty || activeName || journeyDisclosureMemory.get(editorKey));
+    editorDetails.addEventListener("toggle", () => { if (editorDetails.isConnected) journeyDisclosureMemory.set(editorKey, editorDetails.open); });
+  }
+  panel.append(editorDetails || form); state.taskRefs = { signature, form, saveNote, task, editorDetails };
   if (task.id) {
     const guidance = buildGuidance(() => {
       if (state.taskRefs?.currentGuide?.target === "save") { state.taskRefs.tabs?.select("overview"); revealSection(form); }
@@ -1138,7 +1166,7 @@ function renderTask(task) {
       else { state.taskRefs.tabs?.select("overview"); revealSection(panel.querySelector(".task-next-controls")); }
     });
     state.taskRefs.guidance = guidance; updateSavedTaskGuidance();
-    form.before(guidance.panel);
+    (editorDetails || form).before(guidance.panel);
     const next = section(task.section === "done" ? "Completed task" : "Next step");
     next.classList.add("task-next-controls");
     next.append(node("p", "body-text", task.error || task.reason || "Save your changes, then ask the product lead for a scope."));
@@ -1153,7 +1181,8 @@ function renderTask(task) {
       next.append(taskButton("Review check profile", openProfile, true));
     }
     panel.append(next);
-    const history = section("Attempts and history");
+    const history = node("details", "detail-section task-attempt-history"); history.append(node("summary", "", "Attempts and history"));
+  const historyKey = `${state.project}/task:${task.id}/history`; history.open = Boolean(journeyDisclosureMemory.get(historyKey)); history.addEventListener("toggle", () => { if (history.isConnected) journeyDisclosureMemory.set(historyKey, history.open); });
     if (task.run_ids?.length) {
       const list = node("ul", "task-history"); for (const id of task.run_ids) { const item = node("li"); item.append(taskButton(id === task.canonical_run_id ? `${id} · accepted result` : id, () => selectRun(id), true)); list.append(item); } history.append(list);
     } else history.append(node("p", "small muted", "No coordinator runs are linked yet."));
@@ -1163,9 +1192,15 @@ function renderTask(task) {
   }
   if (task.id) {
     const guidancePanel = state.taskRefs.guidance?.panel;
-    const content = [...panel.children].slice(3).filter((child) => child !== guidancePanel); const overview = node("div", "workspace-panel"); overview.append(...content);
+    const content = [...panel.children].slice(3).filter((child) => child !== guidancePanel); const overview = node("div", "workspace-panel"); overview.append(...content); const nextControls = overview.querySelector(".task-next-controls"); if (nextControls) overview.prepend(nextControls);
     const activity = node("div", "workspace-panel"); activity.append(node("h3", "", "No run has started"), node("p", "body-text", "Save this task and choose Plan task when you are ready. Its activity will appear here."));
     const verification = node("div", "workspace-panel"); verification.append(node("h3", "", "Verification has not started"), node("p", "body-text", "Changes, host checks and independent QA results will appear after work begins."));
+    const linkedRunId = task.canonical_run_id || task.run_id;
+    if (linkedRunId) {
+      const openRunSection = async sectionId => { const project = state.project; await selectRun(linkedRunId); if (state.project === project && state.run === linkedRunId && state.refs) state.refs.tabs.select(sectionId); };
+      activity.replaceChildren(node("h3", "", "Activity is recorded with the run"), node("p", "body-text", "Open the linked run to follow its actual progress and saved attempts."), taskButton("View run activity", () => openRunSection("activity"), true));
+      verification.replaceChildren(node("h3", "", "Verification is recorded with the run"), node("p", "body-text", "Inspect the linked run's candidate, checks and independent QA evidence."), taskButton("View run verification", () => openRunSection("verification"), true));
+    }
     const tabs = buildWorkspaceTabs(`${state.project}/task:${task.id}`, { overview, activity, verification }); state.taskRefs.tabs = tabs;
     if (guidancePanel) panel.append(guidancePanel);
     panel.append(tabs.nav, overview, activity, verification);

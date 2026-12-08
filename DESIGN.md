@@ -80,3 +80,11 @@ A submitted local/GitHub handoff immediately acknowledges the request and disabl
 ## PR feedback fixes
 
 Keep imported evidence separate from action: an explicit read, native disclosure with source links and known truncation limits, then an attributed Plan a fix handoff. State that this prepares a saved conversation without an AI call. Continue through the existing editable draft and task controls. Preserve actor input, open evidence and focus across polling. The saved task shows its source PR/head and distinguishes local completion from remote resolution. Accepted fixes replace new-PR creation controls with a ruled existing-PR update section: exact destination, expected head, additional commit/file disclosure and separate actor/checkbox confirmation. Owned work has immediate text-and-spinner progress; interrupted outcomes require a read-only check. No invented stages, celebration or decorative entrance motion.
+
+## Journey clarity
+
+Keep current decisions, confirmed work and queued ideas visible even when empty. Completed/closed overview history belongs under a stable named disclosure with original ordering. Use explicit coordinator state for status styling; task wording never determines an error. When verification is the primary recovery, use its status across overview/sidebar/detail and leave allowance/closure options available without competing urgency.
+
+Separate immediate navigation from a later decision's AI/file/publication effect. Saved-task next controls precede optional editor/history; dirty inputs remain open and retain focus. Linked tasks open real run activity/evidence, never placeholder claims that verification has not started. Show full scope and criteria before its exact approval form. Explicit navigation opens containing disclosures without granting authority.
+
+Delivery work uses four stable tab panels: PR & feedback, Share changes, Local update, History. Keep original component DOM, actor fields, disclosures and exact confirmations mounted; polling never changes the chosen section. Current local HEAD is distinct from saved observations, with repeated observation explanations under disclosure. Narrow layouts use a native project selector. Frequent tab/keyboard/data changes are immediate; reuse the existing owned-work indicator rather than adding decorative motion.

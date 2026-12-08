@@ -7,3 +7,5 @@ node_modules/
 .env.*
 !.env.example
 .delivery-local/
+# Local design-tool snapshots include machine-specific paths; shared reviews live in docs/.
+.impeccable/critique/

@@ -21,6 +21,8 @@
   <script src="/pr_readiness.js" defer></script>
 <script src="/pr_feedback.js" defer></script>
   <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/journey.css">
+  <link rel="stylesheet" href="/project_delivery.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to work queue</a>
@@ -35,7 +37,8 @@
       <p id="factory-availability" class="small muted" hidden></p>
       <details id="execution-connection" class="execution-connection" hidden><summary>AI connection</summary><p id="execution-provider"></p><p id="execution-model"></p><p id="execution-runtime" class="execution-runtime" role="status" hidden></p><p id="execution-remediation" hidden></p><p id="execution-support"></p></details>
       <h2 class="rail-heading">Projects</h2>
-      <nav id="projects" aria-label="Registered projects"><p class="muted small">Connecting…</p></nav>
+      <label class="mobile-project-picker">Project<select id="project-picker" aria-label="Choose project"><option value="">Choose a project</option></select></label>
+<nav id="projects" aria-label="Registered projects"><p class="muted small">Connecting…</p></nav>
       <section id="intake-navigation" class="intake-navigation" hidden>
         <h2 class="rail-heading">Project ideas</h2>
         <nav id="intakes" aria-label="Saved project ideas"></nav>

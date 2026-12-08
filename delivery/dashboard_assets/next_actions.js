@@ -26,14 +26,37 @@ function guidanceNavigationLabel(guide, run) {
 }
 
 function guidanceNavigationEffect(guide, run) {
-  let cost = "";
-  if (guide.target === "plan") cost = "Confirming Plan task requests one AI planning reply.";
-  else if (guide.target === "profile") cost = "Reviewing and adopting project checks requests no AI work.";
-  else if (guide.target === "review" && run?.status === "awaiting_scope") cost = "Approving the scope can start engineering and QA using the approved AI allowance.";
-  else if (guide.target === "review" && run?.status === "awaiting_acceptance") cost = "Confirming acceptance is a local decision with no AI call.";
-  else if (guide.target === "review" && run?.blocked_kind === "limit") cost = "Capacity review requests no AI work. Resuming is a separate action.";
-  else if (guide.target === "review" && run) cost = "Confirming continuation may use the remaining approved AI allowance.";
-  return ["Opening this section requests no AI work.", guide.consequence, cost].filter(Boolean).join(" ");
+  // The prominent button navigates. Its later decision has a separate effect.
+  return "Opens the review section. This button starts no AI work.";
+}
+function guidanceDecisionEffect(guide, run) {
+  if (guide.target === "plan") return "Then: Plan task requests one AI planning reply; engineering waits for scope approval.";
+  if (guide.target === "profile") return "Then: adopting project checks is a local decision with no AI work.";
+  if (guide.target === "review" && run?.status === "awaiting_scope") return run.dependency_update
+    ? "Then: approve this exact scope; dependencies still need their separate review."
+    : "Then: approving the scope can start engineering and QA within the approved AI allowance.";
+  if (guide.target === "review" && run?.status === "awaiting_acceptance") return "Then: acceptance is a local decision with no AI call. Publishing is separate.";
+  if (guide.target === "review" && run?.blocked_kind === "limit") return "Then: review capacity. Increasing it and resuming work are separate decisions.";
+  if (guide.target === "review" && run) return "Then: confirming continuation may use the remaining approved AI allowance.";
+  return guide.consequence || "";
+}
+function journeyRunKind(run) {
+  if (!run) return "idle";
+  if (run.status === "accepted") return "done";
+  if (run.status === "closed_not_accepted") return "closed";
+  if (run.activity?.current?.live && run.activity.current.status === "running") return "working";
+  if (run.status === "running") return run.presentation?.section === "in_progress" ? "working" : "blocked";
+  if (run.verification_needs && run.presentation?.guidance?.target === "evidence") return "you";
+  if (["unavailable", "interrupted"].includes(run.status) || (run.status === "blocked" && run.blocked_kind === "limit")) return "blocked";
+  if (run.actions?.length || ["awaiting_scope", "awaiting_acceptance", "awaiting_dependencies", "ready", "blocked"].includes(run.status)) return "you";
+  return "idle";
+}
+function journeyItemKind(item, groupId, run) {
+  if (groupId === "done") return "done";
+  if (groupId === "closed") return "closed";
+  if (run) return journeyRunKind(run);
+  // Group placement is explicit coordinator presentation, never a prose guess.
+  return {needs_decision:"you", in_progress:"working", up_next:"idle"}[groupId] || "idle";
 }
 
 function jobNoticeIdentity(job) {

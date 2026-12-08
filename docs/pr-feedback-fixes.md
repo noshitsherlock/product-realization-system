@@ -1,6 +1,6 @@
 # Turn PR feedback into a reviewed fix
 
-Open **Delivery & GitHub**, select a recorded pull request and choose **Read PR feedback**. This explicitly reads bounded failed-check output and requested review changes for that PR and commit. Opening the desk or polling it does not read GitHub. Missing permissions, truncated output and incomplete pages stay visible; inspect the original links when more context is needed.
+Open **Delivery & GitHub**, select a recorded pull request, open **PR & feedback** and choose **Read PR feedback**. This explicitly reads bounded failed-check output and requested review changes for that PR and commit. Opening the desk or polling it does not read GitHub. Missing permissions, truncated output and incomplete pages stay visible; inspect the original links when more context is needed.
 
 ## Shape the task before building
 
@@ -12,7 +12,7 @@ The factory reuses the saved conversation/task for the same repository, PR and h
 
 ## Publish the accepted fix to the same PR
 
-Complete the existing engineering, independent QA and candidate acceptance flow. Review the accepted changes and create the separate local Git commit as usual. This fix then offers **Review PR update**, rather than a second pull-request creation form.
+Complete the existing engineering, independent QA and candidate acceptance flow. Review the accepted changes and create the separate local Git commit as usual. In **Share changes**, this fix then offers **Review PR update**, rather than a second pull-request creation form.
 
 Inspect the existing repository, PR branch, expected head, accepted fix commit, additional commits and changed files. Enter your name, confirm the exact update and choose **Publish fix to this PR**. The update must descend from the expected PR head; an atomic expected-head condition refuses a concurrent branch change. The factory does not rewrite branch history, create another PR, mark review comments resolved or merge the PR.
 

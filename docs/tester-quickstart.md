@@ -219,6 +219,12 @@ Inspect the commit range, visibility, exact base and proposed PR. Explicitly con
 
 If the app has no configured remote, stop at the setup guidance. Creating a GitHub repository, publishing an initial baseline and configuring existing remotes are separate reviewed setup steps; a username/profile repository is not an inferred product destination. See [setup, recovery and CLI details](github-handoff.md).
 
+### Find the next decision
+
+The project overview keeps waiting decisions, confirmed active work and queued tasks separate; open **Completed and closed work** for history. A saved task leads with its next controls; open **Task details and editing** to change an unplanned task, or **Saved task details** for frozen work. Activity and verification on a linked task open the actual run.
+
+In **Delivery & GitHub**, select the recorded delivery, then choose **PR & feedback**, **Share changes**, **Local update** or **History**. These sections preserve your draft fields and confirmations through polling. The short next-step control navigates only; the consequential action still has its original review. See [the reviewed journey and verification limits](journey-design-review.md).
+
 ### Check PR readiness before merging
 
 Before merging on GitHub, select the recorded PR in **Delivery & GitHub** and use **Check PR readiness**. Read draft/CI/review/conflict status and its last-checked time, expand check links as needed, and follow the next-action link to GitHub. Missing or partial data stays unknown; the factory does not merge or grant merge permission. This optional query is separate from checking and applying local source updates. See [PR readiness](pr-readiness.md).

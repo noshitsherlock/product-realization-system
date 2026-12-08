@@ -1,0 +1,52 @@
+.delivery-next {
+  margin-block: 20px 24px;
+  max-width: 72ch;
+}
+.delivery-next > p { margin: 0 0 10px; }
+.delivery-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+  gap: 0 12px;
+}
+.delivery-tab {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.delivery-tab-label { font-size: 13px; font-weight: 600; }
+.delivery-tab-status { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.delivery-tab[aria-selected="true"] { border-bottom-color: var(--accent); }
+.delivery-tab[aria-selected="true"] .delivery-tab-label { color: var(--accent); }
+.delivery-tab:active { background: var(--accent-soft); }
+.delivery-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.delivery-workspace { min-width: 0; padding-block: 20px 0; }
+.delivery-workspace:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.delivery-workspace > .pr-readiness,
+.delivery-workspace > .pr-feedback:first-of-type,
+.delivery-workspace > .handoff-github,
+.delivery-workspace > .pr-fix-handoff,
+.delivery-workspace > .github-sync { margin-top: 0; padding-top: 0; border-top: 0; }
+.delivery-workspace > .pr-readiness + .pr-feedback { padding-top: 20px; border-top: 1px solid var(--line); }
+.delivery-workspace-empty { max-width: 65ch; margin-block: 0 20px; }
+@media (hover: hover) and (pointer: fine) {
+  .delivery-tab:hover .delivery-tab-label { color: var(--accent); }
+}
+@media (max-width: 600px) {
+  .delivery-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .delivery-tab { min-height: 72px; }
+}
