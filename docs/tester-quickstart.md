@@ -356,3 +356,7 @@ Another person's machine, every company policy, every CLI version and live API/O
 
 
 For the Copy PID live-prerequisite repair, distinguish the earlier synthetic-fixture receipt from the original requirement for a controlled loopback listener and known OS PID. A passing criteria list can coexist with a globally blocked prerequisite. Review the [live route, setup-context repair and authority limits](native-copy-pid-live-repair.md); compilation alone does not establish native paste or timing behavior.
+
+## When all criteria pass but QA still reports low findings
+
+Treat each finding as real work to assess. The default remains blocked. An authorized operator can explicitly defer only the exact low findings on an unchanged, fully observed candidate, then request independent QA again. This cannot waive missing evidence, failed criteria, more severe findings or the approved step limit, and it grants no permission to edit extra files. Deferred issues remain in the QA report and handoff. The current review setup is an operator CLI action; see [the exact process](qa-finding-dispositions.md).

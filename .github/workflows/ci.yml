@@ -244,6 +244,9 @@ jobs:
 
       - name: Mixed QA source corrections retain exact evidence and capacity gates
         run: python tools/test_qa_corrections_independent.py
+
+      - name: Reviewed low findings preserve exact evidence and separate QA
+        run: python tools/test_qa_dispositions_independent.py
       - name: Project overviews derive progress and verification from observed evidence
         run: python tools/test_project_overview.py
       - name: Task discussions preserve read-only calls and explicit task saves

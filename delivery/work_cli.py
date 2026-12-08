@@ -12,7 +12,7 @@ from delivery.work import Coordinator, WorkError
 def register_work_parser(subparsers, handler):
     parser = subparsers.add_parser("work", help="real local lead/engineer/QA coordination with saved human gates")
     actions = parser.add_subparsers(dest="work_action", required=True)
-    for action in ("start", "status", "resume", "request-qa-corrections", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
+    for action in ("start", "status", "resume", "review-qa-findings", "defer-qa-findings", "request-qa-corrections", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
                    "verify-register", "verify", "verification-status", "verification-step", "verification-recover", "continue-verified", "record-verification", "handoff-status", "review-commit", "create-commit", "github-status", "review-github", "publish-github", "reconcile-github", "github-sync-status", "github-sync-check", "github-sync-review", "github-sync-update", "github-sync-reconcile", "dependencies-status", "dependencies-prepare", "dependencies-install", "dependencies-record", "dependencies-recover", "close-unaccepted", "retire", "create-follow-up"):
         help_text = {"extend": "prepare a limit-only continuation review; executes nothing",
                      "retire": "close a stopped run that still has capacity, without acceptance; history is kept",
@@ -22,6 +22,12 @@ def register_work_parser(subparsers, handler):
         command.add_argument("--id", required=True, help="stable work ID")
         command.add_argument('--execution-config', type=Path, help='operator-selected AI settings JSON; default: existing Codex login')
         command.set_defaults(func=handler)
+        if action == 'review-qa-findings':
+            command.add_argument('--reasons-file', type=Path, required=True)
+        elif action == 'defer-qa-findings':
+            command.add_argument('--review-hash', required=True)
+            command.add_argument('--candidate', required=True)
+            command.add_argument('--actor', required=True)
         if action == "request-qa-corrections":
             command.add_argument("--qa-hash", required=True)
             command.add_argument("--candidate", required=True)
@@ -125,6 +131,16 @@ def handle_work(args, executor: ExecutionPort | None) -> int:
     try:
         coordinator = Coordinator(Path(args.target), args.id, executor)
         action = args.work_action
+        if action in {'review-qa-findings', 'defer-qa-findings'}:
+            from delivery.qa_dispositions import QADispositions
+            from delivery.project_setup import _read
+            disposition = QADispositions(coordinator)
+            if action == 'review-qa-findings':
+                result = disposition.review(json.loads(_read(args.reasons_file, 24000).decode('utf-8')))
+            else:
+                result = disposition.approve(args.review_hash, args.candidate, args.actor)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
         if action in {'close-unaccepted', 'retire'}:
             close = coordinator.retire if action == 'retire' else coordinator.close_not_accepted
             state = close(args.candidate, args.actor, args.reason)
