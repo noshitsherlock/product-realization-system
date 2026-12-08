@@ -19,3 +19,5 @@ The first action prepares an exact review. The second records the decision and r
 The review binds original scope approval, canonical QA report, candidate, checks and host receipt. It cannot change source, add file permissions, alter acceptance criteria, broaden scope, replace verification or reset consumed steps/fixes. Approval is not available for a changed or inflight attempt. This slice exposes the setup through the operator CLI; it does not add an ordinary dashboard risk-waiver button.
 
 See [independent verification](qa-dispositions-qa.md) and [the real pilot](factory-todo-real-pilot.md).
+
+The real Todo pilot exercised this gate after all seven feature criteria and the candidate-bound host recipe passed. A separate independent QA invocation reverified the evidence, retained both exact low findings and accepted the candidate with their limitations disclosed. The unchanged product was then separately accepted, committed and published. See [the complete evidence and residual issues](factory-todo-real-pilot.md).
