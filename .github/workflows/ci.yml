@@ -241,6 +241,9 @@ jobs:
 
       - name: Journey presentation distinguishes observed work from navigation
         run: python tools/test_journey_presentation.py
+
+      - name: Mixed QA source corrections retain exact evidence and capacity gates
+        run: python tools/test_qa_corrections_independent.py
       - name: Project overviews derive progress and verification from observed evidence
         run: python tools/test_project_overview.py
       - name: Task discussions preserve read-only calls and explicit task saves

@@ -121,6 +121,7 @@ function runPath(run = state.run, project = state.project) {
   return `/api/projects/${encodeURIComponent(project)}/runs/${encodeURIComponent(run)}`;
 }
 function statusLabel(run) {
+  if (run.qa_corrections?.can_request) return "QA source corrections needed";
   if (run.status === "running" && run.presentation?.section !== "in_progress") return run.presentation?.status_label || "Saved execution needs inspection";
   if (run.verification_needs && run.presentation?.guidance?.target === "evidence") return run.verification_needs.status === "ready_for_review" ? "Verification ready for review" : "Verification needs attention";
   if (run.status === "blocked" && run.blocked_kind === "limit") return run.verification_needs ? `AI allowance reached · ${run.verification_needs.status === "ready_for_review" ? "evidence ready" : "needs evidence"}` : "AI allowance reached";
@@ -332,6 +333,7 @@ function budgetText(run) {
   return Number.isFinite(used) && Number.isFinite(limit) ? { used, limit, text: `${used} of ${limit} AI steps used` } : null;
 }
 function guidanceReason(guide, run) {
+  if (run?.qa_corrections?.can_request) return guide.happened;
   if (run?.verification_needs && guide.target === "evidence") return String(guide.happened || "Review the missing evidence before continuing.");
   if (run?.status === "blocked" && run.blocked_kind === "limit") {
     const budget = budgetText(run); const missing = run.verification_needs?.missing?.length;
@@ -505,7 +507,7 @@ function renderForm(run) {
   const action = run.actions[0] || "";
   const project = state.project;
   const reasonContext = action === "resume" ? JSON.stringify([run.phase, run.blocked_kind, run.candidate, run.reason]) : null;
-  const key = JSON.stringify([action, run.scope?.scope_hash, run.candidate, run.extension?.extension_hash, run.blocked_kind, Boolean(run.verification_task?.configured), reasonContext]);
+  const key = JSON.stringify([action, run.scope?.scope_hash, run.candidate, run.extension?.extension_hash, run.blocked_kind, Boolean(run.verification_task?.configured), reasonContext, run.qa_corrections?.qa_hash]);
   if (key === state.formKey) { updateButtons(); return; }
   rememberFields(); state.formKey = key;
   if (reasonContext !== null) {
@@ -521,7 +523,7 @@ function renderForm(run) {
   if (run.run_closure?.record || run.run_closure?.limits.absolute_ceiling) { container.replaceChildren(); return; }
   if (run.status === "awaiting_dependencies" || (run.dependency_update?.can_resume && action === "resume")) { container.replaceChildren(); return; }
   const browserPanel = typeof browserPlanVisible === "function" ? browserPlanVisible(run) : Boolean(run.browser_verification?.available);
-  if ((run.verification_task?.configured || browserPanel) && run.status === "blocked" && run.blocked_kind === "prerequisite") {
+  if (action !== "request-qa-corrections" && (run.verification_task?.configured || browserPanel) && run.status === "blocked" && run.blocked_kind === "prerequisite") {
     container.replaceChildren(); return;
   }
   if (!action) {
@@ -532,11 +534,17 @@ function renderForm(run) {
   if (action === "approve" && run.dependency_update) labels.approve = ["Approve scope", "Approve scope", "Dependencies need their own approval above."];
   if (action === "resume" && run.blocked_kind === "execution_readiness") labels.resume = ["Runtime not ready", "Retry readiness check", "No call is used unless the check passes."];
   if (action === "resume" && run.blocked_kind === "handoff") labels.resume = ["Engineer handoff unclear", "Request corrected handoff", "Uses one engineer call."];
+  labels["request-qa-corrections"] = ["Correct QA findings", "Request source corrections", "Uses an approved fix round and the existing engineer/checks/QA path. Missing browser or host observations remain required; this does not declare a prerequisite resolved."];
   const [heading, buttonText, help] = labels[action];
   const form = node("form"); form.append(node("h3", "", heading), node("p", "action-help", help));
-  const identity = action === "approve" ? run.scope.scope_hash : action === "accept" ? run.candidate : action === "approve-extension" ? run.extension.extension_hash : null;
+  const identity = action === "approve" ? run.scope.scope_hash : action === "accept" ? run.candidate : action === "approve-extension" ? run.extension.extension_hash : action === "request-qa-corrections" ? run.qa_corrections.qa_hash : null;
   if (identity) { const code = node("code", "identifier action-id", `${identity.slice(0, 12)}…`); code.title = identity; form.append(code); }
-  if (["approve", "accept", "approve-extension"].includes(action)) { const actor = addField(form, "actor", "Your name"); if (!actor.value) { try { actor.value = localStorage.getItem("delivery.actor") || ""; } catch { /* storage unavailable */ } } }
+  if (["approve", "accept", "approve-extension", "request-qa-corrections"].includes(action)) { const actor = addField(form, "actor", "Your name"); if (!actor.value) { try { actor.value = localStorage.getItem("delivery.actor") || ""; } catch { /* storage unavailable */ } } }
+  if (action === "request-qa-corrections") {
+    const findings = node("details", "qa-correction-findings"); findings.append(node("summary", "", "QA source findings"));
+    for (const finding of run.qa_corrections.findings || []) findings.append(node("p", "body-text", `${finding.path}: ${finding.description}`));
+    form.append(findings);
+  }
   if (action === "resume" && run.blocked_kind === "handoff") addField(form, "unblock_reason", "What should it clarify?", { multiline: true });
   if (action === "resume" && run.blocked_kind === "prerequisite") addField(form, "unblock_reason", "What was resolved?", { multiline: true });
   if (action === "extend") {
@@ -555,6 +563,7 @@ function renderForm(run) {
     for (const [name, value] of Object.entries(data)) body[name] = ["max_invocations", "fix_limit"].includes(name) ? Number(value) : value;
     if (action === "approve") body.scope_hash = run.scope.scope_hash;
     if (action === "accept") body.candidate = run.candidate;
+    if (action === "request-qa-corrections") { body.qa_hash = run.qa_corrections.qa_hash; body.candidate = run.qa_corrections.candidate; }
     if (action === "approve-extension") body.extension_hash = run.extension.extension_hash;
     if (body.actor) { try { localStorage.setItem("delivery.actor", body.actor); } catch { /* storage unavailable */ } }
     state.busy = true; updateButtons();
@@ -575,9 +584,10 @@ function renderDetail(run) {
   const refs = state.refs;
   if (typeof renderScopeRevision === "function") renderScopeRevision(refs.scopeRevision, run);
   if (typeof renderVerificationNeeds === "function") renderVerificationNeeds(refs.evidence, run);
-  refs.secondary.hidden = !run.verification_needs;
+  const sourceCorrections = Boolean(run.qa_corrections?.can_request);
+  refs.secondary.hidden = !run.verification_needs || sourceCorrections;
   // Keep optional capacity/closure visible as a disclosure, not a competing first decision.
-  if (run.verification_needs) {
+  if (run.verification_needs && !sourceCorrections) {
     if (refs.closure.panel.parentElement !== refs.secondary) refs.secondary.append(refs.closure.panel);
     if (refs.reason.parentElement !== refs.secondary) refs.secondary.append(refs.reason);
     if (refs.form.parentElement !== refs.secondary) refs.secondary.append(refs.form);
@@ -586,6 +596,8 @@ function renderDetail(run) {
     if (refs.reason.parentElement === refs.secondary) refs.review.insertBefore(refs.reason, refs.problem);
     if (refs.form.parentElement === refs.secondary) refs.criteria.after(refs.form);
   }
+  if (sourceCorrections && refs.review.firstElementChild !== refs.form) refs.review.prepend(refs.form);
+  else if (!sourceCorrections && refs.form.parentElement === refs.review && refs.form.previousElementSibling !== refs.criteria) refs.criteria.after(refs.form);
   if (typeof renderRunClosure === "function") renderRunClosure(refs.closure, run);
   // A run that can only be retired keeps that option tucked away under its own disclosure.
   const retireOnly = Boolean(run.run_closure && !run.run_closure.record && !run.run_closure.limits.exhausted && run.run_closure.can_retire);

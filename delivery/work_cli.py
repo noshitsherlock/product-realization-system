@@ -12,7 +12,7 @@ from delivery.work import Coordinator, WorkError
 def register_work_parser(subparsers, handler):
     parser = subparsers.add_parser("work", help="real local lead/engineer/QA coordination with saved human gates")
     actions = parser.add_subparsers(dest="work_action", required=True)
-    for action in ("start", "status", "resume", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
+    for action in ("start", "status", "resume", "request-qa-corrections", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
                    "verify-register", "verify", "verification-status", "verification-step", "verification-recover", "continue-verified", "record-verification", "handoff-status", "review-commit", "create-commit", "github-status", "review-github", "publish-github", "reconcile-github", "github-sync-status", "github-sync-check", "github-sync-review", "github-sync-update", "github-sync-reconcile", "dependencies-status", "dependencies-prepare", "dependencies-install", "dependencies-record", "dependencies-recover", "close-unaccepted", "retire", "create-follow-up"):
         help_text = {"extend": "prepare a limit-only continuation review; executes nothing",
                      "retire": "close a stopped run that still has capacity, without acceptance; history is kept",
@@ -22,6 +22,10 @@ def register_work_parser(subparsers, handler):
         command.add_argument("--id", required=True, help="stable work ID")
         command.add_argument('--execution-config', type=Path, help='operator-selected AI settings JSON; default: existing Codex login')
         command.set_defaults(func=handler)
+        if action == "request-qa-corrections":
+            command.add_argument("--qa-hash", required=True)
+            command.add_argument("--candidate", required=True)
+            command.add_argument("--actor", required=True)
         if action in {'close-unaccepted', 'retire'}:
             command.add_argument('--candidate', required=True)
             command.add_argument('--actor', required=True)
@@ -217,6 +221,9 @@ def handle_work(args, executor: ExecutionPort | None) -> int:
             state = coordinator.revise_scope(args.scope_hash, args.actor, _read(args.feedback_file, 4000).decode('utf-8'))
         elif action == "approve":
             state = coordinator.approve(args.scope_hash, args.actor)
+        elif action == "request-qa-corrections":
+            from delivery.qa_corrections import QACorrections
+            state = QACorrections(coordinator).request(args.qa_hash, args.candidate, args.actor)
         elif action == "accept":
             state = coordinator.accept(args.candidate, args.actor)
         elif action == "recover":

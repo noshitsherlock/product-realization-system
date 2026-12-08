@@ -23,6 +23,7 @@ from delivery.github_handoff import GitHubHandoff
 from delivery.github_sync import GitHubSync
 from delivery.project_delivery import ProjectDelivery
 from delivery.pr_readiness import PRReadiness
+from delivery.qa_corrections import QACorrections
 from delivery.pr_feedback import PRFeedback
 from delivery.pr_fix_handoff import PRFixHandoff
 from delivery.dependency_updates import DependencyUpdates
@@ -574,6 +575,8 @@ class Dashboard:
         if state["status"] == "ready":
             return ["resume"]
         if state["status"] == "blocked":
+            if QACorrections.applicable(state):
+                return ["request-qa-corrections", "resume"]
             if state.get("blocked_kind") in {"prerequisite", "execution_readiness", "handoff"}:
                 return ["resume"]
             if state.get("blocked_kind") == "limit" and state.get("limit_pending"):
@@ -1130,6 +1133,15 @@ class Dashboard:
             presentation['guidance'].update(state=label, owner='You', happened=message, action=needs['next_action'], target='host' if host_brief.get('configured') and (host_brief.get('can_run') or host_brief.get('can_record') or host_brief.get('status') == 'recorded') else 'evidence',
                 consequence='Review the frozen verification controls. Evidence-only actions do not approve capacity or run QA.' if host_brief.get('evidence_only') else 'This view is read-only. It does not create a verifier, collect evidence, approve capacity or resume work.')
             result['summary'] = message
+        corrections = QACorrections(coordinator).view()
+        result['qa_corrections'] = corrections
+        if corrections['can_request']:
+            presentation.update(status_label='QA source corrections needed', next_action='Request source corrections')
+            presentation['guidance'].update(state='QA source corrections needed', owner='You', target='review',
+                action='Review QA corrections', happened='QA identified source defects and still needs verification. Correct the reported source failures before collecting final evidence.',
+                consequence='Uses one approved fix round and the existing engineer/checks/QA path. Missing verification remains required; no scope, check or allowance changes.')
+        elif 'request-qa-corrections' in actions:
+            actions.remove('request-qa-corrections')
         if summary:
             if dependencies is not None:
                 result['dependency_update'] = {key: dependencies[key] for key in ('declared', 'scope_approved', 'recorded', 'error')}
@@ -1220,6 +1232,7 @@ class Dashboard:
         allowed_fields = {
             "approve": {"action", "scope_hash", "actor"}, "accept": {"action", "candidate", "actor"},
             "revise-scope": {"action", "scope_hash", "actor", "feedback"},
+            "request-qa-corrections": {"action", "qa_hash", "candidate", "actor"},
             "approve-extension": {"action", "extension_hash", "actor"},
             "resume": {"action", "unblock_reason"}, "extend": {"action", "max_invocations", "fix_limit", "reason"}}
         action = body.get("action")
@@ -1238,7 +1251,7 @@ class Dashboard:
         state = coordinator.load()
         if action not in self.allowed_actions(state):
             raise WorkError("That action is not available for the current saved state. Refresh and review it again.")
-        if action in {"approve", "resume", "revise-scope"} and coordinator.executor is None:
+        if action in {"approve", "resume", "revise-scope", "request-qa-corrections"} and coordinator.executor is None:
             raise WorkError("No execution adapter is configured for this dashboard.")
         if action == "resume" and state.get("blocked_kind") in {"prerequisite", "handoff"} and not body.get("unblock_reason", "").strip():
             raise WorkError("Explain which prerequisite was resolved before resuming.")
@@ -1382,6 +1395,8 @@ class Dashboard:
                 coordinator.approve(body["scope_hash"], body["actor"])
             elif action == "revise-scope":
                 coordinator.revise_scope(body["scope_hash"], body["actor"], body["feedback"])
+            elif action == "request-qa-corrections":
+                QACorrections(coordinator).request(body["qa_hash"], body["candidate"], body["actor"])
             elif action == "accept":
                 coordinator.accept(body["candidate"], body["actor"])
             elif action == "approve-extension":

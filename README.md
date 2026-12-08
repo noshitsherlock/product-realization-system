@@ -384,3 +384,5 @@ Each real delivery should feed observed reusable fixes and missing automation ba
 
 
 For product checks that create local socket fixtures, `delivery work start` accepts `--check-network loopback`. The default remains `none`. The policy is operator-selected and frozen into scope approval; managed sandboxing continues to deny external traffic and protect Git metadata. This does not change role-command permissions. See [local socket check contract](docs/automation-coordinator.md#local-socket-fixtures-2026-11-24-extension) and its independent QA evidence.
+
+When QA reports both source failures and missing observations, **Request source corrections** routes the recorded findings to engineering within the existing allowance. It preserves the evidence checkpoint and validates the original approval separately from the current candidate. See [source corrections](docs/qa-source-corrections.md) and [independent QA](docs/qa-corrections-qa.md).

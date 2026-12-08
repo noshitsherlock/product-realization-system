@@ -8,6 +8,7 @@ function nextStepNavigationLabel(item) {
 }
 
 function guidanceNavigationLabel(guide, run) {
+  if (run?.qa_corrections?.can_request) return "Review QA corrections";
   const labels = { activity: "View activity", host: "Open verification", browser: "Review browser verification",
     plan: "Review planning", save: "Review unsaved changes", profile: "Review project checks",
     history: "Inspect saved execution", inspect: "Inspect saved planning", verification: "Review verification",
@@ -30,6 +31,7 @@ function guidanceNavigationEffect(guide, run) {
   return "Opens the review section. This button starts no AI work.";
 }
 function guidanceDecisionEffect(guide, run) {
+  if (run?.qa_corrections?.can_request) return guide.consequence;
   if (guide.target === "plan") return "Then: Plan task requests one AI planning reply; engineering waits for scope approval.";
   if (guide.target === "profile") return "Then: adopting project checks is a local decision with no AI work.";
   if (guide.target === "review" && run?.status === "awaiting_scope") return run.dependency_update
