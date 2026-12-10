@@ -41,3 +41,11 @@ If QA reports a source defect, review the exact repair and any separately requir
 QA success and **acceptance** are separate. Review the result before explicitly accepting the exact candidate. Acceptance does not commit, push or deploy it.
 
 See [scope and boundaries](guided-test-verify-scope.md), [independent QA](guided-test-verify-qa.md), and [Vercel prerequisites](jul-quiz-vercel-readiness.md).
+
+## When reopening invalidates saved checks
+
+If Check version says **Frozen check output changed**, a saved artifact identity no longer matches. The contents may be identical while the operating system reports a different disk identity. Do not treat the old technical receipt as current proof or edit its saved identity.
+
+Choose **Re-run approved project checks**. The stage shows the exact already-approved commands and their effects. This explicit action uses the existing sandbox, appends fresh check results, preserves old records, and spends no AI step or repair round. Stop any running test copy first. A failed rerun remains blocked. An interrupted rerun retains its checkpoint for inspection before any retry; neither starts an engineer or QA automatically.
+
+After the project checks pass, prepare and run fresh technical verification, then continue with Try the app. A historical “passed” technical result cannot unlock the new session. The technical panel has no separate Continue to QA button: only **Send to QA** in stage 4 can request that review after all evidence is valid.

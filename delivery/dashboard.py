@@ -1292,6 +1292,38 @@ class Dashboard:
             if self._job and self._job['id'] == job_id:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
+    def submit_project_checks(self, project_id, run_id, body):
+        if (set(body) != {'action', 'candidate', 'actor'}
+                or any(not isinstance(body[key], str) or not body[key].strip() or len(body[key]) > 120
+                       for key in ('candidate', 'actor'))):
+            raise WorkError('Supply only the current candidate and named operator for frozen checks.')
+        if self._preview_busy(project_id):
+            raise WorkError('Stop the owned test app before rerunning project checks.')
+        coordinator = self.coordinator(project_id, run_id, execute=True)
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': body['action'], 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_project_checks, coordinator, body.copy(), job['id'])
+            return job
+
+    def _perform_project_checks(self, coordinator, body, job_id):
+        error = None
+        try:
+            from delivery.project_checks import ProjectChecks
+            result = ProjectChecks(coordinator).run(body['candidate'], body['actor'])
+            if not result['passed']:
+                error = 'Project checks did not pass. Inspect the saved results; QA remains paused.'
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure)
+        except Exception:
+            error = 'Project checks stopped unexpectedly. Inspect the saved checkpoint before retrying.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
     def submit_guided_verification(self, project_id, run_id, body):
         action = body.get('action')
         fields = {'save-test-draft': {'action', 'candidate', 'draft'},
@@ -1384,6 +1416,8 @@ class Dashboard:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') == 'refresh-project-checks':
+            return self.submit_project_checks(project_id, run_id, body)
         if body.get('action') in {'prepare-selected-low-review', 'prepare-selected-low-capacity', 'request-selected-low-repair'}:
             return self.submit_selected_low(project_id, run_id, body)
         if body.get('action') in {'save-test-draft', 'finish-testing'}:

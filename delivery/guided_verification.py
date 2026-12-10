@@ -426,6 +426,8 @@ class GuidedVerification:
         try:
             self._supported()
             result.update(enabled=True, supported=True)
+            from delivery.project_checks import ProjectChecks
+            result['project_checks'] = ProjectChecks(self.work).view()
             saved_draft = self.draft(candidate)
             result.update(saved_draft)
             context = self._draft_context(state)

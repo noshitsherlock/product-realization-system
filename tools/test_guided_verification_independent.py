@@ -7,6 +7,7 @@ import copy
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import socket
 from pathlib import Path
 import sys
 import threading
@@ -21,6 +22,7 @@ from delivery.preview_capture import verify_owner
 from delivery.work import WorkError, source_fingerprint
 from delivery.selected_low_repairs import SelectedLowRepairs
 from delivery.qa_corrections import QACorrections
+from delivery.project_checks import ProjectChecks, assert_passing_checks
 import test_review_preview_independent as preview_fixture
 import test_selected_low_repairs as selected_fixture
 
@@ -381,6 +383,132 @@ class GuidedIndependentTests(unittest.TestCase):
         self.assertEqual(first.read_bytes(), proof)
         self.assertEqual(len(list(event.directory.glob('observation-guided-*.json'))), 1)
         helper.assert_called_once(); manager.stop.assert_called_once()
+
+
+class ProjectCheckRecoveryIndependentTests(unittest.TestCase):
+    def build(self, *, dashboard=False):
+        suite = GuidedIndependentTests()
+        built = suite.build(dashboard=dashboard)
+        self.addCleanup(suite.doCleanups)
+        return built
+
+    def remount(self, case):
+        original = type(case.work)._read_owned
+        def read_owned(work, relative, maximum):
+            data, identity = original(work, relative, maximum)
+            if relative.startswith('checks/') and relative.endswith(('/stdout.txt', '/stderr.txt')):
+                identity = dict(identity, device=identity['device'] + 2)
+            return data, identity
+        return mock.patch.object(type(case.work), '_read_owned', read_owned)
+
+    def test_device_only_drift_has_explicit_append_only_recovery_without_role_or_acceptance(self):
+        case, host, event, receipt, owner, manager, record, helper = self.build()
+        work, before = case.work, copy.deepcopy(case.work.load())
+        calls, source = list(case.executor.calls), source_fingerprint(case.target)
+        old_files = {work.directory / item['directory'] / (stream + '.txt'):
+                     (work.directory / item['directory'] / (stream + '.txt')).read_bytes()
+                     for item in before['check_results'] for stream in ['stdout', 'stderr']}
+        technical = (host._attempt(receipt['attempt_id']) / 'receipt.json').read_bytes()
+        state_bytes = work.state_path.read_bytes()
+        recovery = ProjectChecks(work)
+        with self.remount(case):
+            view = recovery.view()
+            self.assertTrue(view['needed']); self.assertTrue(view['can_run'])
+            self.assertEqual(view['commands'], before['definition']['checks'])
+            self.assertEqual(work.state_path.read_bytes(), state_bytes)
+            result = recovery.run(record['candidate'], 'Synthetic remount recovery observer')
+            self.assertTrue(result['passed']); self.assertEqual(result['AI_steps'], 0)
+            after = work.load()
+            assert_passing_checks(work, after, record['candidate'])
+            self.assertFalse(recovery.view()['needed'])
+            self.assertEqual(after['events'][:len(before['events'])], before['events'])
+            self.assertGreater(len(after['events']), len(before['events']))
+            self.assertEqual([item['argv'] for item in after['check_results']], before['definition']['checks'])
+            self.assertTrue(set(item['directory'] for item in before['check_results']).isdisjoint(
+                            item['directory'] for item in after['check_results']))
+            self.assertEqual((after['status'], after['phase']), ('blocked', 'qa'))
+            self.assertFalse(owner.view()['technical']['ready'])
+            self.assertFalse(owner.view()['can_send_qa'])
+            with self.assertRaises(WorkError): recovery.run(record['candidate'], 'Synthetic duplicate recovery')
+        for key in ['definition', 'approval', 'attempts', 'fix_rounds', 'reports']:
+            self.assertEqual(after[key], before[key])
+        self.assertEqual({path: path.read_bytes() for path in old_files}, old_files)
+        self.assertEqual((host._attempt(receipt['attempt_id']) / 'receipt.json').read_bytes(), technical)
+        self.assertEqual(case.executor.calls, calls)
+        self.assertEqual(source_fingerprint(case.target), source)
+        self.assertFalse(after.get('acceptance'))
+        helper.assert_not_called(); manager.stop.assert_not_called()
+
+    def test_actor_source_scope_and_target_lock_refuse_without_running_commands(self):
+        for kind in ['actor', 'candidate', 'source', 'scope', 'lock']:
+            with self.subTest(kind=kind):
+                case, host, event, receipt, owner, manager, record, helper = self.build()
+                recovery = ProjectChecks(case.work)
+                if kind == 'source': (case.target / 'feature.txt').write_text('Synthetic source drift')
+                elif kind == 'scope': (case.work.directory / 'scope.md').write_text('Synthetic altered scope')
+                before = case.work.state_path.read_bytes()
+                calls = list(case.executor.calls)
+                with self.remount(case):
+                    with self.assertRaises(WorkError):
+                        if kind == 'lock':
+                            with case.work.locked(): recovery.run(record['candidate'], 'Synthetic locked recovery')
+                        else:
+                            recovery.run('f' * 64 if kind == 'candidate' else record['candidate'],
+                                         '' if kind == 'actor' else 'Synthetic refused recovery')
+                self.assertEqual(case.work.state_path.read_bytes(), before)
+                self.assertEqual(case.executor.calls, calls)
+
+    def test_http_recovery_requires_session_origin_exact_fields_and_stopped_preview(self):
+        case, host, event, receipt, owner, manager, record, helper = self.build(dashboard=True)
+        case.server.dashboard.previews = manager
+        route = '/api/projects/project-1/runs/feature-1/actions'
+        body = {'action': 'refresh-project-checks', 'candidate': record['candidate'],
+                'actor': 'Synthetic HTTP remount reviewer'}
+        calls, before = list(case.executor.calls), case.work.state_path.read_bytes()
+        with self.remount(case):
+            self.assertEqual(case.request(route, body, token=False)[0], 401)
+            self.assertEqual(case.request(route, body, origin=False)[0], 403)
+            self.assertEqual(case.action(**dict(body, commands=[['unapproved-command']]))[0], 409)
+            self.assertEqual(case.action(**body)[0], 409)
+            self.assertEqual(case.work.state_path.read_bytes(), before)
+            manager.active.return_value = False
+            record['status'] = 'stopped'
+            self.assertEqual(case.action(**body)[0], 202)
+            self.assertEqual(case.wait_job()['status'], 'completed')
+        self.assertEqual(case.executor.calls, calls)
+        self.assertEqual(case.work.load()['status'], 'blocked')
+        self.assertFalse(case.work.load().get('acceptance'))
+        helper.assert_not_called(); manager.stop.assert_not_called()
+
+    def test_failed_approved_check_stops_without_engineering_or_qa(self):
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(('127.0.0.1', 0)); listener.listen(2)
+        port = listener.getsockname()[1]
+        fixture_class = preview_fixture.recovery_fixture.fixture.CoordinatorTests
+        original_setup = fixture_class.setUp
+        def setup(case):
+            original_setup(case)
+            case.checks.append([sys.executable, '-c',
+                                f"import socket; socket.create_connection(('127.0.0.1', {port}), timeout=.5).close()"])
+        with mock.patch.object(fixture_class, 'setUp', setup):
+            case, host, event, receipt, owner, manager, record, helper = self.build()
+        before = copy.deepcopy(case.work.load())
+        calls, source = list(case.executor.calls), source_fingerprint(case.target)
+        self.assertEqual(len(before['check_results']), 2)
+        listener.close()
+        with self.remount(case):
+            result = ProjectChecks(case.work).run(record['candidate'], 'Synthetic failed-check recovery observer')
+        after = case.work.load()
+        self.assertFalse(result['passed'])
+        self.assertEqual((after['status'], after['phase']), ('blocked', 'qa'))
+        self.assertTrue(any(item['returncode'] != 0 for item in after['check_results']))
+        self.assertEqual(case.executor.calls, calls)
+        self.assertEqual(source_fingerprint(case.target), source)
+        for key in ['definition', 'approval', 'attempts', 'fix_rounds', 'reports']:
+            self.assertEqual(after[key], before[key])
+        self.assertFalse(after.get('acceptance'))
+        helper.assert_not_called(); manager.stop.assert_not_called()
 
 
 class SelectedLowGateIndependentTests(unittest.TestCase):

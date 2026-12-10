@@ -142,28 +142,8 @@ class ReviewPreview:
         runtime = runtime_snapshot(self.work.target, verify_tools=True)
         if runtime['starter_id'] != 'local-web-v1':
             raise WorkError('Review previews currently support the Python web starter only.')
-        checks = state.get('check_results', [])
-        frozen = state['definition']['checks']
-        if (not frozen or len(checks) != len(frozen)
-                or any(record.get('argv') != argv or record.get('candidate') != candidate
-                       or record.get('returncode') != 0 or record.get('error')
-                       for argv, record in zip(frozen, checks))
-                or not any(event.get('event') == 'checks.passed' and event.get('detail', {}).get('candidate') == candidate
-                           for event in state['events'])):
-            raise WorkError('Passing frozen checks for this exact candidate are required before preview.')
-        from delivery.work import CHECK_DIRECTORY, DIAGNOSTIC_FILE_BYTES
-        for record in checks:
-            if not any(event.get('event') == 'check.finished' and event.get('detail') == record
-                       for event in state['events']):
-                raise WorkError('A frozen check is missing its matching execution record.')
-            relative = record.get('directory', '')
-            if not isinstance(relative, str) or not CHECK_DIRECTORY.fullmatch(relative):
-                raise WorkError('A frozen check has an unsafe evidence directory.')
-            for name in ('stdout', 'stderr'):
-                expected = record.get('output_identity', {}).get(name)
-                _, observed = self.work._read_owned(relative + '/' + name + '.txt', DIAGNOSTIC_FILE_BYTES)
-                if not expected or expected != observed:
-                    raise WorkError('Frozen check output changed; fresh passing checks are required.')
+        from delivery.project_checks import assert_passing_checks
+        assert_passing_checks(self.work, state, candidate)
         handoff = AcceptedHandoff(self.work)
         handoff._no_other_work(candidate)
         files = handoff._manifest(handoff._files())

@@ -112,6 +112,8 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                                               'action': action, 'status': 'running', 'error': None}
                             if action == 'continue-verified':
                                 fixture['run'].update(status='running', phase='qa')
+                            elif action == 'refresh-project-checks':
+                                fixture['run'].update(status='running', phase='checks')
                             request_route.fulfill(status=202, json={'job': fixture['job']}); return
                         if path == prefix:
                             request_route.fulfill(status=200, json={'run': fixture['run']}); return
@@ -121,6 +123,11 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                                 fixture['job_polls'] += 1
                                 if not fixture['hold_save'] and fixture['job_polls'] >= 2:
                                     if job['action'] == 'finish-testing': fixture['run'] = copy.deepcopy(phone)
+                                    elif job['action'] == 'refresh-project-checks':
+                                        fixture['run'].update(status='blocked', phase='qa')
+                                        fixture['run']['guided_verification']['project_checks'].update(needed=False, can_run=False)
+                                        fixture['run']['quiz_verification']['can_prepare'] = True
+                                        fixture['run']['verification_task']['can_run'] = False
                                     job['status'] = 'completed'
                             request_route.fulfill(status=200, json={'job': job}); return
                         if path in cached_api:
@@ -198,6 +205,30 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                         fixture['job'] = None
                         page.evaluate("async () => { await poll(); }")
                         check('candidate change clears acceptance and physical confirmations', page.evaluate('!state.refs.guided.acceptConsent.checked && !state.refs.guided.phoneConfirmed.checked && !state.refs.guided.displayConfirmed.checked'))
+                        commands = case.work.load()['definition']['checks']
+                        fixture['run']['guided_verification'].update(can_save_draft=True, stage='check',
+                            project_checks={'needed':True, 'can_run':True, 'commands':commands,
+                                            'reason':'Frozen check output changed after a synthetic filesystem remount.'},
+                            technical={'ready':False, 'receipt_hash':None, 'reason':'Run fresh technical verification after project checks.'})
+                        fixture['run']['verification_task'].update(configured=True, status='passed', can_continue=True,
+                            can_record=True, can_run=True, candidate='f' * 64, id='jul-quiz-browser-v1')
+                        fixture['run']['quiz_verification'] = {'can_prepare':False}
+                        page.evaluate("async () => { await poll(); }")
+                        wait_js(page, 'state.refs.guided.run.guided_verification.project_checks?.needed === true')
+                        page.locator('.guided-step').filter(has_text='Check version').click()
+                        refresh = page.get_by_role('button', name='Re-run approved project checks', exact=True)
+                        check('stale project checks explain exact approved recovery without overflow', refresh.is_visible() and refresh.is_enabled() and ' '.join(commands[0]) in page.locator('.guided-verification').inner_text() and page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'))
+                        controls = page.evaluate('''() => {
+                          const refs = [state.refs.guided.technical, state.refs.hostCheck, state.refs.activityCheck];
+                          for (const ref of refs) renderHostVerification(ref,state.detail);
+                          return refs.flatMap(ref => Array.from(ref.controls.querySelectorAll('button'),button=>button.textContent));
+                        }''')
+                        check('guided task suppresses legacy QA controls across shared host rerenders', not any(re.search(r'continue.*QA|record.*verification', name, re.I) for name in controls))
+                        refresh.click()
+                        project_busy = 'Re-running' in page.locator('.guided-status').inner_text() and 'Independent QA is working' not in page.locator('.guided-status').inner_text()
+                        wait_js(page, '!state.refs.guided.pending && state.refs.guided.run.guided_verification.project_checks.needed === false')
+                        recovery_requests = [post for post in fixture['posts'] if post['action']=='refresh-project-checks']
+                        check('explicit project recovery stops at fresh technical proof without QA', project_busy and recovery_requests == [{'action':'refresh-project-checks','candidate':'f' * 64,'actor':'Synthetic independent observer'}] and page.get_by_role('button', name='Prepare technical checks', exact=True).is_visible() and not fixture['run']['guided_verification']['technical']['ready'])
                         fixture['run']['guided_verification'].update(can_save_draft=True, stage='check')
                         fixture['run']['quiz_verification'] = {'failure_review': {'can_review': True, 'failure_hash': '1' * 64}}
                         page.evaluate("async () => { await poll(); }")

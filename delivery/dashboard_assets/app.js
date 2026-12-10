@@ -395,7 +395,7 @@ function followTaskGuidance() {
   if (target === "project") { showProjectOverview(); return; }
   if (target === "profile") { openProfile(); return; }
   if(typeof guidedTestingVisible==="function"&&guidedTestingVisible(run)&&run.status!=="accepted"){
-    refs.tabs.select("overview");refs.guided.selected=run.status==="running"||run.status==="awaiting_acceptance"?"qa":run.guided_verification.stage;
+    refs.tabs.select("overview");refs.guided.selected=(run.status==="running"&&run.phase==="qa")||run.status==="awaiting_acceptance"?"qa":run.guided_verification.stage;
     renderGuidedVerification(refs.guided,run);revealSection(refs.guided.sections.get(refs.guided.selected));return;
   }
   refs.tabs.select(target === "activity" ? "activity" : target === "verification" ? "verification" : "overview");
@@ -1498,7 +1498,8 @@ function buildHostVerification() {
   return refs;
 }
 function renderHostVerification(refs, run) {
-  const check = run.verification_task;
+  const check = (refs.guidedOnly || run.guided_verification?.enabled) ? {...run.verification_task, can_continue:false, can_record:false,
+    can_run:!run.guided_verification?.project_checks?.needed && Boolean(run.verification_task?.can_run)} : run.verification_task;
   refs.run = run; refs.panel.hidden = !check?.configured || run.status !== "blocked" || (run.blocked_kind !== "prerequisite" && !check.evidence_only && !(check.id === "jul-quiz-browser-v1" && run.qa_recovery?.available));
   if (refs.panel.hidden) return;
   const progress = check.progress || {}; const key = `${state.project}/${run.id}`;

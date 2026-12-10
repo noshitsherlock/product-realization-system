@@ -21,9 +21,11 @@ function buildGuidedVerification() {
   const check = sections.get("check"); check.append(node("h4", "", "Check this version first"));
   const checkHelp = node("p", "body-text"); const prepare = node("button", "button", "Prepare technical checks"); prepare.type = "button";
   const stop = node("button", "button button-quiet", "Stop test copy before checks"); stop.type = "button";
-  const technical = buildHostVerification();
+  const refreshChecks = node("button", "button", "Re-run approved project checks"); refreshChecks.type = "button"; refreshChecks.hidden = true;
+  const refreshEffects = node("p", "guided-action-help"); refreshEffects.hidden = true;
+  const technical = buildHostVerification(); technical.guidedOnly = true;
   const technicalDetails = node("details", "guided-technical-details"); technicalDetails.append(node("summary", "", "Technical checks and recorded results"), technical.checks, technical.evidence, technical.effects);
-  technical.panel.append(technicalDetails); check.append(checkHelp, stop, prepare, technical.panel);
+  technical.panel.append(technicalDetails); check.append(checkHelp, stop, refreshChecks, refreshEffects, prepare, technical.panel);
   const diagnostic = node("section", "guided-diagnostic"); diagnostic.hidden = true;
   diagnostic.append(node("h4", "", "Technical checks need review"), node("p", "body-text", "A failed technical check is not passing evidence. You may explicitly ask independent QA to review the saved failure within the existing allowance. This uses one approved AI review step and does not accept the candidate."));
   const diagnosticConsent = guidedCheckbox(diagnostic, "Ask QA to review only this recorded technical failure.");
@@ -74,7 +76,7 @@ function buildGuidedVerification() {
   qa.append(qaHelp, qaIssues, send, qaEffect, result, repair.panel, acceptLabel, accept);
   const details = node("details", "guided-identity"); details.append(node("summary", "", "Version and verification details")); const identity = node("p", "mono wrap-anywhere"); details.append(identity);
   panel.append(intro, status, error, nav, actorLabel, ...sections.values(), details);
-  const refs = {diagnostic, diagnosticConsent, diagnosticButton, repair, panel, status, error, nav, actor, buttons, sections, checkHelp, prepare, stop, technical, preview, toNotes, recordHelp, draftStatus, form, url, phone, display, phoneSaved, displaySaved, phoneConfirmed, phoneNotes, displayName, distance, palette, usePalette, readableQR, readableLink, readableCounts, displayConfirmed, displayNotes, save, finish, finishHelp, finishProgress, qaHelp, qaIssues, send, qaEffect, result, accept, acceptLabel, acceptConsent, identity, history, historyBody, run:null, key:null, selected:null, current:null, dirty:false, saving:false, pending:null, failure:null, draftHash:null, timer:null, editSerial:0, loaded:false, lastURL:null, retakePhone:false, retakeDisplay:false, contextKey:null, pendingAction:null};
+  const refs = {refreshChecks, refreshEffects, diagnostic, diagnosticConsent, diagnosticButton, repair, panel, status, error, nav, actor, buttons, sections, checkHelp, prepare, stop, technical, preview, toNotes, recordHelp, draftStatus, form, url, phone, display, phoneSaved, displaySaved, phoneConfirmed, phoneNotes, displayName, distance, palette, usePalette, readableQR, readableLink, readableCounts, displayConfirmed, displayNotes, save, finish, finishHelp, finishProgress, qaHelp, qaIssues, send, qaEffect, result, accept, acceptLabel, acceptConsent, identity, history, historyBody, run:null, key:null, selected:null, current:null, dirty:false, saving:false, pending:null, failure:null, draftHash:null, timer:null, editSerial:0, loaded:false, lastURL:null, retakePhone:false, retakeDisplay:false, contextKey:null, pendingAction:null};
   for (const [id, value] of buttons) value.button.addEventListener("click", () => { refs.selected = id; renderGuidedVerification(refs, refs.run); const heading = sections.get(id).querySelector("h4,h3"); if (heading) { heading.tabIndex = -1; heading.focus({preventScroll:true}); } });
   toNotes.addEventListener("click",()=>{refs.selected="record";renderGuidedVerification(refs,refs.run);refs.recordHelp.tabIndex=-1;refs.recordHelp.focus({preventScroll:true});});
   actor.addEventListener("input", () => {
@@ -85,6 +87,10 @@ function buildGuidedVerification() {
   usePalette.addEventListener("click", () => { palette.value = "Current Forefront-inspired app palette for this version (plum #35152b, mulberry #7f2656, cream #fcf3e7)"; displayConfirmed.checked = false; guidedDraftChanged(refs); palette.focus({preventScroll:true}); });
   for(const [saved,key] of [[phoneSaved,"retakePhone"],[displaySaved,"retakeDisplay"]])saved.retake.addEventListener("click",()=>{refs[key]=true;refs.phoneConfirmed.checked=false;refs.displayConfirmed.checked=false;refs.selected="try";guidedDraftChanged(refs);});
   save.addEventListener("click", () => saveGuidedDraft(refs));
+  refreshChecks.addEventListener("click", () => {
+    if (!guidedActor(refs)) return;
+    guidedAction(refs, {action:"refresh-project-checks", candidate:refs.run.candidate, actor:actor.value.trim()}, "Re-running the exact approved project checks. No AI review is started…");
+  });
   prepare.addEventListener("click", () => { if (!guidedActor(refs)) return; guidedAction(refs, {action:"prepare-quiz-verification", candidate:refs.run.candidate, actor:actor.value.trim()}, "Preparing the reviewed technical checks…"); });
   diagnosticButton.addEventListener("click", () => {
     const failure=refs.run.quiz_verification?.failure_review || refs.run.quiz_verification?.failure;
@@ -164,7 +170,24 @@ function renderGuidedVerification(refs, run) {
   refs.prepare.disabled=busy||previewActive||!run.quiz_verification?.can_prepare;
   setText(refs.checkHelp,view.technical?.ready?"The independent checks passed for this exact version. Continue to Try the app.":previewActive?"The temporary app is holding the project lock. Stop that copy first; your saved notes stay here. Then prepare and run the independent technical checks.":"We run the reviewed technical checks in their own isolated app copy. You don’t need to start a test app first. Preparing and running these checks uses no AI step.");
   if (refs.actor.value.trim()) state.verificationActors.set(`${state.project}/${run.id}`, refs.actor.value.trim());
-  renderHostVerification(refs.technical,run);
+  const projectChecks = view.project_checks || {};
+  refs.refreshChecks.hidden = !projectChecks.needed;
+  refs.refreshChecks.disabled = busy || previewActive || !projectChecks.can_run;
+  refs.refreshEffects.hidden = !projectChecks.needed;
+  setText(refs.refreshEffects, "Re-runs only the already-approved sandboxed commands below and saves new results. Old evidence remains in history. No AI step, repair, acceptance or network permission is added.\n" + (projectChecks.commands || []).map(argv => argv.join(" ")).join("\n"));
+  if (projectChecks.needed) {
+    refs.prepare.hidden = true;
+    setText(refs.checkHelp, "The saved project-check evidence is no longer valid for this environment. First re-run the approved project checks; then prepare fresh technical verification. Your task and approvals remain saved.");
+  }
+  const guidedCheck = {...(run.verification_task || {}), can_continue:false, can_record:false, can_run:!projectChecks.needed && Boolean(run.verification_task?.can_run)};
+  renderHostVerification(refs.technical,{...run,verification_task:guidedCheck});
+  if (!view.technical?.ready && ["passed", "recorded"].includes(guidedCheck.status)) {
+    setText(refs.technical.status, "Earlier technical result — fresh verification is required");
+    setText(refs.technical.instruction, "This saved result cannot unlock the current testing stage. Follow the project-check action above. QA is requested only from Send to QA after all required evidence is ready.");
+  } else if (view.technical?.ready) {
+    setText(refs.technical.instruction, "Technical checks passed for this version. Continue to Try the app. Phone and projector observations are still separate; QA starts only from Send to QA.");
+  }
+
   const diagnosticFailure=run.quiz_verification?.failure_review || run.quiz_verification?.failure || {};
   refs.diagnostic.hidden=!diagnosticFailure.can_review;
   if(refs.diagnostic.dataset.hash!==String(diagnosticFailure.failure_hash || "")) {refs.diagnosticConsent.checked=false;refs.diagnostic.dataset.hash=diagnosticFailure.failure_hash || "";}
@@ -247,9 +270,10 @@ async function guidedAction(refs, body, message) {
 
 
 function guidedTestingVisible(run) {
-  return Boolean(run?.guided_verification?.enabled&&(run.phase==="qa"||["awaiting_acceptance","accepted"].includes(run.status)));
+  return Boolean(run?.guided_verification?.enabled&&(run.phase==="qa"||(run.phase==="checks"&&state.job?.action==="refresh-project-checks"&&state.job?.run_id===run.id&&state.job?.project_id===state.project)||["awaiting_acceptance","accepted"].includes(run.status)));
 }
 function guidedNavigationLabel(run) {
+  if(run.phase==="checks"&&state.job?.action==="refresh-project-checks")return "View project check progress";
   if(run.status==="running")return "View QA progress";
   if(run.status==="awaiting_acceptance")return "Review QA result";
   return {check:"Open version checks",try:"Open app testing",record:"Record your test",qa:"Review QA readiness"}[run.guided_verification.stage]||"Open Test & verify";
