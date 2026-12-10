@@ -102,3 +102,15 @@ Start/Open/Stop are separate actions. Expose host and participant links only aft
 | Operator starts servers in a terminal | Observed app lifecycle and explicit Open links | Make standalone dashboard use possible. |
 | Localhost mistaken for a phone address | Separate exact private-interface review and participant URL | Explain which device can reach each screen. |
 | A disabled QA action with distant instructions | Task navigation opens app testing, phone setup or the missing observation | Bring the next available action into view. |
+
+## Guided Test & verify
+
+Mode: Operate. Preserve the surrounding review-desk dashboard and the requested Forefront cream/plum/mulberry treatment inside the Jul-quiz testing workspace. Four numbered stages are a real sequence: Check version, Try the app, Record your test, Send to QA. Keep each panel mounted with its own technical/preview components; do not move shared legacy forms between parents. Polling preserves selection, scroll and typed notes. Put the reason and consequence beside the disabled action. Notes autosave without claiming evidence; a combined finish action reports capture, teardown and saving as distinct observed operations. Physical confirmations are explicit and reset with changed context. Avoid motion on polling or keyboard-driven stage switches.
+
+| Before | After | Why |
+|---|---|---|
+| Separate controls required chat instructions to find the next step | Four stable stages with one highlighted current action | Make ordering and missing prerequisites visible. |
+| Stop first, then discover that proof could no longer be captured | Finish testing captures the actual link/QR before owned teardown | Preserve evidence and explain effects in one operation. |
+| Observation entry appeared unavailable while testing | Durable notes remain editable with a visible saved/error state | Let people record what they see as they test. |
+| All-or-nothing physical check entry | Save phone now; keep the office display visibly pending | Represent incomplete real-world testing honestly. |
+| Generic call-budget numbers | Describe a QA request as one approved independent AI review | Explain the user-visible consequence without hiding cumulative limits. |

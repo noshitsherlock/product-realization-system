@@ -1156,6 +1156,10 @@ class Dashboard:
         result['quiz_verification'] = QuizVerification(coordinator).view()
         from delivery.review_preview import ReviewPreview
         result['review_preview'] = ReviewPreview(coordinator, self.previews, project_id).view()
+        from delivery.guided_verification import GuidedVerification
+        result['guided_verification'] = GuidedVerification(coordinator, self.previews, project_id).view()
+        from delivery.selected_low_repairs import SelectedLowRepairs
+        result['selected_low_repair'] = SelectedLowRepairs(coordinator).view()
         if result['qa_recovery']['available'] and result['quiz_verification']['supported']:
             result['qa_recovery']['manual_checks'] = result['event_observations'].get('checks', [])
         if corrections['can_request']:
@@ -1245,6 +1249,89 @@ class Dashboard:
         with self._lock:
             return self._job.copy() if self._job else None
 
+    def submit_selected_low(self, project_id, run_id, body):
+        action = body.get('action')
+        fields = {'prepare-selected-low-review': {'action', 'candidate', 'finding_indices'},
+                  'prepare-selected-low-capacity': {'action', 'candidate', 'repair_hash'},
+                  'request-selected-low-repair': {'action', 'candidate', 'repair_hash', 'actor'}}
+        if (action not in fields or set(body) != fields[action]
+                or any(not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000
+                       for key, value in body.items() if key != 'finding_indices')
+                or ('finding_indices' in body and (not isinstance(body['finding_indices'], list)
+                    or not 1 <= len(body['finding_indices']) <= 64
+                    or any(type(index) is not int or index < 0 for index in body['finding_indices'])))):
+            raise WorkError('Unknown selected-finding action or unsupported fields.')
+        if self._preview_busy(project_id):
+            raise WorkError('Stop the owned app before preparing or requesting a source correction.')
+        coordinator = self.coordinator(project_id, run_id, execute=action == 'request-selected-low-repair')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_selected_low, coordinator, body.copy(), job['id'])
+            return job
+
+    def _perform_selected_low(self, coordinator, body, job_id):
+        error = None
+        try:
+            from delivery.selected_low_repairs import SelectedLowRepairs
+            review = SelectedLowRepairs(coordinator)
+            if body['action'] == 'prepare-selected-low-review':
+                review.prepare(body['candidate'], body['finding_indices'])
+            elif body['action'] == 'prepare-selected-low-capacity':
+                review.prepare_capacity(body['repair_hash'], body['candidate'])
+            else:
+                review.request(body['repair_hash'], body['candidate'], body['actor'])
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'The selected-finding action stopped. Review its current exact candidate and saved review.'
+        except Exception:
+            error = 'The selected-finding action stopped unexpectedly. Inspect its saved review before retrying.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
+    def submit_guided_verification(self, project_id, run_id, body):
+        action = body.get('action')
+        fields = {'save-test-draft': {'action', 'candidate', 'draft'},
+                  'finish-testing': {'action', 'candidate', 'draft_hash'}}
+        if (action not in fields or set(body) != fields[action]
+                or not isinstance(body.get('candidate'), str)
+                or (action == 'finish-testing' and (not isinstance(body.get('draft_hash'), str) or len(body['draft_hash']) != 64))):
+            raise WorkError('Unknown guided testing action or unsupported fields.')
+        from delivery.guided_verification import clean_draft
+        if action == 'save-test-draft':
+            clean_draft(body['draft'])
+        if self.previews is None:
+            raise WorkError('Managed previews are unavailable in this dashboard.')
+        coordinator = self.coordinator(project_id, run_id, execute=False)
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_guided_verification, coordinator, project_id, body.copy(), job['id'])
+            return job
+
+    def _perform_guided_verification(self, coordinator, project_id, body, job_id):
+        error = None
+        try:
+            from delivery.guided_verification import GuidedVerification
+            guided = GuidedVerification(coordinator, self.previews, project_id)
+            if body['action'] == 'save-test-draft':
+                guided.save_draft(body['candidate'], body['draft'])
+            else:
+                guided.finish(body['candidate'], body['draft_hash'])
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'Guided testing did not finish. Your saved notes remain available; review the current version and capture before retrying.'
+        except Exception:
+            error = 'Guided testing stopped unexpectedly. Your saved notes remain available; no AI or acceptance action was started.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
     def submit_review_preview(self, project_id, run_id, body):
         fields = {'review-preview-start': {'action', 'candidate'},
                   'review-preview-stop': {'action', 'candidate'},
@@ -1297,6 +1384,10 @@ class Dashboard:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') in {'prepare-selected-low-review', 'prepare-selected-low-capacity', 'request-selected-low-repair'}:
+            return self.submit_selected_low(project_id, run_id, body)
+        if body.get('action') in {'save-test-draft', 'finish-testing'}:
+            return self.submit_guided_verification(project_id, run_id, body)
         if body.get('action') in {'review-preview-start', 'review-preview-stop', 'review-preview-restart',
                                  'prepare-phone-preview', 'enable-phone-preview', 'disable-phone-preview'}:
             return self.submit_review_preview(project_id, run_id, body)
@@ -1710,7 +1801,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/pr_feedback.js": ("pr_feedback.js", "text/javascript"),
                       "/journey.css": ("journey.css", "text/css"),
                       "/project_delivery.css": ("project_delivery.css", "text/css"),
-                  "/review_preview.js": ("review_preview.js", "text/javascript"),
+                  "/guided_verification.js": ("guided_verification.js", "text/javascript"),
+            "/guided_verification.css": ("guided_verification.css", "text/css"),
+            "/review_preview.js": ("review_preview.js", "text/javascript"),
             "/review_preview.css": ("review_preview.css", "text/css"),
             "/qa_recovery.js": ("qa_recovery.js", "text/javascript"),
                   "/qa_recovery.css": ("qa_recovery.css", "text/css"),

@@ -26,6 +26,15 @@ class QACorrections:
                 and report.get('verdict') == 'changes_requested'
                 and (failed or material) and bool(report.get('findings')))
 
+    @staticmethod
+    def _selected_low_applicable(state):
+        report = state.get('reports', {}).get('qa') or {}
+        return (state.get('status') == 'blocked' and state.get('phase') == 'qa'
+                and state.get('blocked_kind') == 'prerequisite' and not state.get('inflight')
+                and report.get('verdict') == 'changes_requested'
+                and any(item.get('severity') == 'low' and str(item.get('description', '')).strip()
+                        for item in report.get('findings', []) if isinstance(item, dict)))
+
     def _capacity_reason(self, state):
         limits = self.work.effective_limits(state)
         if state['fix_rounds'] >= limits['fix_limit']:
@@ -34,8 +43,8 @@ class QACorrections:
             return 'Keep at least two approved AI steps for an engineer correction and independent QA. Review capacity separately.'
         return None
 
-    def _review(self, state, *, require_capacity=True):
-        if not self.applicable(state):
+    def _review(self, state, *, require_capacity=True, selected_low=False):
+        if not self.applicable(state) and not (selected_low and self._selected_low_applicable(state)):
             raise WorkError('Current QA must request changes with an observed failed criterion or material source findings before requesting corrections.')
         self.work._assert_source(state)
         approval = state.get('approval') or {}
@@ -116,7 +125,7 @@ class QACorrections:
                 actionable.append(finding)
         if not actionable:
             raise WorkError('QA has no actionable finding in existing project source. Missing evidence alone cannot request a code fix.')
-        if (not any(item['verdict'] == 'fail' for item in report['acceptance'])
+        if (not selected_low and not any(item['verdict'] == 'fail' for item in report['acceptance'])
                 and not any(item.get('severity') in {'medium', 'high', 'critical'} for item in actionable)):
             raise WorkError('A material correction needs a safe existing source finding; unrelated low observations cannot make an unsafe material path actionable.')
         reason = self._capacity_reason(state)

@@ -1,5 +1,7 @@
 # Fresh technical checks precede app testing
 
+**Updated interface:** [Test & verify](guided-test-verify.md) now guides this ordering. Drafts stay editable during preview; the combined finish action captures proof before stopping. The lock and current-version technical gates described below remain enforced.
+
 After the Jul-quiz source repair, the current candidate was different from the prior technical receipt. The operator started a new preview and enabled phone testing, then could not enter event observations. The latest Prepare technical checks action had failed because that preview held the project execution lock. The old next-action logic prioritized starting previews over refreshing technical proof, and a generic preview hint concealed the reason the fields were disabled.
 
 The dashboard now orders the recovery steps explicitly:

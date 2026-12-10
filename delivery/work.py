@@ -974,6 +974,10 @@ class Coordinator:
         if state.get('qa_disposition'):
             from delivery.qa_dispositions import QADispositions
             context['reviewed_low_findings'] = QADispositions(self).context(state)
+        if role == 'engineer' and state.get('selected_low_repair_active'):
+            from delivery.selected_low_repairs import SelectedLowRepairs
+            selected = SelectedLowRepairs(self).context(state)
+            context['explicit_selected_low_repair'] = selected
         if role == 'engineer':
             from delivery.quiz_verification import QuizVerification
             if QuizVerification(self).view().get('supported'):
@@ -1369,6 +1373,15 @@ class Coordinator:
                     state.update(status="ready", phase="qa", inflight=None)
                     self.save(state, "checks.passed", {"candidate": state["expected_fingerprint"]})
             elif phase == "qa":
+                if state.get('selected_low_pause_after_engineer'):
+                    from delivery.selected_low_repairs import SelectedLowRepairs
+                    try:
+                        SelectedLowRepairs(self).verify_result(state)
+                    except (WorkError, OSError, ValueError, KeyError) as error:
+                        return self._block(state, str(error), 'handoff')
+                    state.pop('selected_low_pause_after_engineer', None)
+                    state['selected_low_repair_completed'] = state.pop('selected_low_repair_active', None)
+                    return self._block(state, 'The selected-repair engineer step and frozen checks finished. Verify this candidate, record any required firsthand observations, then explicitly send it to independent QA. Prior proof and acceptance are not reused.', 'prerequisite')
                 from delivery.host_verification import HostVerification
                 if state.get('browser_failure_pending'):
                     from delivery.browser_verification import failure_evidence

@@ -28,7 +28,7 @@ def _stable(value):
 def _bounded(value):
     # Reserve room for observations even when approved criterion text is long.
     sections, truncated = [], False
-    for key, budget in (('coverage', 5000), ('observations', 11000), ('host_observations', 2500), ('user_reported_event_observations', 4500)):
+    for key, budget in (('guided_preview_observations', 7000), ('coverage', 3500), ('observations', 6500), ('host_observations', 1800), ('user_reported_event_observations', 4800)):
         data = json.dumps(value.get(key, []), ensure_ascii=False).encode()
         cut = len(data) > budget
         truncated |= cut
@@ -79,8 +79,13 @@ def snapshot(work, state):
 
     from delivery.event_observations import EventObservations
     event_context = None if state.get('browser_failure_review_active') else EventObservations(work).context(state)
-    human = [{key: value for key, value in item.items() if key in {'check_id', 'criterion', 'environment_url', 'observation', 'evidence_reference'}}
+    human = [{key: value for key, value in item.items() if key in {'check_id', 'criterion', 'environment_url', 'observation', 'evidence_reference', 'guided_machine_proof', 'guided_test_details'}}
              for item in (event_context or {}).get('observations', [])]
+    # Keep fixed actual-preview proof before variable-length freeform notes.
+    guided = [{'check_id': item['check_id'], 'criterion_id': item['criterion'][:16],
+               'environment_url': item['environment_url'], 'guided_machine_proof': item['guided_machine_proof'],
+               'guided_test_details': item.get('guided_test_details')}
+              for item in human if item.get('guided_machine_proof')]
     cases = {item['id']: item for item in (plan or {}).get('cases', [])}
     coverage = (plan or {}).get('coverage')
     declared = {item['criterion']: item for item in coverage or []}
@@ -117,7 +122,7 @@ def snapshot(work, state):
     key = digest(dict(base, evidence=content([])))
     return {'candidate': state['expected_fingerprint'], 'key': key, 'by_criterion': by_criterion,
             'coverage': entries, 'has_mapping': coverage is not None, 'has_host': bool(state.get('host_verification_receipt')),
-            'context': _bounded({'coverage': entries, 'observations': observed, 'host_observations': observations, 'user_reported_event_observations': human})}
+            'context': _bounded({'coverage': entries, 'observations': observed, 'host_observations': observations, 'user_reported_event_observations': human, 'guided_preview_observations': guided})}
 
 
 def blocked_criteria(report):

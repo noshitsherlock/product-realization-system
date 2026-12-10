@@ -26,6 +26,8 @@ def review_interface(target, run_id):
 
 
 def private_ipv4(address):
+    if not isinstance(address, str):
+        return False
     try:
         value = ipaddress.IPv4Address(address)
     except (ValueError, TypeError):

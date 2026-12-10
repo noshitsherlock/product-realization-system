@@ -1,5 +1,7 @@
 # Test a candidate from the dashboard
 
+For Jul-quiz, follow [the guided Test & verify journey](guided-test-verify.md). Its combined **Finish testing and save observations** action replaces the older separate stop-and-record sequence described in historical QA evidence.
+
 Jul-quiz needs real phone and projector observations before QA can accept it. You can now start an eligible review copy before acceptance, without opening a terminal. The original source, data, AI allowance and acceptance record stay separate from the preview.
 
 ## Open the app on your Mac
@@ -23,7 +25,7 @@ Same Wi-Fi works when a service is listening on your Mac’s network address. `1
 4. Enter your name, confirm the effects, and choose **Enable phone testing**. This separately authorized action restarts the isolated test copy and clears its test answers/participants so the QR uses the reviewed address.
 5. Once ready, open the host screen on your Mac. On the phone, scan its QR or enter the displayed **Phone join address**. Confirm that the Swedish name-entry page opens and try joining.
 6. To test multiple phone participants, use separate phones or browser profiles. The host can start the quiz after at least two participants join.
-7. When finished, choose **Stop phone access and app**. The app and its participant gateway are owned by this dashboard; a restart never silently reopens network access.
+7. When finished with Jul-quiz, open **Record your test** and choose **Finish testing and save observations**. For an emergency stop, choose **Stop phone access and app**; a stopped session cannot later supply a live capture. The app and its participant gateway are owned by this dashboard; a restart never silently reopens network access.
 
 Only the selected participant service is shared on the LAN. The dashboard and host pages/actions remain local. The gateway cannot serve arbitrary project files, proxy other destinations or expose host claim/recovery/control routes. No public tunnel, router configuration or internet deployment is created.
 
@@ -31,11 +33,7 @@ If the phone cannot connect, check the selected interface and exact URL, same Wi
 
 ## Finish event verification
 
-Put the host screen on the intended projector and inspect the QR, join link and counts from the expected viewing distance. Confirm the approved Forefront reference/palette with the organizer.
-
-Under **Your event checks**, enter your name and write notes about observations you personally performed for this candidate and environment. Choose **Stop test app to record observations** before saving them; the preview holds the project execution lock while running. Your typed notes stay in the dashboard when it stops. Use the actual phone join URL. The phone and projector records are explicitly user-reported; preview readiness does not fill them in or pass acceptance. **Continue to QA** becomes available only when the required observations are ready. QA and candidate acceptance remain separate explicit steps.
-
-The testing controls and preparation/review actions spend no AI steps. Continuing to independent QA uses the existing approved allowance.
+Use [Record your test](guided-test-verify.md#3-record-your-test) while the app runs. Draft notes remain editable. Confirm only firsthand phone/display observations, then choose **Finish testing and save observations** to capture the actual link/QR before teardown. Save the phone test alone if the office display is unavailable; that display check remains pending. **Send this version to QA** requires all required proof and uses the existing approved allowance. Acceptance stays separate.
 
 See [QA recovery](jul-quiz-qa-recovery.md), [implementation QA](dashboard-review-preview-qa.md) and [the Vercel deployment prerequisite](jul-quiz-vercel-readiness.md).
 

@@ -8,6 +8,7 @@ function nextStepNavigationLabel(item) {
 }
 
 function guidanceNavigationLabel(guide, run) {
+  if(typeof guidedTestingVisible==="function"&&guidedTestingVisible(run)&&run.status!=="accepted")return guidedNavigationLabel(run);
   if (guide?.target === "qa-recovery") {
     return {"stop-preview-for-checks":"Stop app before technical checks","technical-checks":"Review technical checks","preview":"Test the app","phone":"Set up phone testing","event":"Record event checks"}[qaRecoveryNextStep(run)] || "Resolve QA blockers";
   }

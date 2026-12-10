@@ -1,5 +1,8 @@
 # Recovering a Jul-quiz QA checkpoint
 
+**Current operator flow:** use [Test & verify](guided-test-verify.md), with one mounted workspace for version checks, app testing, editable drafts, combined finish/save and explicit QA. The sections below document the earlier recovery implementation and its history; do not follow the old separate stop-and-record order.
+
+
 Open the project and its task, then choose **Test the app** or **Resolve QA blockers**. Use the [dashboard testing walkthrough](dashboard-review-preview.md) to start the candidate and separately enable same-Wi-Fi participant access. The next-action button opens app testing, phone setup or the first missing event observation according to the current preview state. **Continue to QA** stays disabled until both required observations are recorded. This keeps the original scope and acceptance criteria; preparing evidence does not approve the candidate.
 
 1. If a repair needs more AI capacity, prepare and review an exact allowance. The number is a cumulative ceiling, including earlier steps. Approving it starts no AI work. **Start reviewed repair** is a separate action.

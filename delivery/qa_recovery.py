@@ -23,6 +23,10 @@ class QARecovery:
         return review, limits
 
     def capacity_pending(self, state):
+        records = state.get('extensions', [])
+        if records and records[-1]['proposal'].get('next_action', {}).get('correction_mode') == 'selected_low':
+            from delivery.selected_low_repairs import SelectedLowRepairs
+            return SelectedLowRepairs(self.work).capacity_pending(state)
         review, _ = self._capacity_basis(state)
         records = state.get('extensions', [])
         if not records or records[-1]['approval'] is not None:

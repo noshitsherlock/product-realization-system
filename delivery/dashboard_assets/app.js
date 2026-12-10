@@ -394,6 +394,10 @@ function followTaskGuidance() {
   if (!refs) return;
   if (target === "project") { showProjectOverview(); return; }
   if (target === "profile") { openProfile(); return; }
+  if(typeof guidedTestingVisible==="function"&&guidedTestingVisible(run)&&run.status!=="accepted"){
+    refs.tabs.select("overview");refs.guided.selected=run.status==="running"||run.status==="awaiting_acceptance"?"qa":run.guided_verification.stage;
+    renderGuidedVerification(refs.guided,run);revealSection(refs.guided.sections.get(refs.guided.selected));return;
+  }
   refs.tabs.select(target === "activity" ? "activity" : target === "verification" ? "verification" : "overview");
   if (target === "qa-recovery") {
     const recovery=refs.qaRecovery, step=qaRecoveryNextStep(run);
@@ -486,6 +490,7 @@ function buildDetail() {
   const candidate = section("Candidate"); const candidateText = node("code", "identifier"); candidate.append(candidateText);
   history.append(route, budgets, checks, candidate);
   const qaRecovery = typeof buildQARecovery === "function" ? buildQARecovery() : { panel: node("div") };
+  const guided = typeof buildGuidedVerification === "function" ? buildGuidedVerification() : {panel:node("div")};
   const evidence = typeof buildVerificationNeeds === "function" ? buildVerificationNeeds() : { panel: node("div") };
   const secondary = node("details", "detail-section evidence-secondary"); secondary.hidden = true; secondary.append(node("summary", "", "Budget and closing"));
   const closure = typeof buildRunClosure === "function" ? buildRunClosure() : { panel: node("div") };
@@ -494,11 +499,11 @@ function buildDetail() {
   const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
   // Decision form sits right under the status area; reference material follows.
   const taskContext = node("details", "detail-section run-task-context"); taskContext.append(node("summary", "", "Task context and implementation plan"), problem, outcome, plan);
-  const review = node("div", "run-review"); review.append(qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
+  const review = node("div", "run-review"); review.append(guided.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
 
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { qaRecovery, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
+  state.refs = { guided, qaRecovery, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -678,7 +683,14 @@ function renderDetail(run) {
   if (run.extension) setText(refs.extensionText, JSON.stringify(run.extension, null, 2));
   refs.plan.hidden = !run.scope.plan; setText(refs.planText, run.scope.plan || "");
   renderForm(run);
-  if (typeof renderQARecovery === "function") renderQARecovery(refs.qaRecovery, run);
+  const guidedVisible=typeof guidedTestingVisible==="function"&&guidedTestingVisible(run);
+  if(guidedVisible){
+    renderGuidedVerification(refs.guided,run);refs.qaRecovery.panel.hidden=true;
+    for(const element of [refs.evidence.panel,refs.secondary,refs.closure.panel,refs.reliability,refs.browserCheck.panel,refs.hostCheck.panel,refs.activityBrowserCheck.panel,refs.activityCheck.panel,refs.form,refs.reason,refs.extension,refs.scope,refs.criteria])element.hidden=true;
+  }else{
+    refs.guided.panel.hidden=true;
+    if(typeof renderQARecovery==="function")renderQARecovery(refs.qaRecovery,run);
+  }
 }
 async function selectProject(id) {
   $("github-updates").disabled = true;
@@ -716,6 +728,7 @@ function renderJob() {
   refreshJobNotice();
   if (typeof updateProjectDeliveryButtons === "function") updateProjectDeliveryButtons();
   if (!job) return;
+  if(["save-test-draft","finish-testing"].includes(job.action)&&state.project===job.project_id&&state.run===job.run_id){setNotice("job-notice","");return;}
   if (job.action === "revise-scope") {
     const current = state.view === "project" && state.selection === "run" && state.project === job.project_id && state.run === job.run_id;
     const message = job.status === "running" ? "The product lead is preparing a revised scope. Building waits for your next approval."
@@ -1480,7 +1493,7 @@ function buildHostVerification() {
   const effects = node("details", "host-check-effects"); effects.append(node("summary", "", "What this check will do")); const effectList = node("ul"); const identity = node("p", "mono wrap-anywhere"); effects.append(effectList, identity);
   const evidence = node("div", "host-check-evidence"); const controls = node("div", "host-check-controls"); const error = node("p", "form-error"); error.setAttribute("role", "alert"); error.hidden = true;
   const refs = { panel, title, description, status, feedback, instruction, details, checks, help, actorLabel, actor, effects, effectList, identity, evidence, controls, error, run: null };
-  actor.addEventListener("input", () => { if (!refs.run) return; const key = `${state.project}/${refs.run.id}`; state.verificationActors.set(key, actor.value); for (const other of [state.refs?.hostCheck, state.refs?.activityCheck]) if (other && other !== refs) other.actor.value = actor.value; });
+  actor.addEventListener("input", () => { if (!refs.run) return; const key = `${state.project}/${refs.run.id}`; state.verificationActors.set(key, actor.value); for (const other of [state.refs?.hostCheck, state.refs?.activityCheck, state.refs?.guided?.technical]) if (other && other !== refs) other.actor.value = actor.value; });
   panel.append(description, status, feedback, instruction, details, checks, help, actorLabel, controls, error, evidence, effects);
   return refs;
 }
@@ -1539,12 +1552,12 @@ async function submitHostVerification(refs, action) {
   } else if (action === "continue-verified") body = { action, receipt_hash: check.receipt_hash };
   else body = { action: "verification-step", attempt_id: check.attempt_id, step: progress.step || check.step || "", operation: action };
   state.verificationBusy = true; state.verificationErrors.delete(key);
-  for (const component of [state.refs?.hostCheck, state.refs?.activityCheck]) if (component) renderHostVerification(component, run);
+  for (const component of [state.refs?.hostCheck, state.refs?.activityCheck, state.refs?.guided?.technical]) if (component) renderHostVerification(component, run);
   try { const response = await api(runPath(run.id, project) + "/actions", body); if (response.job) { state.job = response.job; renderJob(); } }
   catch (failure) { state.verificationErrors.set(key, failure.message); }
   finally {
     state.verificationBusy = false;
-    if (state.project === project && state.run === run.id && state.selection === "run") for (const component of [state.refs?.hostCheck, state.refs?.activityCheck]) if (component) renderHostVerification(component, component.run);
+    if (state.project === project && state.run === run.id && state.selection === "run") for (const component of [state.refs?.hostCheck, state.refs?.activityCheck, state.refs?.guided?.technical]) if (component) renderHostVerification(component, component.run);
     await poll();
   }
 }

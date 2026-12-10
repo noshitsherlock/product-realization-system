@@ -97,7 +97,7 @@ class ReviewBackendTests(unittest.TestCase):
             self.assertEqual(case.work.state_path.read_bytes(), before)
 
     def test_private_interfaces_have_no_public_loopback_or_special_range(self):
-        for address in ('127.0.0.1', '0.0.0.0', '169.254.1.1', '8.8.8.8', '224.0.0.1', '::1', None, '192.168.1.2:4000'):
+        for address in ('127.0.0.1', '0.0.0.0', '169.254.1.1', '8.8.8.8', '224.0.0.1', '::1', None, '192.168.1.2:4000', 3232235777, True, '192.168.01.2'):
             self.assertFalse(private_ipv4(address), address)
         for address in ('10.0.0.1', '172.16.0.1', '172.31.255.254', '192.168.1.2'):
             self.assertTrue(private_ipv4(address), address)

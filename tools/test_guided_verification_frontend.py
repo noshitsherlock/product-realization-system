@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Independent actual-dashboard UI journey; all browser POSTs are intercepted."""
+from __future__ import annotations
+
+import copy
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+import unittest
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
+from delivery.browser_toolkit import browser_root, toolkit_status
+from delivery.work import WorkError, source_fingerprint
+import test_guided_verification_independent as fixtures
+
+
+def wait_js(page, expression, timeout=10):
+    # Keep the actual dashboard CSP. Playwright's wait_for_function compiles a
+    # Function inside the page; direct automation evaluation does not need it.
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        try:
+            if page.evaluate('() => (' + expression + ')'): return
+        except Exception as error:
+            last = error
+        time.sleep(.025)
+    raise AssertionError(f'UI condition timed out: {expression}; {last}')
+
+
+@unittest.skipUnless(toolkit_status()['available'], 'Managed browser toolkit unavailable in this interpreter.')
+class GuidedFrontendIndependentTests(unittest.TestCase):
+    def build(self):
+        suite = fixtures.GuidedIndependentTests()
+        case, host, event, receipt, owner, manager, record, helper = suite.build(dashboard=True)
+        self.addCleanup(suite.doCleanups)
+        case.server.dashboard.previews = manager
+        initial = copy.deepcopy(case.detail())
+        original_stop = manager.stop.side_effect
+        saved = owner.save_draft(record['candidate'], suite.notes())
+        manager.stop.side_effect = WorkError('Synthetic interrupted stop; no real process exists.')
+        with self.assertRaises(WorkError): owner.finish(record['candidate'], saved['draft_hash'])
+        frozen = copy.deepcopy(case.detail())
+        manager.stop.side_effect = original_stop
+        phone_notes = suite.notes(display_confirmed=False, display_observation='')
+        phone_notes['details'].update(display_name='', viewing_distance='', palette_reference='',
+                                      readable_qr=False, readable_link=False, readable_counts=False)
+        owner.save_draft(record['candidate'], phone_notes)
+        saved = owner.save_draft(record['candidate'], phone_notes)
+        owner.finish(record['candidate'], saved['draft_hash'])
+        phone = copy.deepcopy(case.detail())
+        record.update(preview_id='synthetic-office-preview', status='ready')
+        manager.active.return_value = True
+        owner.save_draft(record['candidate'], suite.notes(phone_confirmed=False, display_confirmed=False))
+        display_notes = suite.notes(phone_confirmed=False, phone_observation='')
+        display_notes['details'].update(phone_opened_url=False, phone_swedish_entry=False)
+        saved = owner.save_draft(record['candidate'], display_notes)
+        owner.finish(record['candidate'], saved['draft_hash'])
+        ready = copy.deepcopy(case.detail())
+        # All underlying reports are explicit synthetic fixtures created before
+        # browser testing. No browser action reaches the coordinator.
+        return case, suite, initial, frozen, phone, ready
+
+    def test_desktop_and_narrow_complete_guided_journey(self):
+        from playwright.sync_api import sync_playwright
+        installation = json.loads((browser_root() / 'installation.json').read_text())
+        failures, checks = [], []
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=installation['executable'])
+            for width in [1440, 320]:
+                with self.subTest(width=width):
+                    case, suite, initial, frozen, phone, ready = self.build()
+                    source = source_fingerprint(case.target)
+                    state_bytes = case.work.state_path.read_bytes()
+                    role_calls = list(case.executor.calls)
+                    fixture = {'run': copy.deepcopy(initial), 'job': None, 'job_polls': 0,
+                               'fail_save': False, 'hold_save': False, 'posts': [], 'external': []}
+                    context = browser.new_context(viewport={'width': width, 'height': 900}, reduced_motion='reduce')
+                    page = context.new_page()
+                    page_errors = []
+                    page.on('pageerror', lambda error: page_errors.append(str(error)))
+                    prefix = '/api/projects/project-1/runs/feature-1'
+                    def complete_save(body):
+                        view = fixture['run']['guided_verification']
+                        view.update(draft=copy.deepcopy(body['draft']), draft_hash='d' * 64,
+                                    draft_context_current=True,
+                                    can_finish=bool(body['draft'].get('actor') and
+                                                    (body['draft'].get('phone_confirmed') or body['draft'].get('display_confirmed'))))
+                    def route(request_route):
+                        request = request_route.request
+                        path = urlsplit(request.url).path
+                        if urlsplit(request.url).hostname != '127.0.0.1':
+                            fixture['external'].append(request.url); request_route.abort(); return
+                        if request.method == 'POST':
+                            body = request.post_data_json
+                            fixture['posts'].append(copy.deepcopy(body))
+                            action = body.get('action')
+                            if action == 'save-test-draft' and fixture['fail_save']:
+                                fixture['fail_save'] = False
+                                request_route.fulfill(status=409, json={'error': 'Synthetic draft storage failure; notes kept.'}); return
+                            if action == 'save-test-draft': complete_save(body)
+                            fixture['job_polls'] = 0
+                            fixture['job'] = {'id': 'synthetic-ui-job', 'project_id': 'project-1', 'run_id': 'feature-1',
+                                              'action': action, 'status': 'running', 'error': None}
+                            if action == 'continue-verified':
+                                fixture['run'].update(status='running', phase='qa')
+                            request_route.fulfill(status=202, json={'job': fixture['job']}); return
+                        if path == prefix:
+                            request_route.fulfill(status=200, json={'run': fixture['run']}); return
+                        if path == '/api/job':
+                            job = fixture['job']
+                            if job and job['status'] == 'running' and job['action'] != 'continue-verified':
+                                fixture['job_polls'] += 1
+                                if not fixture['hold_save'] and fixture['job_polls'] >= 2:
+                                    if job['action'] == 'finish-testing': fixture['run'] = copy.deepcopy(phone)
+                                    job['status'] = 'completed'
+                            request_route.fulfill(status=200, json={'job': job}); return
+                        request_route.continue_()
+                    context.route('**/*', route)
+                    def check(name, condition):
+                        checks.append({'width': width, 'check': name, 'passed': bool(condition)})
+                        if not condition: failures.append(f'{width}px: {name}')
+                    try:
+                        page.goto(case.server.launch_url)
+                        wait_js(page, "typeof selectProject === 'function' && state.projects.length > 0")
+                        page.evaluate("async () => { await selectProject('project-1'); await selectRun('feature-1'); }")
+                        page.locator('.guided-verification').wait_for(state='visible')
+                        page.locator('.guided-step').filter(has_text='Record your test').click()
+                        actor = page.get_by_label('Your name for this test', exact=True)
+                        notes = page.get_by_label('Phone-test notes (optional)', exact=True)
+                        fixture['hold_save'] = True
+                        actor.fill('Synthetic independent observer')
+                        wait_js(page, "state.refs.guided.saving === true")
+                        actor.focus()
+                        page.evaluate("async () => { await poll(); }")
+                        check('actor remains editable and focused during draft autosave', actor.is_enabled() and actor.evaluate('(el) => document.activeElement === el'))
+                        fixture['hold_save'] = False
+                        wait_js(page, "state.refs.guided.saving === false && !state.refs.guided.dirty")
+                        notes.fill('Synthetic UI fixture notes; no actual phone has been used by this automated browser.')
+                        wait_js(page, "!state.refs.guided.dirty && !!state.refs.guided.draftHash")
+                        notes.evaluate('(el) => { window.savedNotesNode=el; el.focus(); el.setSelectionRange(10,18); }')
+                        page.evaluate("window.scrollTo(0, document.querySelector('.guided-record-form').getBoundingClientRect().top + window.scrollY - 120)")
+                        before = notes.evaluate('(el) => ({top:el.getBoundingClientRect().top, y:window.scrollY, start:el.selectionStart,end:el.selectionEnd})')
+                        page.evaluate("async () => { await poll(); }")
+                        after = notes.evaluate('(el) => ({same:el===window.savedNotesNode,focus:document.activeElement===el,top:el.getBoundingClientRect().top,y:window.scrollY,start:el.selectionStart,end:el.selectionEnd})')
+                        check('poll preserves input DOM focus selection and scroll', after['same'] and after['focus'] and after['start']==before['start'] and after['end']==before['end'] and abs(after['y']-before['y'])<=2 and abs(after['top']-before['top'])<=2)
+                        artifacts = ROOT / '.git/operator-preflight/guided-test-verify-001'
+                        artifacts.mkdir(parents=True, exist_ok=True)
+                        page.screenshot(path=str(artifacts / f'independent-record-{width}.png'))
+                        fixture['fail_save'] = True
+                        text = 'Synthetic unsaved UI notes survive storage failure and an explicit retry.'
+                        notes.fill(text)
+                        wait_js(page, "!!state.refs.guided.failure")
+                        page.evaluate("async () => { await poll(); }")
+                        check('failed autosave retains editable notes and shows error', notes.input_value()==text and notes.is_enabled() and 'Synthetic draft storage failure' in page.locator('.guided-verification').inner_text())
+                        page.get_by_role('button', name='Save draft', exact=True).click()
+                        wait_js(page, "!state.refs.guided.dirty && !state.refs.guided.failure")
+                        page.get_by_role('checkbox', name=re.compile('I personally opened this exact link')).check()
+                        wait_js(page, "!state.refs.guided.dirty && state.refs.guided.run.guided_verification.can_finish")
+                        finish = page.get_by_role('button', name='Finish testing and save observations', exact=True)
+                        finish.click()
+                        check('finish immediately acknowledges and disables duplicate action', finish.is_disabled() and bool(page.locator('.guided-status').inner_text()))
+                        wait_js(page, "state.refs.guided.run.guided_verification.finish.status === 'completed'")
+                        check('phone-only finish leaves office display and QA pending', not fixture['run']['guided_verification']['can_send_qa'] and 'projector-brand' in fixture['run']['guided_verification']['pending_checks'] and page.locator('.guided-saved-observation').filter(has_text='Phone test').is_visible() and page.evaluate('state.refs.guided.send.disabled') and any(post['action']=='finish-testing' for post in fixture['posts']) and not any(post['action']=='continue-verified' for post in fixture['posts']))
+                        fixture['run'] = copy.deepcopy(frozen); fixture['job'] = None
+                        page.evaluate("async () => { await poll(); }")
+                        page.locator('.guided-step').filter(has_text='Record your test').click()
+                        check('frozen interrupted finish locks draft and offers explicit retry', notes.is_disabled() and page.get_by_role('button', name=re.compile('Use (the )?current app palette as my reference')).is_disabled() and page.get_by_role('button', name='Retry finishing this test', exact=True).is_visible())
+                        fixture['run'] = copy.deepcopy(ready)
+                        page.evaluate("async () => { await poll(); }")
+                        page.locator('.guided-step').filter(has_text='Send to QA').click()
+                        send = page.get_by_role('button', name='Send this version to QA', exact=True)
+                        wait_js(page, '!state.refs.guided.pending && state.refs.guided.run.guided_verification.can_send_qa && !state.refs.guided.send.disabled')
+                        check('QA readiness requires explicit separate action', send.is_enabled() and not any(post['action']=='continue-verified' for post in fixture['posts']))
+                        send.click()
+                        wait_js(page, "state.refs.guided.run.status === 'running'")
+                        check('running QA shows real busy state and prevents repeat', 'Independent QA is working' in page.locator('.guided-status').inner_text() and not send.is_visible())
+                        fixture['run'].update(status='awaiting_acceptance', phase='handoff')
+                        fixture['run']['guided_verification']['can_save_draft'] = False
+                        fixture['job']['status'] = 'completed'
+                        page.evaluate("async () => { await poll(); }")
+                        accept = page.locator('.guided-verification').get_by_role('button', name='Review and accept this candidate', exact=True)
+                        check('candidate acceptance remains separate and unchecked', accept.is_visible() and accept.is_disabled() and not any(post['action']=='accept' for post in fixture['posts']))
+                        check('observer name remains editable at candidate acceptance', actor.is_enabled())
+                        page.evaluate('state.refs.guided.acceptConsent.checked = true')
+                        fixture['run'].update(status='blocked', phase='qa', candidate='f' * 64)
+                        fixture['run']['guided_verification'].update(candidate='f' * 64, stage='check', can_send_qa=False)
+                        fixture['job'] = None
+                        page.evaluate("async () => { await poll(); }")
+                        check('candidate change clears acceptance and physical confirmations', page.evaluate('!state.refs.guided.acceptConsent.checked && !state.refs.guided.phoneConfirmed.checked && !state.refs.guided.displayConfirmed.checked'))
+                        fixture['run']['guided_verification'].update(can_save_draft=True, stage='check')
+                        fixture['run']['quiz_verification'] = {'failure_review': {'can_review': True, 'failure_hash': '1' * 64}}
+                        page.evaluate("async () => { await poll(); }")
+                        page.locator('.guided-step').filter(has_text='Check version').click()
+                        diagnostic = page.get_by_role('button', name='Ask QA to review failed checks', exact=True)
+                        consent = page.get_by_role('checkbox', name='Ask QA to review only this recorded technical failure.', exact=True)
+                        check('failed-check diagnostic starts with separate unchecked consent', diagnostic.is_visible() and diagnostic.is_disabled() and not consent.is_checked())
+                        actor.fill('')
+                        consent.check()
+                        diagnostic.click()
+                        check('failed-check diagnostic requires an observer name', not any(post['action']=='review-quiz-failure' for post in fixture['posts']))
+                        actor.fill('Synthetic independent observer')
+                        fixture['run']['quiz_verification']['failure_review']['failure_hash'] = '2' * 64
+                        page.evaluate("async () => { await poll(); }")
+                        check('changed failed-check identity clears diagnostic consent', not consent.is_checked() and diagnostic.is_disabled())
+                        consent.check()
+                        diagnostic.click()
+                        wait_js(page, '!state.refs.guided.pending')
+                        requests = [post for post in fixture['posts'] if post['action']=='review-quiz-failure']
+                        check('diagnostic request uses exact failure candidate and actor once', requests == [{'action':'review-quiz-failure', 'candidate':'f' * 64, 'failure_hash':'2' * 64, 'actor':'Synthetic independent observer'}])
+                        check('no horizontal overflow or JavaScript exception', page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page_errors)
+                        check('all external navigation blocked and no actual role or source mutation', not fixture['external'] and case.executor.calls==role_calls and source_fingerprint(case.target)==source and case.work.state_path.read_bytes()==state_bytes)
+                    finally:
+                        context.close()
+            browser.close()
+        print(json.dumps({'guided_frontend_checks': checks}, sort_keys=True))
+        self.assertEqual(failures, [], '\n'.join(failures))
+
+
+if __name__ == '__main__':
+    if os.environ.get('DELIVERY_REQUIRE_BROWSER') == '1' and not toolkit_status()['available']:
+        raise SystemExit('Managed Chromium is required for this CI browser gate; install it with delivery.browser_toolkit.install_browser().')
+    unittest.main()

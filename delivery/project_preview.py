@@ -190,12 +190,13 @@ class PreviewManager:
                 runtime['review_interface'] = interface
             runtime['review_adapters'] = {name: _hash(_read(CORE / name, 1024 * 1024)) for name in ('adapters/web/preview.py', 'adapters/web/participant_gateway.py')}
         if lan is not None:
-            from adapters.web.participant_gateway import validate_address
+            from delivery.review_preview import private_ipv4
             if purpose != 'review' or runtime.get('review_interface') != 'jul-quiz-v1':
                 raise WorkError('Phone testing requires the trusted Jul-quiz interface.')
-            if set(lan) != {'address', 'port'} or type(lan['port']) is not int or not 1 <= lan['port'] <= 65535:
+            if not isinstance(lan, dict) or set(lan) != {'address', 'port'} or type(lan['port']) is not int or not 1 <= lan['port'] <= 65535:
                 raise WorkError('Invalid reviewed phone listener.')
-            validate_address(lan['address'])
+            if not private_ipv4(lan['address']):
+                raise WorkError('Phone testing requires a canonical private IPv4 address.')
         with self._lock:
             if self._closed:
                 raise WorkError('Preview manager is closing.')
@@ -262,6 +263,11 @@ class PreviewManager:
                 if update.get('status') not in {'preparing', 'starting', 'ready', 'stopping', 'stopped', 'failed'}:
                     raise WorkError('Preview worker returned an invalid state.')
                 with self._lock:
+                    if '_ownership_hash' in update:
+                        identity = update['_ownership_hash']
+                        if not isinstance(identity, str) or not re.fullmatch(r'[a-f0-9]{64}', identity):
+                            raise WorkError('Invalid private preview ownership identity.')
+                        item['ownership_hash'] = identity
                     for key in ('status', 'url', 'host_url', 'participant_url', 'network_enabled', 'error', 'logs'):
                         if key in update:
                             record[key] = update[key]
@@ -296,6 +302,18 @@ class PreviewManager:
                             record.update(status='interrupted', url=None, error='Owned preview cleanup could not be confirmed; inspect local evidence.')
                             self._save(record)
                 process.stdout.close()
+
+    def capture_identity(self, project_id, run_id, candidate, preview_id):
+        with self._lock:
+            item = self._owned.get(project_id)
+            if (not item or item['record'].get('purpose') != 'review'
+                    or item['record']['run_id'] != run_id or item['record']['candidate'] != candidate
+                    or item['record']['preview_id'] != preview_id or item['record']['status'] != 'ready'
+                    or item['record'].get('review_interface') != 'jul-quiz-v1'
+                    or not item.get('ownership_hash') or not item.get('process') or item['process'].poll() is not None):
+                raise WorkError('The exact ready owned quiz preview is unavailable for capture.')
+            return {'record': json.loads(json.dumps(item['record'])), 'runtime': json.loads(json.dumps(item['runtime'])),
+                    'ownership_hash': item['ownership_hash']}
 
     def stop(self, project_id, run_id, candidate):
         with self._lock:

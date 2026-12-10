@@ -12,7 +12,7 @@ from delivery.work import Coordinator, WorkError
 def register_work_parser(subparsers, handler):
     parser = subparsers.add_parser("work", help="real local lead/engineer/QA coordination with saved human gates")
     actions = parser.add_subparsers(dest="work_action", required=True)
-    for action in ("start", "status", "resume", "qa-recovery-status", "prepare-qa-capacity", "review-qa-findings", "defer-qa-findings", "request-qa-corrections", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
+    for action in ("start", "status", "resume", "qa-recovery-status", "prepare-qa-capacity", "review-selected-low-repair", "prepare-selected-low-capacity", "request-selected-low-repair", "review-qa-findings", "defer-qa-findings", "request-qa-corrections", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
                    "verify-register", "verify", "verification-status", "verification-step", "verification-recover", "continue-verified", "record-verification", "handoff-status", "review-commit", "create-commit", "github-status", "review-github", "publish-github", "reconcile-github", "github-sync-status", "github-sync-check", "github-sync-review", "github-sync-update", "github-sync-reconcile", "dependencies-status", "dependencies-prepare", "dependencies-install", "dependencies-record", "dependencies-recover", "close-unaccepted", "retire", "create-follow-up"):
         help_text = {"extend": "prepare a limit-only continuation review; executes nothing",
                      "retire": "close a stopped run that still has capacity, without acceptance; history is kept",
@@ -31,6 +31,15 @@ def register_work_parser(subparsers, handler):
             command.add_argument('--review-hash', required=True)
             command.add_argument('--candidate', required=True)
             command.add_argument('--actor', required=True)
+        if action == 'review-selected-low-repair':
+            command.add_argument('--candidate', required=True)
+            command.add_argument('--finding-index', type=int, action='append', required=True)
+            command.add_argument('--constraints-file', type=Path)
+        if action in {'prepare-selected-low-capacity', 'request-selected-low-repair'}:
+            command.add_argument('--repair-hash', required=True)
+            command.add_argument('--candidate', required=True)
+            if action == 'request-selected-low-repair':
+                command.add_argument('--actor', required=True)
         if action == "request-qa-corrections":
             command.add_argument("--qa-hash", required=True)
             command.add_argument("--candidate", required=True)
@@ -134,6 +143,19 @@ def handle_work(args, executor: ExecutionPort | None) -> int:
     try:
         coordinator = Coordinator(Path(args.target), args.id, executor)
         action = args.work_action
+        if action in {'review-selected-low-repair', 'prepare-selected-low-capacity', 'request-selected-low-repair'}:
+            from delivery.selected_low_repairs import SelectedLowRepairs
+            selected = SelectedLowRepairs(coordinator)
+            if action == 'review-selected-low-repair':
+                from delivery.project_setup import _read
+                constraints = json.loads(_read(args.constraints_file, 65536)) if args.constraints_file else None
+                result = selected.prepare(args.candidate, args.finding_index, constraints)
+            elif action == 'prepare-selected-low-capacity':
+                result = selected.prepare_capacity(args.repair_hash, args.candidate)
+            else:
+                result = selected.request(args.repair_hash, args.candidate, args.actor)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
         if action in {'qa-recovery-status', 'prepare-qa-capacity'}:
             from delivery.qa_recovery import QARecovery
             recovery = QARecovery(coordinator)

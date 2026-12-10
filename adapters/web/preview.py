@@ -227,7 +227,7 @@ def supervise(spec_path):
             if ready:
                 if is_quiz_review:
                     links = {'host_url': f'http://127.0.0.1:{port}/host',
-                             'participant_url': f'http://127.0.0.1:{port}/', 'network_enabled': False}
+                             'participant_url': f'http://127.0.0.1:{port}/', 'network_enabled': False, '_ownership_hash': hashlib.sha256(nonce.encode()).hexdigest()}
                 if lan is not None:
                     from adapters.web.participant_gateway import ParticipantGateway
                     gateway = ParticipantGateway(lan['address'], lan['port'], port, nonce)
