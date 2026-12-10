@@ -1,13 +1,13 @@
 # Independent QA: guided Test & verify
 
-Status: independent framework contracts pass. Actual repaired-product verification and the user's office projector check remain separate.
+Status: independent framework and frontend contracts pass; actual-source capture is separately verified. Product QA/acceptance and the user's office projector check remain separate.
 
 The independent fixtures use disposable repositories, synthetic actors and loopback HTTP only. They do not change the active Jul-quiz run, product source, real event data, AI allowance, acceptance or network permissions.
 
 ## Executed evidence
 
 - `python3 tools/test_guided_verification_independent.py`: **22 tests passed in 20.828 seconds**. Sixteen exercise guided drafts/finish/authority, four independently exercise the explicitly selected low-finding repair gate, and two use real loopback HTTP to verify exact owned process identity.
-- `.venv/bin/python tools/test_guided_verification_backend.py`: **4 tests passed in 4.092 seconds**, with the installed managed Chromium toolkit and no skips. This independently executes the engineer's actual browser helper against its self-contained loopback host/participant/PNG fixture. No dependency installation or external product network is used.
+- `.venv/bin/python tools/test_guided_verification_backend.py`: **5 tests passed in 5.940 seconds**, with the installed managed Chromium toolkit and no skips. This independently executes the engineer's actual browser helper against its self-contained loopback host/participant/PNG fixture, including the exact configured URL in the supported image cachebuster and wrong-query refusal. No local dependency installation or external product network is used.
 - `python3 tools/test_selected_low_repairs.py`: **7 tests passed in 5.076 seconds**. These are additional independent executions of the engineer's disposable selected-repair contracts, not actual product repair evidence.
 
 The independent guided lifecycle tests deliberately mock the preview manager and capture transport. They use actual coordinator checks, canonical technical-helper receipts, durable metadata, independent decoding of a fixed PNG, and real protected dashboard HTTP. This verifies controller sequencing and authority without presenting mocked capture facts as observations of the user's app. The separate managed Chromium run exercises the actual fixed capture helper against a local test server.
@@ -30,7 +30,7 @@ The independent guided lifecycle tests deliberately mock the preview manager and
 
 ## Remaining product and hardware checks
 
-The actual browser fixture is not the actual Jul-quiz candidate. During read-only integration review, the current product host used a query-bearing `#join-qr` image URL, while the new fixed capture contract requires the exact unparameterized QR route. The coordinating engineer was notified to verify the repaired candidate's actual host DOM and QR route after the separately reviewed URL repair; a synthetic helper pass does not establish that integration.
+The synthetic browser fixture is not the actual Jul-quiz candidate. Independent review identified the real host's query-bearing QR image URL; the helper now permits only the fixed owned QR path and one `url` query whose decoded value exactly matches the configured URL. Reviewed the engineer's separate `.git/operator-preflight/guided-test-verify-001/actual-source-capture-smoke.json`: production supervisor/helper against an isolated copy of actual candidate `0b2016b935dd49644a553a3cf74c32f6d3d689734a8ae2dee0bf3551ea566f35` verified ownership, the actual host DOM/cachebuster, exact independently decoded QR, Swedish name-entry controls and owned cleanup. It records unchanged product source/coordinator state and no LAN listener, physical test, human report, QA or acceptance. This reviews the engineer's real-source run; it is not a second independently launched product run.
 
 The user supplied an expected attendance of 100 and said the projector is available later at the office. The number 100 in the independent selected-repair test is frozen fixture guidance, not a measured product load result. No projector result, viewing distance, palette approval or office display evidence is invented. Formal candidate acceptance remains separate.
 
@@ -45,6 +45,12 @@ The user supplied an expected attendance of 100 and said the projector is availa
 - Protected HTTP requires the current session, Origin and exact supported fields. Wrong candidate/receipt/preview identities and changed source/check/helper/artifact data refuse without provider calls or product source edits.
 - Read and polling never replay a pending finish job. Stop remains available for owned stale resources; unknown historical PIDs are never adopted or killed.
 
-## Evidence boundaries
+## Independent frontend evidence and boundaries
 
-The coordinating engineer owns desktop and 320px browser checks for the four stable stages, mounted forms and preserved focus/scroll. Those checks must be reported separately from the independent backend/HTTP contracts. Actual phone and projector observations remain attributed to the user; no expected attendance, viewing distance or hardware result is assumed here.
+Final command: `DELIVERY_REQUIRE_BROWSER=1 .venv/bin/python tools/test_guided_verification_frontend.py` — **34 browser assertions passed across 1440px and 320px in 25.051 seconds** (one combined unittest journey). The actual dashboard assets, CSP and protected local server were used. Every browser POST was intercepted, external requests were refused, and fixture role calls, source and coordinator state stayed unchanged. The journey verifies editable actor/drafts through autosave, failed save and explicit retry, DOM/focus/selection/scroll preservation across polling, immediate duplicate-action prevention, phone-only completion leaving display/QA pending, frozen finish retry, explicit QA readiness/running state, separate unchecked acceptance, editable actor at acceptance and cleared confirmations on candidate change. Actual screenshots were inspected at `.git/operator-preflight/guided-test-verify-001/independent-record-1440.png` and `independent-record-320.png`; no responsive, focus or layout defect was found.
+
+The final failed-check diagnostic case separately verifies initially unchecked consent, a required observer name, clearing consent when the failure hash changes, and exactly one explicit request containing the current failure hash/candidate/actor. That request is intercepted; no real QA step is spent. The fixture explicitly waits until a new polled hash is rendered, rather than confusing an in-flight earlier poll with confirmation carryover.
+
+The dedicated frontend CI step prepares the existing managed Chromium toolkit using `requirements-browser.txt` and the supported installer, with a ten-minute CI-only bound. `DELIVERY_REQUIRE_BROWSER=1` makes missing tooling fail that gate; ordinary developer invocation may explain a skip. No local browser download was performed for QA. CI coverage registration is verified locally; a remote CI run is not claimed.
+
+The coordinator's separate live read-only smoke is recorded in `live-readonly-smoke.json`: actual guided Try stage, editable draft controls, QA disabled pending checks, no browser errors and zero mutations. These actual-source/live observations remain distinct from independent synthetic browser transitions. Actual phone and projector observations remain attributed to the user; no projector, viewing distance or hardware result is assumed here.

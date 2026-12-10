@@ -78,6 +78,9 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                     source = source_fingerprint(case.target)
                     state_bytes = case.work.state_path.read_bytes()
                     role_calls = list(case.executor.calls)
+                    cached_api = {path: case.request(path)[1] for path in [
+                        '/api/projects', '/api/intakes', '/api/projects/project-1/runs',
+                        '/api/projects/project-1/tasks']}
                     fixture = {'run': copy.deepcopy(initial), 'job': None, 'job_polls': 0,
                                'fail_save': False, 'hold_save': False, 'posts': [], 'external': []}
                     context = browser.new_context(viewport={'width': width, 'height': 900}, reduced_motion='reduce')
@@ -120,6 +123,8 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                                     if job['action'] == 'finish-testing': fixture['run'] = copy.deepcopy(phone)
                                     job['status'] = 'completed'
                             request_route.fulfill(status=200, json={'job': job}); return
+                        if path in cached_api:
+                            request_route.fulfill(status=200, json=cached_api[path]); return
                         request_route.continue_()
                     context.route('**/*', route)
                     def check(name, condition):
@@ -207,6 +212,7 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                         actor.fill('Synthetic independent observer')
                         fixture['run']['quiz_verification']['failure_review']['failure_hash'] = '2' * 64
                         page.evaluate("async () => { await poll(); }")
+                        wait_js(page, 'state.refs.guided.diagnostic.dataset.hash === ' + json.dumps('2' * 64))
                         check('changed failed-check identity clears diagnostic consent', not consent.is_checked() and diagnostic.is_disabled())
                         consent.check()
                         diagnostic.click()
