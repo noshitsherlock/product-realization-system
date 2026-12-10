@@ -362,3 +362,5 @@ For the Copy PID live-prerequisite repair, distinguish the earlier synthetic-fix
 Treat each finding as real work to assess. The default remains blocked. An authorized operator can explicitly defer only the exact low findings on an unchanged, fully observed candidate, then request independent QA again. This cannot waive missing evidence, failed criteria, more severe findings or the approved step limit, and it grants no permission to edit extra files. Deferred issues remain in the QA report and handoff. The current review setup is an operator CLI action; see [the exact process](qa-finding-dispositions.md).
 
 For Jul-quiz tasks waiting on incomplete QA evidence, use **Resolve QA blockers** in the dashboard. Allowance approval, source repair, technical checks, firsthand event observations and independent QA are separate actions. See [the recovery guide](jul-quiz-qa-recovery.md).
+
+To test an eligible Python web candidate before acceptance, use **Test the app** in its QA task. Start/Open/Stop stay in the dashboard; Jul-quiz phone testing has a separate exact private-network review. See [the complete Mac/phone/projector walkthrough](dashboard-review-preview.md).

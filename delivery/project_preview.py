@@ -111,9 +111,10 @@ def validate_snapshot(snapshot):
 
 
 class PreviewManager:
-    def __init__(self, state_dir, authorize, max_previews=3):
+    def __init__(self, state_dir, authorize, max_previews=3, authorize_review=None):
         self.directory = Path(os.path.abspath(state_dir))
         self.authorize = authorize
+        self.authorize_review = authorize_review
         self.max_previews = max_previews
         self._lock = threading.RLock()
         self._owned = {}
@@ -167,12 +168,34 @@ class PreviewManager:
             item = self._owned.get(project_id)
             return bool(item and item['record']['status'] in ACTIVE)
 
-    def start(self, project_id, run_id, candidate):
-        snapshot = self.authorize(project_id, run_id, candidate)
+    def _authorize(self, project_id, run_id, candidate, purpose):
+        if purpose == 'accepted':
+            return self.authorize(project_id, run_id, candidate)
+        if purpose != 'review' or self.authorize_review is None:
+            raise WorkError('Candidate review preview authorization is unavailable.')
+        return self.authorize_review(project_id, run_id, candidate)
+
+    def start(self, project_id, run_id, candidate, *, purpose='accepted', lan=None):
+        snapshot = self._authorize(project_id, run_id, candidate, purpose)
         if snapshot.get('candidate') != candidate:
             raise WorkError('The accepted preview candidate changed.')
         validate_snapshot(snapshot)
         runtime = runtime_snapshot(snapshot['target'], verify_tools=True)
+        if purpose == 'review':
+            if runtime['starter_id'] != 'local-web-v1':
+                raise WorkError('Review previews currently support the Python web starter only.')
+            from delivery.review_preview import review_interface
+            interface = review_interface(snapshot['target'], run_id)
+            if interface:
+                runtime['review_interface'] = interface
+            runtime['review_adapters'] = {name: _hash(_read(CORE / name, 1024 * 1024)) for name in ('adapters/web/preview.py', 'adapters/web/participant_gateway.py')}
+        if lan is not None:
+            from adapters.web.participant_gateway import validate_address
+            if purpose != 'review' or runtime.get('review_interface') != 'jul-quiz-v1':
+                raise WorkError('Phone testing requires the trusted Jul-quiz interface.')
+            if set(lan) != {'address', 'port'} or type(lan['port']) is not int or not 1 <= lan['port'] <= 65535:
+                raise WorkError('Invalid reviewed phone listener.')
+            validate_address(lan['address'])
         with self._lock:
             if self._closed:
                 raise WorkError('Preview manager is closing.')
@@ -184,7 +207,7 @@ class PreviewManager:
                       'source_fingerprint': snapshot['source_fingerprint'], 'starter_id': runtime['starter_id'], 'kind': runtime['kind'],
                       'url': None, 'started_at': now(), 'finished_at': None, 'error': None,
                       'logs': {'stdout': '', 'stderr': '', 'truncated': False}, 'supported': True, 'reason': None,
-                      'preview_id': secrets.token_hex(16)}
+                      'preview_id': secrets.token_hex(16), 'purpose': purpose, 'lan': lan, 'review_interface': runtime.get('review_interface')}
             self._save(record)
             item = {'record': record, 'snapshot': snapshot, 'runtime': runtime, 'process': None,
                     'stop': threading.Event(), 'future': None}
@@ -206,13 +229,21 @@ class PreviewManager:
         record, snapshot, runtime = item['record'], item['snapshot'], item['runtime']
         process = None
         try:
-            current = self.authorize(record['project_id'], record['run_id'], record['candidate'])
-            if current != snapshot or runtime_snapshot(snapshot['target'], verify_tools=True) != runtime:
+            current = self._authorize(record['project_id'], record['run_id'], record['candidate'], record.get('purpose', 'accepted'))
+            current_runtime = runtime_snapshot(snapshot['target'], verify_tools=True)
+            if record.get('purpose') == 'review' and runtime.get('review_interface'):
+                from delivery.review_preview import review_interface
+                if review_interface(snapshot['target'], record['run_id']) != runtime['review_interface']:
+                    raise WorkError('The trusted review interface changed.')
+                current_runtime['review_interface'] = runtime['review_interface']
+            if record.get('purpose') == 'review':
+                current_runtime['review_adapters'] = {name: _hash(_read(CORE / name, 1024 * 1024)) for name in ('adapters/web/preview.py', 'adapters/web/participant_gateway.py')}
+            if current != snapshot or current_runtime != runtime:
                 raise WorkError('Accepted source or reviewed runtime changed before preview dispatch.')
             _directory(self.directory, create=True)
             launch = self.directory / ('launch-' + record['preview_id'])
             launch.mkdir(mode=0o700)
-            spec = dict(snapshot, runtime=runtime, core=str(CORE), preview_id=record['preview_id'])
+            spec = dict(snapshot, runtime=runtime, core=str(CORE), preview_id=record['preview_id'], purpose=record.get('purpose', 'accepted'), lan=record.get('lan'))
             spec_path = launch / 'spec.json'
             atomic_json(spec_path, spec)
             # Supervisor is trusted controller code. Candidate code only enters its managed sandbox.
@@ -231,13 +262,13 @@ class PreviewManager:
                 if update.get('status') not in {'preparing', 'starting', 'ready', 'stopping', 'stopped', 'failed'}:
                     raise WorkError('Preview worker returned an invalid state.')
                 with self._lock:
-                    for key in ('status', 'url', 'error', 'logs'):
+                    for key in ('status', 'url', 'host_url', 'participant_url', 'network_enabled', 'error', 'logs'):
                         if key in update:
                             record[key] = update[key]
                     if item['stop'].is_set() and record['status'] not in {'stopped', 'failed'}:
                         record['status'] = 'stopping'
                     if record['status'] != 'ready':
-                        record['url'] = None
+                        record.update(url=None, host_url=None, participant_url=None, network_enabled=False)
                     if record['status'] in {'stopped', 'failed'}:
                         record['finished_at'] = now()
                     self._save(record)
@@ -286,12 +317,12 @@ class PreviewManager:
             raise WorkError('Owned preview shutdown is still uncertain. Inspect it before restarting.') from None
         return self.status(project_id, run_id)
 
-    def restart(self, project_id, run_id, candidate):
+    def restart(self, project_id, run_id, candidate, *, purpose='accepted', lan=None):
         if self.active(project_id):
             result = self.stop(project_id, run_id, candidate)
             if result['status'] != 'stopped':
                 raise WorkError('Previous preview cleanup was not confirmed; restart refused.')
-        return self.start(project_id, run_id, candidate)
+        return self.start(project_id, run_id, candidate, purpose=purpose, lan=lan)
 
     def close(self):
         with self._lock:

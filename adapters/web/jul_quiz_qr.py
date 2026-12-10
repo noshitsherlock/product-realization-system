@@ -1,7 +1,7 @@
 """Independent, deliberately narrow decoder for the reviewed QR fixture.
 
 Reads actual PNG pixels, not the candidate encoder's matrix or payload. Only
-the app's documented version-3, level-L, mask-0 grayscale format is supported;
+the app's documented versions 1–3, level-L, mask-0 grayscale format is supported;
 unsupported symbols fail rather than receiving a guessed payload.
 """
 import struct
@@ -29,17 +29,21 @@ def decode_png(raw):
         offset = end
         if kind == b'IEND':
             break
-    if header != (296, 296, 8, 0, 0, 0, 0):
+    if header not in {(size, size, 8, 0, 0, 0, 0) for size in (232, 264, 296)}:
         raise ValueError('Unsupported QR image geometry or pixel format.')
+    width = header[0]
+    stride, size = width + 1, width // 8 - 8
+    version = (size - 17) // 4
+    word_count, parity_count, max_bytes = {1: (26, 7, 17), 2: (44, 10, 32), 3: (70, 15, 53)}[version]
     decoder = zlib.decompressobj()
-    pixels = decoder.decompress(b''.join(compressed), 296 * 297 + 1)
-    if len(pixels) != 296 * 297 or not decoder.eof or decoder.unconsumed_tail:
+    pixels = decoder.decompress(b''.join(compressed), width * stride + 1)
+    if len(pixels) != width * stride or not decoder.eof or decoder.unconsumed_tail:
         raise ValueError('Unsupported or oversized PNG pixel stream.')
-    if any(pixels[y * 297] != 0 for y in range(296)):
+    if any(pixels[y * stride] != 0 for y in range(width)):
         raise ValueError('Unsupported PNG row filter.')
 
     def dark(x, y):
-        return pixels[(y * 8 + 36) * 297 + x * 8 + 37] == 0
+        return pixels[(y * 8 + 36) * stride + x * 8 + 37] == 0
 
     near = [(8, y) for y in range(6)] + [(8, 7), (8, 8), (7, 8)]
     near += [(x, 8) for x in range(5, -1, -1)]
@@ -47,24 +51,24 @@ def decode_png(raw):
         raise ValueError('Unsupported QR mask or error-correction format.')
 
     def reserved(x, y):
-        return ((x < 9 and y < 9) or (x >= 21 and y < 9)
-                or (x < 9 and y >= 21) or x == 6 or y == 6
-                or (20 <= x <= 24 and 20 <= y <= 24))
+        return ((x < 9 and y < 9) or (x >= size - 8 and y < 9)
+                or (x < 9 and y >= size - 8) or x == 6 or y == 6
+                or (version > 1 and size - 9 <= x <= size - 5 and size - 9 <= y <= size - 5))
 
-    bits, right, upwards = [], 28, True
+    bits, right, upwards = [], size - 1, True
     while right > 0:
         if right == 6:
             right -= 1
-        for y in (range(28, -1, -1) if upwards else range(29)):
+        for y in (range(size - 1, -1, -1) if upwards else range(size)):
             for x in (right, right - 1):
                 if not reserved(x, y):
                     bits.append(str(int(dark(x, y) ^ ((x + y) % 2 == 0))))
         right -= 2
         upwards = not upwards
     stream = ''.join(bits)
-    # Validate the version-3/L single Reed–Solomon block independently. Reading
+    # Validate the versions 1–3/L single Reed–Solomon block independently. Reading
     # plausible payload bits alone is not proof that a QR scanner can decode it.
-    codewords = [int(stream[i:i + 8], 2) for i in range(0, 70 * 8, 8)]
+    codewords = [int(stream[i:i + 8], 2) for i in range(0, word_count * 8, 8)]
     exponent, logarithm, element = [], {}, 1
     for power in range(255):
         exponent.append(element)
@@ -76,7 +80,7 @@ def decode_png(raw):
     def multiply(left, right):
         return exponent[(logarithm[left] + logarithm[right]) % 255] if left and right else 0
 
-    for power in range(15):
+    for power in range(parity_count):
         syndrome = 0
         for value in codewords:
             syndrome = multiply(syndrome, exponent[power]) ^ value
@@ -85,6 +89,6 @@ def decode_png(raw):
     if stream[:4] != '0100':
         raise ValueError('Unsupported QR data mode.')
     length = int(stream[4:12], 2)
-    if not 1 <= length <= 53 or len(stream) < 12 + length * 8:
+    if not 1 <= length <= max_bytes or len(stream) < 12 + length * 8:
         raise ValueError('Unsupported QR byte count.')
     return bytes(int(stream[i:i + 8], 2) for i in range(12, 12 + length * 8, 8)).decode('ascii')

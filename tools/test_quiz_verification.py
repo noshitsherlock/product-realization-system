@@ -170,33 +170,41 @@ class QuizVerificationTests(unittest.TestCase):
             env={'OWNED': 'yes'}, text=True, timeout=5)
 
     def test_fixed_png_exact_payload_and_independent_ecc_corruption(self):
-        raw = (ROOT / 'tools/fixtures/jul-quiz-join-v3.png').read_bytes()
-        self.assertEqual(decode_png(raw), JOIN_URL)
-        chunks, offset, pixels = [], 8, b''
-        while offset < len(raw):
-            size, kind = struct.unpack_from('>I4s', raw, offset)
-            data = raw[offset + 8:offset + 8 + size]
-            chunks.append((kind, data))
-            if kind == b'IDAT':
-                pixels += data
-            offset += size + 12
-        decoded = bytearray(zlib.decompress(pixels))
-        # Bottom-right data module, outside finder/alignment/format regions.
-        for y in range(256, 264):
-            for x in range(256, 264):
-                decoded[y * 297 + x + 1] ^= 255
-        def chunk(kind, data):
-            return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
-        altered = raw[:8]
-        inserted = False
-        for kind, data in chunks:
-            if kind == b'IDAT':
-                if inserted:
-                    continue
-                data, inserted = zlib.compress(decoded), True
-            altered += chunk(kind, data)
-        with self.assertRaisesRegex(ValueError, 'correction|syndrome|ECC|Reed'):
-            decode_png(altered)
+        expected = {1: 'http://10.0.0.1/', 2: 'http://192.168.53.20:59731/', 3: JOIN_URL}
+        for version, payload in expected.items():
+            with self.subTest(version=version):
+                raw = (ROOT / f'tools/fixtures/jul-quiz-join-v{version}.png').read_bytes()
+                self.assertEqual(decode_png(raw), payload)
+                chunks, offset, pixels, width = [], 8, b'', 0
+                while offset < len(raw):
+                    size, kind = struct.unpack_from('>I4s', raw, offset)
+                    data = raw[offset + 8:offset + 8 + size]
+                    chunks.append((kind, data))
+                    if kind == b'IHDR':
+                        width = struct.unpack_from('>I', data)[0]
+                    if kind == b'IDAT':
+                        pixels += data
+                    offset += size + 12
+                decoded = bytearray(zlib.decompress(pixels))
+                # Bottom-right data module, outside finder/alignment/format regions.
+                for y in range(width - 40, width - 32):
+                    for x in range(width - 40, width - 32):
+                        decoded[y * (width + 1) + x + 1] ^= 255
+                def chunk(kind, data):
+                    return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+                altered, inserted = raw[:8], False
+                for kind, data in chunks:
+                    if kind == b'IDAT':
+                        if inserted:
+                            continue
+                        data, inserted = zlib.compress(decoded), True
+                    altered += chunk(kind, data)
+                with self.assertRaisesRegex(ValueError, 'correction|syndrome|ECC|Reed'):
+                    decode_png(altered)
+                invalid_crc = bytearray(raw)
+                invalid_crc[29] ^= 1
+                with self.assertRaisesRegex(ValueError, 'checksum'):
+                    decode_png(bytes(invalid_crc))
 
     def test_decoder_refuses_nonimages_and_unsupported_dimensions(self):
         for value in (b'', b'not png', b'\x89PNG\r\n\x1a\n', b'\x89PNG\r\n\x1a\n' + b'X' * (1024 * 1024)):

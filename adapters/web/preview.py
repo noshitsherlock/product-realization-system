@@ -23,8 +23,10 @@ MAX_LOG_FILE = 1024 * 1024
 LIFETIME_SECONDS = 2 * 60 * 60
 
 
-def emit(status, logs, *, url=None, error=None):
+def emit(status, logs, *, url=None, error=None, links=None):
     value = {'status': status, 'url': url, 'error': error, 'logs': logs}
+    if links is not None:
+        value.update(links)
     try:
         print(json.dumps(value), flush=True)
     except BrokenPipeError:
@@ -83,12 +85,20 @@ def supervise(spec_path):
     children, descriptors = [], []
     logs = {'stdout': '', 'stderr': '', 'truncated': False}
     failure, ready, port = None, False, None
+    gateway, links = None, None
     target = Path(spec['target']).resolve(strict=True)
     runtime = spec['runtime']
     begin = time.monotonic()
     workspace = None
     try:
         validate_snapshot(spec)
+        lan = spec.get('lan')
+        is_quiz_review = spec.get('purpose') == 'review' and runtime.get('review_interface') == 'jul-quiz-v1'
+        if lan is not None:
+            from adapters.web.participant_gateway import validate_lan
+            validate_lan(lan)
+            if not is_quiz_review:
+                raise ValueError('Phone testing requires the fixed reviewed Jul-quiz interface.')
         if source_fingerprint(target) != spec['source_fingerprint']:
             raise ValueError('Accepted source changed before preview copying.')
         if stop_requested.is_set():
@@ -175,6 +185,8 @@ def supervise(spec_path):
             else:
                 argv = [python, '-c', "import os,runpy,sys; os.environ['DELIVERY_SMOKE_TOKEN']=sys.argv.pop(1); p=sys.argv[1]; sys.argv=sys.argv[1:]; runpy.run_path(p,run_name='__main__')", nonce, str(app_frozen / 'recipe.py'), 'serve', '--port', '0']
             command = sandbox(argv, app, marker, protected)
+            if lan is not None:
+                command.extend(['--join-url', f"http://{lan['address']}:{lan['port']}/"])
             app_descriptors = output_files(app, 'server')
             descriptors.extend(app_descriptors)
             process = subprocess.Popen(command, cwd=app, env=env, stdin=subprocess.DEVNULL,
@@ -213,15 +225,32 @@ def supervise(spec_path):
                     raise ValueError('Owned preview startup timed out.')
                 stop_requested.wait(.1)
             if ready:
+                if is_quiz_review:
+                    links = {'host_url': f'http://127.0.0.1:{port}/host',
+                             'participant_url': f'http://127.0.0.1:{port}/', 'network_enabled': False}
+                if lan is not None:
+                    from adapters.web.participant_gateway import ParticipantGateway
+                    gateway = ParticipantGateway(lan['address'], lan['port'], port, nonce)
+                    gateway.start()
+                    if not gateway.healthy():
+                        raise ValueError('The participant gateway did not become ready.')
+                    links.update(participant_url=f"http://{lan['address']}:{lan['port']}/", network_enabled=True)
                 while not stop_requested.is_set():
                     if process.poll() is not None:
                         raise ValueError('Owned preview server exited; its URL is no longer live.')
+                    if gateway is not None:
+                        if not gateway.healthy():
+                            raise ValueError('The participant gateway exited; its URL is no longer live.')
+                        gateway.verify_upstream()
                     logs = logs_for(app_descriptors)
-                    emit('ready', logs, url=f'http://127.0.0.1:{port}' + ('/api/message' if starter == 'node-api-ts-v1' else '/'))
+                    emit('ready', logs, links=links, url=f'http://127.0.0.1:{port}' + ('/api/message' if starter == 'node-api-ts-v1' else '/'))
                     if time.monotonic() - begin > LIFETIME_SECONDS:
                         raise ValueError('Preview reached its two-hour lifetime. Start a fresh preview when needed.')
                     stop_requested.wait(.5)
             emit('stopping', logs)
+            if gateway is not None:
+                gateway.stop()
+                gateway = None
             cleanup_errors = []
             for child, owned_port in reversed(children):
                 try:
@@ -235,6 +264,11 @@ def supervise(spec_path):
         failure = str(exc)[:1200]
     finally:
         cleanup_errors = []
+        if gateway is not None:
+            try:
+                gateway.stop()
+            except Exception as exc:
+                cleanup_errors.append(str(exc))
         for process, owned_port in reversed(children):
             try:
                 stop(process, owned_port)

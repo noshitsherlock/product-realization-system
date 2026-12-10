@@ -88,3 +88,17 @@ Keep current decisions, confirmed work and queued ideas visible even when empty.
 Separate immediate navigation from a later decision's AI/file/publication effect. Saved-task next controls precede optional editor/history; dirty inputs remain open and retain focus. Linked tasks open real run activity/evidence, never placeholder claims that verification has not started. Show full scope and criteria before its exact approval form. Explicit navigation opens containing disclosures without granting authority.
 
 Delivery work uses four stable tab panels: PR & feedback, Share changes, Local update, History. Keep original component DOM, actor fields, disclosures and exact confirmations mounted; polling never changes the chosen section. Current local HEAD is distinct from saved observations, with repeated observation explanations under disclosure. Narrow layouts use a native project selector. Frequent tab/keyboard/data changes are immediate; reuse the existing owned-work indicator rather than adding decorative motion.
+
+
+## Review preview and phone testing
+
+The pre-acceptance testing section sits beside the pending event observations. It borrows Jul-quiz’s supplied Forefront colors (cream #fcf3e7, plum #35152b and mulberry #7f2656), with a restrained Georgia heading, while the surrounding factory retains Review desk. Product source and its visual design remain unchanged. This is an Operate surface: a single ruled testing section, native controls and clear observed state, without decorative motion or nested metric cards.
+
+Start/Open/Stop are separate actions. Expose host and participant links only after observed readiness. Local preview and separately reviewed participant-only network access have different controls. Use the actual interface, port and URL in the review, require a named confirmation, and explain the temporary-data restart before enablement. Keep network selection, name, checkbox, disclosure state and focus stable through polling. Stop remains available when source or runtime becomes stale. App readiness never claims physical phone reachability or acceptance.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Preview controls appear only after acceptance | Start the current eligible candidate in its QA task | Remove the circular evidence prerequisite. |
+| Operator starts servers in a terminal | Observed app lifecycle and explicit Open links | Make standalone dashboard use possible. |
+| Localhost mistaken for a phone address | Separate exact private-interface review and participant URL | Explain which device can reach each screen. |
+| A disabled QA action with distant instructions | Task navigation opens app testing, phone setup or the missing observation | Bring the next available action into view. |

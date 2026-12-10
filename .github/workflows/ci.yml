@@ -352,3 +352,12 @@ jobs:
 
       - name: Test quiz failures
         run: python tools/test_quiz_failures.py
+
+      - name: Test review preview backend
+        run: python tools/test_review_preview_backend.py
+
+      - name: Test review preview independent
+        run: python tools/test_review_preview_independent.py
+
+      - name: Review preview owned lifecycle and participant gateway
+        run: python -m unittest adapters.web.test_review_preview

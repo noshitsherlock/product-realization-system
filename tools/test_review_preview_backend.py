@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Review preview source/check authority and shared manager dispatch contracts."""
+from pathlib import Path
+import copy
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
+from delivery.project_preview import PreviewManager
+from delivery.review_preview import ReviewPreview, private_ipv4
+from delivery.work import WorkError
+import test_review_preview_independent as fixtures
+
+
+class ReviewBackendTests(unittest.TestCase):
+    def build(self):
+        owner = fixtures.ReviewAuthorityIndependentTests()
+        fixture = owner.build()
+        self.addCleanup(owner.doCleanups)
+        return fixture
+
+    def test_exact_frozen_checks_are_needed_even_when_source_identity_matches(self):
+        case, _, _, _, preview, *_ = self.build()
+        state = case.work.load()
+        candidate = state['expected_fingerprint']
+        preview.authorize(candidate)
+        for mutate in (
+                lambda value: value['check_results'][0].update(returncode=1),
+                lambda value: value['check_results'][0].update(candidate='0' * 64),
+                lambda value: value['check_results'][0].update(argv=['unreviewed-command']),
+                lambda value: value.update(check_results=[]),
+                lambda value: value.update(events=[event for event in value['events'] if event['event'] != 'checks.passed']),
+                lambda value: value.update(status='running'),
+                lambda value: value.update(acceptance={'candidate': candidate})):
+            changed = copy.deepcopy(state)
+            mutate(changed)
+            with mock.patch.object(case.work, 'load', return_value=changed), self.assertRaises(WorkError):
+                preview.authorize(candidate)
+
+    def test_changed_check_artifact_refuses_launch_but_owned_stop_is_available(self):
+        case, _, _, _, preview, manager, _, record = self.build()
+        state = case.work.load()
+        before = copy.deepcopy(state)
+        candidate = state['expected_fingerprint']
+        output = case.work.directory / state['check_results'][0]['directory'] / 'stdout.txt'
+        output.write_text('changed output after checks\n')
+        with self.assertRaises(WorkError):
+            preview.authorize(candidate)
+        view = preview.view()
+        self.assertFalse(view['can_start'])
+        self.assertTrue(view['can_stop'])
+        preview.stop(record['candidate'])
+        manager.stop.assert_called_once()
+        self.assertEqual(case.work.load(), before)
+
+    def test_shared_manager_keeps_accepted_and_review_authority_separate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            accepted = mock.Mock(side_effect=WorkError('not accepted'))
+            review = mock.Mock(side_effect=WorkError('not ready for review'))
+            manager = PreviewManager(Path(temporary) / 'previews', accepted, authorize_review=review)
+            self.addCleanup(manager.close)
+            with mock.patch('delivery.project_preview.subprocess.Popen') as launch:
+                with self.assertRaises(WorkError):
+                    manager.start('project', 'run', '0' * 64)
+                review.assert_not_called()
+                with self.assertRaises(WorkError):
+                    manager.start('project', 'run', '0' * 64, purpose='review')
+                accepted.assert_called_once()
+                review.assert_called_once()
+                launch.assert_not_called()
+            self.assertFalse((Path(temporary) / 'previews').exists())
+
+    def test_owned_preview_lifetime_lock_requires_stop_before_observation_recording(self):
+        case, _, event, _, preview, _, _, _ = self.build()
+        before = case.work.state_path.read_bytes()
+        manager = PreviewManager(case.work.directory / 'test-preview-lock', mock.Mock())
+        self.addCleanup(manager.close)
+        item = {'snapshot': {'target': str(case.target)},
+                'record': {'run_id': case.work.run_id}}
+
+        def observe_while_preview_owns_target(unused):
+            with self.assertRaisesRegex(WorkError, 'Another coordinator'):
+                event.record(case.work.load()['expected_fingerprint'], 'not-a-receipt',
+                             'event-phone', 'Synthetic operator', 'http://192.168.1.1:1234/',
+                             'Not recorded: simulated lock check', 'None', True)
+            self.assertEqual(case.work.state_path.read_bytes(), before)
+
+        with mock.patch.object(manager, '_perform_owned', side_effect=observe_while_preview_owns_target) as worker:
+            manager._perform(item)
+            worker.assert_called_once()
+        with case.work.locked():
+            self.assertEqual(case.work.state_path.read_bytes(), before)
+
+    def test_private_interfaces_have_no_public_loopback_or_special_range(self):
+        for address in ('127.0.0.1', '0.0.0.0', '169.254.1.1', '8.8.8.8', '224.0.0.1', '::1', None, '192.168.1.2:4000'):
+            self.assertFalse(private_ipv4(address), address)
+        for address in ('10.0.0.1', '172.16.0.1', '172.31.255.254', '192.168.1.2'):
+            self.assertTrue(private_ipv4(address), address)
+
+
+if __name__ == '__main__':
+    unittest.main()

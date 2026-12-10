@@ -1,0 +1,39 @@
+.review-preview{--preview-ink:#35152b;--preview-accent:#7f2656;--preview-surface:#fcf3e7;--preview-line:#dfc5c6;color:var(--preview-ink);background:var(--preview-surface);padding:26px;margin-block:24px;min-width:0;border-top:1px solid var(--preview-line)}
+.review-preview>h3{font-family:Georgia,serif;font-size:26px;font-weight:700;letter-spacing:-.025em;line-height:1.15;margin:0 0 12px}
+.review-preview p{max-width:70ch;line-height:1.65}
+.preview-state{font-weight:650;margin-block:20px 12px;min-height:1.65em;color:var(--preview-accent)}
+.preview-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.review-preview .button{background:var(--preview-ink);border-color:var(--preview-ink);color:var(--preview-surface);min-height:44px}
+.review-preview .button:hover:not(:disabled){background:var(--preview-accent);border-color:var(--preview-accent)}
+.review-preview .button-quiet{background:transparent;color:var(--preview-ink);border-color:var(--preview-line)}
+.review-preview .button-quiet:hover:not(:disabled){background:#f7e5df;color:var(--preview-ink);border-color:var(--preview-accent)}
+.review-preview :focus-visible{outline:2px solid var(--preview-accent);outline-offset:3px}
+.review-preview ::selection{background:#f7afc9;color:var(--preview-ink)}
+.review-preview input,.review-preview select{caret-color:var(--preview-accent);accent-color:var(--preview-accent)}
+.preview-help{font-size:13px;margin:10px 0;color:#624453}
+.preview-phone{border-top:1px solid var(--preview-line);padding-top:18px;margin-top:22px}
+.preview-phone>summary{font-size:15px;font-weight:650;cursor:pointer}
+.preview-phone[open]>summary{margin-bottom:14px}
+.preview-phone-state{font-size:13px;margin-block:14px}
+.preview-network-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:end;max-width:70ch}
+.preview-network-choice .field{margin:0}
+.review-preview select{width:100%;min-width:0;min-height:44px;font:inherit;color:var(--preview-ink);background:#fffaf3;border:1px solid #aa8796;border-radius:6px;padding:9px 10px}
+.preview-network-review{display:grid;gap:16px;border-top:1px solid var(--preview-line);margin-top:22px;padding-top:20px;max-width:70ch}
+.preview-network-review h4{font-size:16px;margin:0}
+.preview-network-review .button{justify-self:start}
+.preview-facts{display:grid;grid-template-columns:minmax(100px,.35fr) minmax(0,1fr);gap:8px 18px;font-size:13px;line-height:1.65;margin:0}
+.preview-facts dt{color:#624453}.preview-facts dd{margin:0;overflow-wrap:anywhere;user-select:all;font-variant-numeric:tabular-nums}
+.preview-effects,.preview-instructions{padding-left:22px;max-width:70ch;font-size:13px;line-height:1.65}
+.preview-effects li,.preview-instructions li{margin-block:8px}
+.preview-phone-live{margin-top:18px}
+.review-preview .field{display:grid;gap:7px;min-width:0;font-size:13px;font-weight:600;max-width:70ch}
+.review-preview .field input{width:100%;min-width:0;box-sizing:border-box;font:inherit;font-weight:400;background:#fffaf3;color:var(--preview-ink);border:1px solid #aa8796;border-radius:6px;padding:11px}
+.review-preview .setup-confirmation{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.6}
+.review-preview .setup-confirmation input{flex:none;margin-top:4px}
+.preview-troubleshooting,.preview-activity{margin-top:20px;font-size:13px}
+.preview-troubleshooting summary,.preview-activity summary{cursor:pointer;font-weight:600}
+.preview-troubleshooting p{margin-top:12px}
+.preview-activity pre{max-height:250px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6;padding:14px;background:#fffaf3;border:1px solid var(--preview-line);border-radius:6px}
+@media(max-width:600px){.review-preview{padding:20px 16px}.preview-network-choice{grid-template-columns:minmax(0,1fr)}.preview-network-choice .button{justify-self:start}.preview-facts{grid-template-columns:minmax(0,1fr);gap:3px}.preview-facts dd{margin-bottom:10px}.preview-controls .button{max-width:100%;white-space:normal;text-align:left}}
+
+.review-preview summary{color:var(--preview-ink)}

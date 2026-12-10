@@ -8,7 +8,12 @@ function nextStepNavigationLabel(item) {
 }
 
 function guidanceNavigationLabel(guide, run) {
-  if (guide?.target === "qa-recovery") return "Resolve QA blockers";
+  if (guide?.target === "qa-recovery") {
+  const preview=run?.review_preview;
+  if(preview?.can_start)return "Test the app";
+  if(preview?.status==="ready"&&preview.lan?.can_prepare&&!["ready","enabled"].includes(preview.lan?.status))return "Set up phone testing";
+  return run?.event_observations?.can_record ? "Record event checks" : "Resolve QA blockers";
+}
   if (run?.qa_corrections?.can_request) return "Review QA corrections";
   const labels = { activity: "View activity", host: "Open verification", browser: "Review browser verification",
     plan: "Review planning", save: "Review unsaved changes", profile: "Review project checks",

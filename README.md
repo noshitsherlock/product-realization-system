@@ -390,3 +390,5 @@ When QA reports both source failures and missing observations, **Request source 
 A separate operator review can defer exact **low** QA findings only on an unchanged candidate with every criterion and frozen check already observed passing. It preserves those findings, requires another independent QA invocation, and changes no scope, source permission or budget. Default behavior stays strict. See [the review boundaries](docs/qa-finding-dispositions.md), [independent verification](docs/qa-dispositions-qa.md) and [the real Todo pilot](docs/factory-todo-real-pilot.md).
 
 For Jul-quiz tasks waiting on incomplete QA evidence, use **Resolve QA blockers** in the dashboard. Allowance approval, source repair, technical checks, firsthand event observations and independent QA are separate actions. See [the recovery guide](docs/jul-quiz-qa-recovery.md).
+
+To test an eligible Python web candidate before acceptance, use **Test the app** in its QA task. Start/Open/Stop stay in the dashboard; Jul-quiz phone testing has a separate exact private-network review. See [the complete Mac/phone/projector walkthrough](docs/dashboard-review-preview.md).

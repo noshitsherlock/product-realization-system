@@ -397,6 +397,9 @@ function followTaskGuidance() {
   refs.tabs.select(target === "activity" ? "activity" : target === "verification" ? "verification" : "overview");
   if (target === "qa-recovery") {
     const recovery = refs.qaRecovery;
+    const preview=run.review_preview;
+    if(recovery?.preview && preview?.can_start){revealSection(recovery.preview.panel);return;}
+    if(recovery?.preview && preview?.status==="ready"&&preview.lan?.can_prepare&&!["ready","enabled"].includes(preview.lan?.status)){revealSection(recovery.preview.phone);return;}
     if (recovery && run.event_observations?.can_record && !run.event_observations.ready) {
       const missing = (run.event_observations.checks || []).find(check => !check.observation);
       const fields = recovery.manualForms.get(missing?.id);

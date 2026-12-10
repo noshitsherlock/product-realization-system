@@ -98,6 +98,8 @@ class Dashboard:
         self._future = None
         self._job = None
         self.previews = preview_manager_factory(self._authorize_preview) if preview_manager_factory else None
+        if self.previews is not None:
+            self.previews.authorize_review = self._authorize_review_preview
 
     def close(self):
         # Running work is not replayed or killed by the web layer. Normal close
@@ -108,6 +110,10 @@ class Dashboard:
 
     def _authorize_preview(self, project_id, run_id, candidate):
         return AcceptedHandoff(self.coordinator(project_id, run_id)).authorize(candidate)
+
+    def _authorize_review_preview(self, project_id, run_id, candidate):
+        from delivery.review_preview import ReviewPreview
+        return ReviewPreview(self.coordinator(project_id, run_id, execute=False), self.previews, project_id).authorize(candidate)
 
     def _preview_busy(self, project_id):
         return self.previews is not None and self.previews.active(project_id)
@@ -1148,6 +1154,8 @@ class Dashboard:
         result['event_observations'] = EventObservations(coordinator).view()
         from delivery.quiz_verification import QuizVerification
         result['quiz_verification'] = QuizVerification(coordinator).view()
+        from delivery.review_preview import ReviewPreview
+        result['review_preview'] = ReviewPreview(coordinator, self.previews, project_id).view()
         if result['qa_recovery']['available'] and result['quiz_verification']['supported']:
             result['qa_recovery']['manual_checks'] = result['event_observations'].get('checks', [])
         if corrections['can_request']:
@@ -1237,7 +1245,61 @@ class Dashboard:
         with self._lock:
             return self._job.copy() if self._job else None
 
+    def submit_review_preview(self, project_id, run_id, body):
+        fields = {'review-preview-start': {'action', 'candidate'},
+                  'review-preview-stop': {'action', 'candidate'},
+                  'review-preview-restart': {'action', 'candidate'},
+                  'prepare-phone-preview': {'action', 'candidate', 'address'},
+                  'enable-phone-preview': {'action', 'candidate', 'review_hash', 'actor', 'confirmed'},
+                  'disable-phone-preview': {'action', 'candidate'}}
+        action = body.get('action')
+        if (action not in fields or set(body) != fields[action]
+                or any(not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000
+                       for key, value in body.items() if key != 'confirmed')
+                or ('confirmed' in body and body['confirmed'] is not True)):
+            raise WorkError('Unknown review preview action or unsupported fields.')
+        if self.previews is None:
+            raise WorkError('Managed previews are unavailable in this dashboard.')
+        coordinator = self.coordinator(project_id, run_id, execute=False)
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_review_preview, coordinator, project_id, body.copy(), job['id'])
+            return job
+
+    def _perform_review_preview(self, coordinator, project_id, body, job_id):
+        error = None
+        try:
+            from delivery.review_preview import ReviewPreview
+            preview = ReviewPreview(coordinator, self.previews, project_id)
+            action, candidate = body['action'], body['candidate']
+            if action == 'review-preview-start':
+                preview.start(candidate)
+            elif action == 'review-preview-stop':
+                preview.stop(candidate)
+            elif action == 'review-preview-restart':
+                preview.restart(candidate)
+            elif action == 'prepare-phone-preview':
+                preview.prepare_phone(candidate, body['address'])
+            elif action == 'enable-phone-preview':
+                preview.enable_phone(candidate, body['review_hash'], body['actor'], body['confirmed'])
+            else:
+                preview.disable_phone(candidate)
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'The review preview did not complete. Inspect its local status before retrying.'
+        except Exception:
+            error = 'Review preview stopped unexpectedly. No evidence or acceptance was recorded.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') in {'review-preview-start', 'review-preview-stop', 'review-preview-restart',
+                                 'prepare-phone-preview', 'enable-phone-preview', 'disable-phone-preview'}:
+            return self.submit_review_preview(project_id, run_id, body)
         if body.get('action') in {'collect-pr-feedback', 'seed-pr-feedback', 'review-pr-fix', 'publish-pr-fix', 'reconcile-pr-fix'}:
             return self.submit_pr_feedback(project_id, run_id, body)
         if body.get('action') == 'check-pr-readiness':
@@ -1648,7 +1710,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/pr_feedback.js": ("pr_feedback.js", "text/javascript"),
                       "/journey.css": ("journey.css", "text/css"),
                       "/project_delivery.css": ("project_delivery.css", "text/css"),
-                  "/qa_recovery.js": ("qa_recovery.js", "text/javascript"),
+                  "/review_preview.js": ("review_preview.js", "text/javascript"),
+            "/review_preview.css": ("review_preview.css", "text/css"),
+            "/qa_recovery.js": ("qa_recovery.js", "text/javascript"),
                   "/qa_recovery.css": ("qa_recovery.css", "text/css"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),

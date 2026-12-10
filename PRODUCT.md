@@ -64,3 +64,8 @@ Keyboard-operable controls, visible focus, readable status text, narrow-window s
 New runs preserve the selected AI execution route. Model-free runtime readiness precedes paid role reservation; only positive nondispatch evidence restores call allowance. Criterion coverage and actual observed evidence drive QA continuation, with unsupported checks remaining explicit gaps.
 
 Browser evidence may use bounded virtual time and explicitly simulated case-owned clipboard APIs. A stopped exhausted run can close without acceptance, preserving evidence/capacity. Linked follow-up creation saves a separate draft and grants no source, scope or execution authority.
+
+
+## Review-time app testing
+
+Eligible stopped Python web candidates with passing frozen checks can be previewed before acceptance to collect missing evidence. These previews share accepted-preview ownership, confinement and limits, without inheriting acceptance authority. Trusted Jul-quiz previews offer a separate explicit review to share participant pages on one selected private IPv4 interface. The dashboard and host controls remain local. Phone/projector reports remain firsthand user observations; preview readiness cannot grant QA or acceptance. Other starter review previews and internet deployment are not implied by this capability.

@@ -1,6 +1,6 @@
 # Recovering a Jul-quiz QA checkpoint
 
-Open the project and its task, then choose **Resolve QA blockers**. Once technical checks pass, this opens and focuses the first missing event observation. **Continue to QA** stays disabled until both required observations are recorded. This keeps the original scope and acceptance criteria; preparing evidence does not approve the candidate.
+Open the project and its task, then choose **Test the app** or **Resolve QA blockers**. Use the [dashboard testing walkthrough](dashboard-review-preview.md) to start the candidate and separately enable same-Wi-Fi participant access. The next-action button opens app testing, phone setup or the first missing event observation according to the current preview state. **Continue to QA** stays disabled until both required observations are recorded. This keeps the original scope and acceptance criteria; preparing evidence does not approve the candidate.
 
 1. If a repair needs more AI capacity, prepare and review an exact allowance. The number is a cumulative ceiling, including earlier steps. Approving it starts no AI work. **Start reviewed repair** is a separate action.
 2. Material source findings can be repaired even when QA marked the related criteria passed or blocked. Findings must match the candidate; earlier reports remain historical after a repair.
@@ -10,7 +10,7 @@ Open the project and its task, then choose **Resolve QA blockers**. Once technic
 
 A failed technical assertion offers an explicit **Request QA review of failed checks** action. It spends one approved AI step on diagnosis, grants no acceptance, and never starts another repair automatically. Changed source, unverified cleanup, corrupted artifacts or an unrelated recipe cannot use that path. Exhausted capacity requires a separate exact review.
 
-The phone check requires a supported, reachable event URL different from the local origin. The projector check requires the intended display, viewing distance and approved palette. A local fixture cannot prove either. Hosting, tunnels and deployment require their own authorization; until then those checks correctly remain pending.
+The phone check requires a supported, reachable event URL different from the local origin. The projector check requires the intended display, viewing distance and approved palette. A local fixture cannot prove either. Participant-only LAN access has its own exact dashboard review. Internet hosting, tunnels and deployment require their own authorization; until then those checks correctly remain pending.
 
 ## Implementation evidence
 
