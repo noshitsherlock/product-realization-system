@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import sys
 
 from delivery.accepted_handoff import AcceptedHandoff
 from delivery.project_preview import ACTIVE, CORE, runtime_snapshot, validate_snapshot
@@ -50,6 +51,75 @@ def local_addresses():
         if found and private_ipv4(found[1]):
             result.append({'address': found[1], 'label': interface + ' — ' + found[1]})
     return sorted({item['address']: item for item in result}.values(), key=lambda item: item['address'])
+
+
+FIREWALL_TOOL = Path('/usr/libexec/ApplicationFirewall/socketfilterfw')
+
+
+def _python_application(runtime):
+    """Find the app belonging to the actual protected Python executable."""
+    try:
+        executable = Path(runtime['tools']['python']['path']).resolve(strict=True)
+    except (KeyError, OSError, TypeError, ValueError):
+        return None
+    if not executable.is_file():
+        return None
+    for parent in executable.parents:
+        if parent.suffix == '.app' and parent.is_dir():
+            return parent
+    version = executable.parent.parent
+    if executable.parent.name == 'bin' and version.parent.name == 'Versions' and version.parent.parent.name == 'Python.framework':
+        application = version / 'Resources' / 'Python.app'
+        if application.is_dir() and not application.is_symlink():
+            return application
+    return None
+
+
+def network_check(runtime):
+    """Read macOS application-firewall state; never change settings or permissions."""
+    result = {'status': 'unknown', 'application_path': None,
+              'reason': 'The runtime firewall status could not be established. Phone connectivity still needs an actual same-Wi-Fi check.',
+              'steps': []}
+    if sys.platform != 'darwin':
+        result.update(status='not_applicable', reason='This application-firewall diagnostic applies to macOS only. Phone connectivity remains unverified.')
+        return result
+    application = _python_application(runtime)
+    if application:
+        result['application_path'] = str(application)
+        result['steps'] = [
+            'Open System Settings → Network → Firewall → Options.',
+            'Find the Python entry for ' + str(application) + '.',
+            'If it is missing, click +, press Shift-Command-G, paste that exact application path, and add Python.app.',
+            'Choose Allow incoming connections for this exact application, then confirm the setting.',
+            'Return to this task and review phone testing again. Keep your phone and Mac on the same Wi-Fi.',
+        ]
+    if not application or not FIREWALL_TOOL.is_file():
+        return result
+
+    def read(*arguments):
+        try:
+            completed = subprocess.run([str(FIREWALL_TOOL), *arguments], stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2,
+                cwd='/', env={'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'LANG': 'C', 'LC_ALL': 'C'})
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if completed.returncode != 0:
+            return None
+        return completed.stdout[:8192].strip()
+
+    global_state = read('--getglobalstate')
+    if global_state and re.search(r'\bState\s*=\s*0\b', global_state):
+        result.update(status='not_applicable', reason='The macOS application firewall is currently disabled. This does not establish phone connectivity.', steps=[])
+        return result
+    if not global_state or not re.search(r'\bState\s*=\s*1\b', global_state):
+        return result
+    app_state = read('--getappblocked', str(application))
+    if app_state == 'Incoming connection to ' + str(application) + ' is blocked.':
+        result.update(status='blocked', reason='macOS Firewall blocks incoming connections to the Python application running this preview. Allow this exact app before enabling phone testing.')
+    elif app_state in {'Incoming connection to ' + str(application) + ' is permitted.',
+                       'Incoming connection to ' + str(application) + ' is allowed.'}:
+        result.update(status='allowed', reason='macOS Firewall permits incoming connections to this Python application. Wi-Fi isolation, VPN and local-network permissions can still prevent phone access.', steps=[])
+    return result
 
 
 class ReviewPreview:
@@ -140,7 +210,8 @@ class ReviewPreview:
                   'can_start': False, 'can_stop': False, 'can_restart': False,
                   'temporary_data': True, 'lan': {'supported': False, 'reason': None, 'addresses': [],
                     'status': 'disabled', 'can_prepare': False, 'can_enable': False, 'can_disable': False,
-                    'participant_url': None, 'review': None}}
+                    'participant_url': None, 'review': None,
+                    'network_check': {'status': 'not_applicable', 'application_path': None, 'reason': 'Start a supported quiz review preview to check its network runtime.', 'steps': []}}}
         record = self.manager.status(self.project_id, self.work.run_id) if self.manager else None
         owned = bool(record and record.get('purpose') == 'review')
         active = owned and self.manager.active(self.project_id)
@@ -160,15 +231,20 @@ class ReviewPreview:
             result.update(supported=True, can_start=not self.manager.active(self.project_id), can_restart=bool(owned))
             interface = review_interface(self.work.target, self.work.run_id)
             if interface == 'jul-quiz-v1':
+                diagnostic = network_check(runtime_snapshot(self.work.target))
+                result['lan']['network_check'] = diagnostic
                 addresses = self.addresses()
                 if not addresses:
                     result['lan']['reason'] = 'No supported local private IPv4 interface is available. Connect this Mac and your phone to the same Wi-Fi, then refresh.'
+                if diagnostic['status'] == 'blocked':
+                    result['lan']['reason'] = diagnostic['reason']
                 result['lan'].update(supported=True, addresses=addresses,
                     can_prepare=bool(active and record['status'] == 'ready' and record['candidate'] == candidate and addresses))
                 pending = self._pending()
                 if pending and owned and pending['review']['binding'] == self._binding(candidate, record):
                     review = dict(pending['review'], review_hash=pending['review_hash'])
                     result['lan'].update(review=review, can_enable=bool(active and record['status'] == 'ready'
+                        and diagnostic['status'] != 'blocked'
                         and any(item['address'] == review['address'] for item in addresses)))
             else:
                 result['lan']['reason'] = 'Phone testing supports the trusted Jul-quiz interface only.'
@@ -225,6 +301,9 @@ class ReviewPreview:
             raise WorkError('Candidate, preview, runtime or gateway changed; prepare a new review.')
         if review['address'] not in {item['address'] for item in self.addresses()}:
             raise WorkError('The selected network interface is no longer available.')
+        diagnostic = network_check(runtime_snapshot(self.work.target))
+        if diagnostic['status'] == 'blocked':
+            raise WorkError(diagnostic['reason'] + ' Application: ' + diagnostic['application_path'])
         atomic_json(self.directory / 'phone-approval.json', {'review_hash': review_hash, 'actor': actor.strip(), 'confirmed': True, 'at': now()})
         return self.manager.restart(self.project_id, self.work.run_id, candidate, purpose='review',
                                     lan={'address': review['address'], 'port': review['port']})

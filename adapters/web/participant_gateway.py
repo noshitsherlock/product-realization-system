@@ -8,6 +8,7 @@ import ipaddress
 import json
 import re
 import socket
+import sys
 import threading
 
 
@@ -54,17 +55,52 @@ class _Server(ThreadingHTTPServer):
     def __init__(self, address, handler):
         self.slots = threading.BoundedSemaphore(16)
         self.active, self.lock = set(), threading.Lock()
+        self.failures, self.dispatched, self.busy = [], 0, 0
         super().__init__(address, handler)
+
+    def record_error(self, phase):
+        # stderr can be intentionally discarded by the preview controller.
+        # Preserve only bounded exception class names, never request data,
+        # participant values, traceback locals or socket addresses.
+        error, _, trace = sys.exc_info()
+        name = error.__name__ if error is not None else 'UnknownError'
+        line = None
+        while trace is not None:
+            if trace.tb_frame.f_code.co_filename == __file__:
+                line = trace.tb_lineno
+            trace = trace.tb_next
+        with self.lock:
+            self.failures.append({'phase': phase, 'type': name[:64], 'line': line})
+            del self.failures[:-8]
+
+    def handle_error(self, request, client_address):
+        self.record_error('handler')
+
+    def get_request(self):
+        try:
+            return super().get_request()
+        except OSError:
+            self.record_error('accept')
+            raise
+
+    def diagnostics(self):
+        with self.lock:
+            return {'dispatched': self.dispatched, 'busy': self.busy,
+                    'handler_errors': list(self.failures)}
 
     def process_request(self, request, address):
         if not self.slots.acquire(blocking=False):
+            with self.lock:
+                self.busy += 1
             self.shutdown_request(request)
             return
         with self.lock:
             self.active.add(request)
+            self.dispatched += 1
         try:
             super().process_request(request, address)
         except BaseException:
+            self.record_error('dispatch')
             with self.lock:
                 self.active.discard(request)
             self.slots.release()
@@ -102,6 +138,7 @@ class ParticipantGateway:
         if not re.fullmatch(r'/[A-Za-z0-9/_-]*', join_path) or join_path.startswith(('/api', '/host', '//')):
             raise ValueError('The configured participant path is unsupported.')
         self.address, self.port, self.upstream_port, self.nonce = address, port, upstream_port, nonce
+        self.bind_address = bind
         self.authority, self.origin = f'{address}:{port}', f'http://{address}:{port}'
         self.join_path, self.thread = join_path, None
         self.server = None
@@ -236,6 +273,24 @@ class ParticipantGateway:
     def start(self):
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': .1}, daemon=True)
         self.thread.start()
+
+    def probe(self):
+        """Prove this bound gateway answers HTTP, not merely that its thread lives."""
+        connection = http.client.HTTPConnection(self.bind_address, self.port, timeout=3)
+        try:
+            connection.request('GET', '/health', headers={'Host': self.authority, 'Connection': 'close'})
+            response = connection.getresponse()
+            raw = response.read(4097)
+            if (response.status != 200 or len(raw) > 4096
+                    or response.headers.get('Content-Type', '').split(';')[0] != 'application/json'
+                    or json.loads(raw) != {'status': 'ok'}):
+                raise ValueError('The participant gateway did not return its fixed health response.')
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            observed = self.server.diagnostics() if self.server is not None else {}
+            raise ValueError('Participant gateway HTTP check failed (' + type(error).__name__
+                             + '); diagnostics=' + json.dumps(observed, separators=(',', ':'))) from None
+        finally:
+            connection.close()
 
     def stop(self):
         if self.server is None:

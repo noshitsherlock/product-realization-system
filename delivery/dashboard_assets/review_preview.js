@@ -3,7 +3,7 @@
 function buildReviewPreview() {
   const panel = section("Test the app"); panel.classList.add("review-preview"); panel.hidden = true;
   const intro = node("p", "body-text", "Open this version before QA. Start on your Mac, then enable phone access when you’re ready to test on the same network.");
-  const status = node("p", "preview-state"); status.setAttribute("role", "status");
+  const status = node("p", "preview-state"); status.setAttribute("role", "status"); status.tabIndex = -1;
   const error = node("p", "form-error"); error.setAttribute("role", "alert"); error.hidden = true;
   const controls = node("div", "preview-controls");
   const start = node("button", "button", "Start app"); start.type = "button";
@@ -18,7 +18,8 @@ function buildReviewPreview() {
 
   const phone = node("details", "preview-phone"); phone.append(node("summary", "", "Test on a phone"));
   const phoneHelp = node("p", "body-text", "Keep this Mac and your phone on the same Wi-Fi. Only participant pages will be shared; the factory and host controls stay on this Mac.");
-  const phoneStatus = node("p", "preview-phone-state"); phoneStatus.setAttribute("role", "status");
+  const networkHelp=node("section","preview-network-help");networkHelp.hidden=true;networkHelp.append(node("h4","","Allow Python through the macOS firewall"));const networkReason=node("p","body-text");const networkPath=node("code","wrap-anywhere");const networkSteps=node("ol","preview-instructions");networkHelp.append(networkReason,networkPath,networkSteps,node("p","preview-help","This check is read-only. Keep the firewall enabled, allow this Python app, then return here. The check updates automatically."));
+  const phoneStatus = node("p", "preview-phone-state"); phoneStatus.setAttribute("role", "status"); phoneStatus.tabIndex = -1;
   const addressLabel = node("label", "field", "Your Mac’s network address"); const address = node("select"); addressLabel.append(address);
   const prepare = node("button", "button button-quiet", "Review phone access"); prepare.type = "button";
   const preparation = node("div", "preview-network-choice"); preparation.append(addressLabel, prepare);
@@ -39,10 +40,10 @@ function buildReviewPreview() {
   const disable = node("button", "button button-quiet", "Stop phone access and app"); disable.type = "button";
   live.append(joinLabel, instructions, disable);
   const troubleshooting = node("details", "preview-troubleshooting"); troubleshooting.append(node("summary", "", "Phone can’t connect?"), node("p", "body-text", "Check that both devices use the same local network. Guest Wi-Fi can block devices from reaching each other. A VPN, macOS firewall or local-network permission can also block access. Use the exact address shown here; localhost on your phone points to the phone itself. A running preview does not prove that the phone can reach it."));
-  phone.append(phoneHelp, phoneStatus, preparation, review, live, troubleshooting);
+  phone.append(phoneHelp, networkHelp, phoneStatus, preparation, review, live, troubleshooting);
   const activity = node("details", "preview-activity"); activity.append(node("summary", "", "App activity")); const logs = node("pre"); logs.tabIndex = 0; activity.append(logs);
   panel.append(intro, status, error, controls, help, temporary, phone, activity);
-  const refs = {panel, status, error, start, host, participant, stop, restart, help, phone, phoneStatus, preparation, address, prepare, review, facts, effectList, actor, consent, enable, live, join, disable, activity, logs, run: null, key: null, pending: null, failure: null, reviewHash: null};
+  const refs = {panel, status, error, start, host, participant, stop, restart, help, phone, phoneStatus, networkHelp, networkReason, networkPath, networkSteps, preparation, address, prepare, review, facts, effectList, actor, consent, enable, live, join, disable, activity, logs, run: null, key: null, pending: null, failure: null, reviewHash: null};
   for (const [button, action] of [[start, "review-preview-start"], [stop, "review-preview-stop"], [restart, "review-preview-restart"], [disable, "disable-phone-preview"]]) button.addEventListener("click", () => reviewPreviewAction(refs, {action, candidate: ["review-preview-stop", "disable-phone-preview"].includes(action) ? (refs.run.review_preview?.owned_candidate || refs.run.candidate) : refs.run.candidate}));
   prepare.addEventListener("click", () => {
     address.required = true; if (!address.reportValidity()) return;
@@ -83,10 +84,11 @@ function renderReviewPreview(refs, run) {
     const url = view.status === "ready" ? reviewPreviewURL(value, true) : null;
     link.hidden = !url; if (url) link.href = url; else link.removeAttribute("href");
   }
-  const lan = view.lan || {}; const ready = ["ready", "enabled"].includes(lan.status) && view.status === "ready";
+  const lan = view.lan || {}; const network=lan.network_check||{};const networkBlocked=network.status==="blocked";refs.networkHelp.hidden=!networkBlocked;setText(refs.networkReason,network.reason||"");setText(refs.networkPath,network.application_path||"");const networkSignature=JSON.stringify(network.steps||[]);if(refs.networkSteps.dataset.signature!==networkSignature){refs.networkSteps.replaceChildren(...(network.steps||[]).map(step=>node("li","",step)));refs.networkSteps.dataset.signature=networkSignature;}
+  const ready = ["ready", "enabled"].includes(lan.status) && view.status === "ready";
   setText(refs.phoneStatus, lan.reason || (ready ? "Phone access is on for this test copy. A real phone check is still required." : "Phone access is off. Review the exact address before sharing participant pages."));
   refs.phone.hidden = !lan.supported && !lan.reason;
-  refs.preparation.hidden = ready || !lan.supported;
+  refs.preparation.hidden = ready || !lan.supported || networkBlocked;
   const addresses = lan.addresses || []; const signature = JSON.stringify(addresses);
   if (refs.address.dataset.signature !== signature) {
     const current = refs.address.value || lan.review?.address || ""; refs.address.replaceChildren(); const placeholder = node("option", "", "Choose Wi-Fi or Ethernet"); placeholder.value = ""; refs.address.append(placeholder);
@@ -97,7 +99,7 @@ function renderReviewPreview(refs, run) {
   }
   refs.address.disabled = busy || !lan.can_prepare; refs.prepare.disabled = busy || !lan.can_prepare;
   const review = lan.review; const reviewHash = review?.review_hash || null;
-  refs.review.hidden = !review || ready;
+  refs.review.hidden = !review || ready || networkBlocked;
   if (refs.reviewHash !== reviewHash) {
     refs.reviewHash = reviewHash; refs.consent.checked = false; refs.facts.replaceChildren(); refs.effectList.replaceChildren();
     if (review) {
@@ -116,6 +118,8 @@ async function reviewPreviewAction(refs, body) {
   if (refs.pending || !refs.run) return;
   const project = state.project, id = refs.run.id;
   refs.failure = null;
+  const feedback = ["prepare-phone-preview", "enable-phone-preview", "disable-phone-preview"].includes(body.action) ? refs.phoneStatus : refs.status;
+  feedback.focus({preventScroll:true});
   refs.pending = {"review-preview-start": "Starting this candidate…", "review-preview-stop": "Stopping the app…", "review-preview-restart": "Restarting with empty test data…", "prepare-phone-preview": "Preparing the exact phone-access review…", "enable-phone-preview": "Applying the reviewed phone address…", "disable-phone-preview": "Stopping phone access and the app…"}[body.action];
   renderReviewPreview(refs, refs.run);
   try {

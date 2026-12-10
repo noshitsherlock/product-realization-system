@@ -4,13 +4,15 @@ from pathlib import Path
 import copy
 import sys
 import tempfile
+import subprocess
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
 from delivery.project_preview import PreviewManager
-from delivery.review_preview import ReviewPreview, private_ipv4
+from delivery.review_preview import ReviewPreview, private_ipv4, network_check
 from delivery.work import WorkError
 import test_review_preview_independent as fixtures
 
@@ -99,6 +101,84 @@ class ReviewBackendTests(unittest.TestCase):
             self.assertFalse(private_ipv4(address), address)
         for address in ('10.0.0.1', '172.16.0.1', '172.31.255.254', '192.168.1.2'):
             self.assertTrue(private_ipv4(address), address)
+
+
+class FirewallDiagnosticTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        version = self.root / 'Python.framework/Versions/3.15'
+        self.python = version / 'bin/python3.15'
+        self.python.parent.mkdir(parents=True)
+        self.python.touch()
+        self.application = version / 'Resources/Python.app'
+        self.application.mkdir(parents=True)
+        self.tool = self.root / 'socketfilterfw'
+        self.tool.touch()
+        self.runtime = {'tools': {'python': {'path': str(self.python)}}}
+        for patcher in (mock.patch('delivery.review_preview.sys.platform', 'darwin'),
+                        mock.patch('delivery.review_preview.FIREWALL_TOOL', self.tool)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def reply(self, text, code=0):
+        return SimpleNamespace(returncode=code, stdout=text, stderr='')
+
+    def test_exact_application_block_is_readonly_and_produces_specific_steps(self):
+        replies = [self.reply('Firewall is enabled. (State = 1)'),
+                   self.reply('Incoming connection to ' + str(self.application) + ' is blocked.')]
+        with mock.patch('delivery.review_preview.subprocess.run', side_effect=replies) as run:
+            value = network_check(self.runtime)
+        self.assertEqual(value['status'], 'blocked')
+        self.assertEqual(value['application_path'], str(self.application))
+        self.assertIn(str(self.application), ' '.join(value['steps']))
+        self.assertEqual([call.args[0] for call in run.call_args_list], [
+            [str(self.tool), '--getglobalstate'], [str(self.tool), '--getappblocked', str(self.application)]])
+        for call in run.call_args_list:
+            self.assertEqual(call.kwargs['timeout'], 2)
+            self.assertEqual(set(call.kwargs['env']), {'PATH', 'LANG', 'LC_ALL'})
+            self.assertEqual(call.kwargs['stdin'], subprocess.DEVNULL)
+
+    def test_allowed_unknown_disabled_and_nonmac_do_not_claim_blocked(self):
+        scenarios = [
+            ([self.reply('Firewall is enabled. (State = 1)'), self.reply('Incoming connection to ' + str(self.application) + ' is permitted.')], 'allowed'),
+            ([self.reply('Firewall is disabled. (State = 0)')], 'not_applicable'),
+            ([self.reply('unrecognized status')], 'unknown'),
+            ([self.reply('Firewall is enabled. (State = 1)'), self.reply('Incoming connection to /unrelated/Python.app is blocked.')], 'unknown'),
+            ([self.reply('', 1)], 'unknown'),
+        ]
+        for replies, expected in scenarios:
+            with self.subTest(expected=expected), mock.patch('delivery.review_preview.subprocess.run', side_effect=replies):
+                self.assertEqual(network_check(self.runtime)['status'], expected)
+        with mock.patch('delivery.review_preview.subprocess.run', side_effect=subprocess.TimeoutExpired('socketfilterfw', 2)):
+            self.assertEqual(network_check(self.runtime)['status'], 'unknown')
+        with mock.patch('delivery.review_preview.sys.platform', 'linux'), mock.patch('delivery.review_preview.subprocess.run') as run:
+            self.assertEqual(network_check(self.runtime)['status'], 'not_applicable')
+            run.assert_not_called()
+
+    def test_blocked_enable_refuses_before_stopping_owned_local_preview(self):
+        owner = fixtures.ReviewAuthorityIndependentTests()
+        case, _, _, _, preview, manager, addresses, record = owner.build()
+        self.addCleanup(owner.doCleanups)
+        candidate = case.work.load()['expected_fingerprint']
+        before = case.work.state_path.read_bytes()
+        reviewed = preview.prepare_phone(candidate, addresses[0]['address'])
+        blocked = {'status': 'blocked', 'application_path': str(self.application),
+                   'reason': 'Exact runtime app blocked.', 'steps': ['Allow this application.']}
+        allowed = dict(blocked, status='allowed', reason='Allowed at prior view.')
+        with mock.patch('delivery.review_preview.network_check', side_effect=[blocked, allowed, blocked]) as diagnostic:
+            view = preview.view()
+            self.assertFalse(view['lan']['can_enable'])
+            self.assertTrue(view['can_stop'])
+            self.assertTrue(preview.view()['lan']['can_enable'])
+            with self.assertRaisesRegex(WorkError, 'Exact runtime app blocked'):
+                preview.enable_phone(candidate, reviewed['review_hash'], 'Fixture operator', True)
+            self.assertEqual(diagnostic.call_count, 3)
+        manager.restart.assert_not_called()
+        manager.stop.assert_not_called()
+        self.assertFalse((preview.directory / 'phone-approval.json').exists())
+        self.assertEqual(case.work.state_path.read_bytes(), before)
 
 
 if __name__ == '__main__':

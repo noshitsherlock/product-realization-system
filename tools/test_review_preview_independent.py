@@ -6,9 +6,12 @@ import http.client
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import socket
 import sys
+import subprocess
+import tempfile
 import threading
 import unittest
 from unittest import mock
@@ -18,6 +21,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
 from adapters.web.participant_gateway import ParticipantGateway, validate_address, validate_lan
 from delivery.accepted_handoff import AcceptedHandoff
 from delivery.review_preview import ReviewPreview
+import delivery.review_preview as preview_module
 from delivery.work import WorkError, source_fingerprint
 from delivery.browser_verification import source_files
 from adapters.web import test_review_preview as adapter_fixture
@@ -54,6 +58,10 @@ class ReviewAuthorityIndependentTests(unittest.TestCase):
         # exercise the adapter separately. No fake live listener is launched.
         classifier = mock.patch('delivery.review_preview.review_interface', return_value='jul-quiz-v1')
         classifier.start(); self.addCleanup(classifier.stop)
+        firewall = mock.patch('delivery.review_preview.network_check', return_value={
+            'status': 'allowed', 'application_path': '/synthetic/Python.app',
+            'reason': 'Synthetic allowed firewall fixture; no OS settings are read or changed.', 'steps': []})
+        firewall.start(); self.addCleanup(firewall.stop)
         return case, host, event, receipt, preview, manager, addresses, record
 
     @staticmethod
@@ -184,6 +192,36 @@ class ReviewAuthorityIndependentTests(unittest.TestCase):
         self.assertEqual((host._attempt(receipt['attempt_id']) / 'receipt.json').read_bytes(), before[3])
         self.assertTrue(event.gate(case.work.load()))
 
+    def test_fresh_firewall_block_refuses_before_stopping_or_recording_network_approval(self):
+        case, host, event, receipt, preview, manager, addresses, record = self.build()
+        review = preview.prepare_phone(record['candidate'], addresses[0]['address'])
+        self.assertTrue(preview.view()['lan']['can_enable'])
+        before = self.identity(case, host, receipt)
+        blocked = {'status': 'blocked', 'application_path': '/synthetic/Python.app',
+                   'reason': 'Synthetic exact-runtime firewall refusal.', 'steps': ['Allow this exact app manually.']}
+        with mock.patch('delivery.review_preview.network_check', return_value=blocked):
+            view = preview.view()
+            self.assertFalse(view['lan']['can_enable'])
+            self.assertEqual(view['lan']['network_check'], blocked)
+            with self.assertRaises(WorkError):
+                preview.enable_phone(record['candidate'], review['review_hash'], 'Synthetic network reviewer', True)
+        manager.restart.assert_not_called(); manager.stop.assert_not_called(); manager.start.assert_not_called()
+        self.assertFalse((preview.directory / 'phone-approval.json').exists())
+        self.assertEqual(self.identity(case, host, receipt), before)
+
+    def test_unknown_or_nonapplicable_diagnostic_does_not_invent_a_firewall_block(self):
+        case, host, event, receipt, preview, manager, addresses, record = self.build()
+        review = preview.prepare_phone(record['candidate'], addresses[0]['address'])
+        before = self.identity(case, host, receipt)
+        for status in ['unknown', 'not_applicable']:
+            diagnostic = {'status': status, 'application_path': None, 'reason': 'Synthetic unverified network status.', 'steps': []}
+            with self.subTest(status=status), mock.patch('delivery.review_preview.network_check', return_value=diagnostic):
+                self.assertTrue(preview.view()['lan']['can_enable'])
+                preview.enable_phone(record['candidate'], review['review_hash'], 'Synthetic exact network reviewer', True)
+                manager.restart.assert_called_once()
+                manager.restart.reset_mock()
+        self.assertEqual(self.identity(case, host, receipt), before)
+
     def test_protected_http_reviews_job_lock_and_source_work_gate(self):
         case, host, event, receipt, preview, manager, addresses, record = self.build(dashboard=True)
         dashboard = case.server.dashboard
@@ -222,7 +260,126 @@ class ReviewAuthorityIndependentTests(unittest.TestCase):
         self.assertEqual(self.identity(case, host, receipt), before)
 
 
+class FirewallDiagnosticIndependentTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        version = self.base / 'Python.framework/Versions/3.99'
+        self.executable = version / 'bin/python3.99'
+        self.executable.parent.mkdir(parents=True)
+        self.executable.write_text('Synthetic protected Python executable, never run.')
+        self.application = version / 'Resources/Python.app'
+        self.application.mkdir(parents=True)
+        self.tool = self.base / 'socketfilterfw'
+        self.tool.write_text('Synthetic firewall tool, never run.')
+        self.runtime = {'tools': {'python': {'path': str(self.executable)}}}
+        platform = mock.patch.object(preview_module.sys, 'platform', 'darwin')
+        platform.start(); self.addCleanup(platform.stop)
+        tool = mock.patch.object(preview_module, 'FIREWALL_TOOL', self.tool)
+        tool.start(); self.addCleanup(tool.stop)
+
+    def test_exact_runtime_bundle_and_readonly_flags_are_used_for_each_poll(self):
+        for state, expected in [('blocked', 'blocked'), ('permitted', 'allowed'), ('allowed', 'allowed')]:
+            calls = []
+            def read(argv, **kwargs):
+                calls.append((argv, kwargs))
+                if argv == [str(self.tool), '--getglobalstate']:
+                    output = 'Firewall is enabled. (State = 1)'
+                elif argv == [str(self.tool), '--getappblocked', str(self.application)]:
+                    output = f'Incoming connection to {self.application} is {state}.'
+                else:
+                    self.fail(f'Unexpected firewall command: {argv!r}')
+                return subprocess.CompletedProcess(argv, 0, stdout=output, stderr='')
+            with self.subTest(state=state), mock.patch.object(preview_module.subprocess, 'run', side_effect=read):
+                for _ in range(2):
+                    result = preview_module.network_check(self.runtime)
+                    self.assertEqual(result['status'], expected)
+                    self.assertEqual(result['application_path'], str(self.application))
+                self.assertEqual(len(calls), 4)
+                for argv, kwargs in calls:
+                    self.assertIn(argv[1], {'--getglobalstate', '--getappblocked'})
+                    self.assertEqual(kwargs['stdin'], subprocess.DEVNULL)
+                    self.assertEqual(kwargs['timeout'], 2)
+                    self.assertEqual(kwargs['cwd'], '/')
+                    self.assertEqual(kwargs['env'], {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'LANG': 'C', 'LC_ALL': 'C'})
+
+    def test_nonmac_missing_tool_and_wrong_runtime_remain_unverified_without_guessing_an_app(self):
+        with mock.patch.object(preview_module.subprocess, 'run') as command:
+            with mock.patch.object(preview_module.sys, 'platform', 'linux'):
+                self.assertEqual(preview_module.network_check(self.runtime)['status'], 'not_applicable')
+            with mock.patch.object(preview_module, 'FIREWALL_TOOL', self.base / 'missing-tool'):
+                self.assertEqual(preview_module.network_check(self.runtime)['status'], 'unknown')
+            unrelated = self.base / 'unrelated-python'
+            unrelated.write_text('Not the protected framework runtime.')
+            result = preview_module.network_check({'tools': {'python': {'path': str(unrelated)}}})
+            self.assertEqual(result['status'], 'unknown')
+            self.assertIsNone(result['application_path'])
+            command.assert_not_called()
+
+    def test_unrecognized_or_failed_reads_never_claim_permission_or_mutate_settings(self):
+        outcomes = [subprocess.CompletedProcess([], 0, stdout='unexpected localized output', stderr=''),
+                    subprocess.CompletedProcess([], 1, stdout='', stderr='failure'),
+                    subprocess.TimeoutExpired(str(self.tool), 2), OSError('Synthetic missing tool')]
+        for outcome in outcomes:
+            with self.subTest(outcome=type(outcome).__name__):
+                arguments = {'side_effect': outcome} if isinstance(outcome, BaseException) else {'return_value': outcome}
+                with mock.patch.object(preview_module.subprocess, 'run', **arguments) as command:
+                    self.assertEqual(preview_module.network_check(self.runtime)['status'], 'unknown')
+                    self.assertEqual(command.call_args.args[0], [str(self.tool), '--getglobalstate'])
+
+    def test_disabled_global_firewall_is_not_phone_reachability_evidence(self):
+        result = subprocess.CompletedProcess([], 0, stdout='Firewall is disabled. (State = 0)', stderr='')
+        with mock.patch.object(preview_module.subprocess, 'run', return_value=result) as command:
+            check = preview_module.network_check(self.runtime)
+        self.assertEqual(check['status'], 'not_applicable')
+        self.assertIn('does not establish phone connectivity', check['reason'])
+        self.assertEqual(command.call_count, 1)
+        self.assertEqual(command.call_args.args[0], [str(self.tool), '--getglobalstate'])
+
+
 class ReviewRuntimeIndependentTests(unittest.TestCase):
+    def test_isolated_supervisor_gateway_ready_means_actual_http_assets_work(self):
+        case = adapter_fixture.ReviewLifecycleTests()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        with socket.socket() as reservation:
+            reservation.bind(('127.0.0.1', 0))
+            port = reservation.getsockname()[1]
+        case.spec['lan'] = {'address': '192.168.53.20', 'port': port}
+        original_popen = subprocess.Popen
+        def exact_launch(argv, **kwargs):
+            script_index = argv.index(str(case.wrapper))
+            argv = [argv[0], '-I', '-u', *argv[script_index:]]
+            kwargs.update(stderr=subprocess.DEVNULL, cwd=ROOT,
+                          env={key: value for key, value in os.environ.items() if key in
+                               {'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TMPDIR', 'TMP', 'TEMP', 'CODEX_HOME'}})
+            return original_popen(argv, **kwargs)
+        with mock.patch.object(adapter_fixture.subprocess, 'Popen', side_effect=exact_launch):
+            case.launch()
+        ready = case.wait({'ready', 'failed'})
+        self.assertEqual(ready['status'], 'ready', ready)
+        authority = f'192.168.53.20:{port}'
+        for path in ['/', '/static/app.js', '/static/style.css', '/api/participant']:
+            with self.subTest(path=path):
+                status, raw = case.request(port, path, authority)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(raw)['joinUrl'], ready['participant_url'])
+        self.assertEqual(case.request(port, '/host', authority)[0], 404)
+        self.assertEqual(case.request(port, '/api/host/claim', authority)[0], 404)
+        upstream = int(ready['url'].split(':')[2].strip('/'))
+        status, raw = case.request(upstream, '/health', f'127.0.0.1:{upstream}')
+        self.assertEqual(status, 200)
+        nonce = json.loads(raw)['smoke_token']
+        self.assertRegex(nonce, r'^[0-9a-f]{48}$')
+        status, raw = case.request(port, '/health', authority)
+        self.assertEqual(status, 200)
+        self.assertNotIn(nonce.encode(), raw)
+        case.process.stdin.close()
+        self.assertEqual(case.wait({'stopped', 'failed'})['status'], 'stopped')
+        case.process.wait(timeout=10)
+        case.assert_closed(port); case.assert_closed(upstream)
+
     def test_real_owned_copy_excludes_private_store_and_stale_source_cannot_prevent_cleanup(self):
         case = adapter_fixture.ReviewLifecycleTests()
         case.setUp()
@@ -382,6 +539,19 @@ class ParticipantGatewayIndependentTests(unittest.TestCase):
         status, _, _ = self.request('/api/participant')
         self.assertEqual(status, 502)
         self.assertEqual([x[1] for x in self.requests[before:]], ['/health'])
+
+    def test_live_thread_is_insufficient_when_real_handler_cannot_answer(self):
+        class BrokenHandler(BaseHTTPRequestHandler):
+            def setup(self):
+                raise RuntimeError('PRIVATE_INDEPENDENT_HANDLER_SECRET')
+        self.gateway.server.RequestHandlerClass = BrokenHandler
+        self.assertTrue(self.gateway.healthy())
+        with self.assertRaises((ValueError, OSError, http.client.HTTPException)) as raised:
+            self.gateway.probe()
+        self.assertNotIn('PRIVATE_INDEPENDENT_HANDLER_SECRET', str(raised.exception))
+        diagnostics = json.dumps(self.gateway.server.diagnostics())
+        self.assertIn('RuntimeError', diagnostics)
+        self.assertNotIn('PRIVATE_INDEPENDENT_HANDLER_SECRET', diagnostics)
 
     def test_duplicate_host_and_transfer_framing_are_rejected_without_forwarding(self):
         messages = [f'GET /api/participant HTTP/1.1\r\nHost: {self.authority}\r\nHost: localhost\r\nConnection: close\r\n\r\n',

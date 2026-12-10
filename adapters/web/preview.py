@@ -232,6 +232,7 @@ def supervise(spec_path):
                     from adapters.web.participant_gateway import ParticipantGateway
                     gateway = ParticipantGateway(lan['address'], lan['port'], port, nonce)
                     gateway.start()
+                    gateway.probe()
                     if not gateway.healthy():
                         raise ValueError('The participant gateway did not become ready.')
                     links.update(participant_url=f"http://{lan['address']}:{lan['port']}/", network_enabled=True)
@@ -241,7 +242,7 @@ def supervise(spec_path):
                     if gateway is not None:
                         if not gateway.healthy():
                             raise ValueError('The participant gateway exited; its URL is no longer live.')
-                        gateway.verify_upstream()
+                        gateway.probe()
                     logs = logs_for(app_descriptors)
                     emit('ready', logs, links=links, url=f'http://127.0.0.1:{port}' + ('/api/message' if starter == 'node-api-ts-v1' else '/'))
                     if time.monotonic() - begin > LIFETIME_SECONDS:

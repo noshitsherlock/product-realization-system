@@ -5,7 +5,7 @@ Jul-quiz needs real phone and projector observations before QA can accept it. Yo
 ## Open the app on your Mac
 
 1. Select the project and its QA task. Choose **Test the app** or open the testing section under **Resolve QA blockers**.
-2. Choose **Start app**. Wait for the observed **App is running** state. Opening a task or refreshing never starts a server.
+2. Choose **Start app**. Wait for the observed **App is running** state. Readiness includes actual owned HTTP responses; a listening port alone is insufficient. Opening a task or refreshing never starts a server.
 3. Choose **Open host screen** for Jul-quiz. In the new tab choose **Öppna som värd**. Keep this tab on the Mac running the factory.
 4. For local participants, choose **Open participant page** in separate browser profiles or different browsers. Two ordinary tabs in the same profile share a participant identity. Join at least two participants, start the quiz from the host, and answer in the participant browsers.
 
@@ -27,7 +27,7 @@ Same Wi-Fi works when a service is listening on your Mac’s network address. `1
 
 Only the selected participant service is shared on the LAN. The dashboard and host pages/actions remain local. The gateway cannot serve arbitrary project files, proxy other destinations or expose host claim/recovery/control routes. No public tunnel, router configuration or internet deployment is created.
 
-If the phone cannot connect, check the selected interface and exact URL, same Wi-Fi, guest-network isolation, VPN and macOS firewall/local-network permissions. A successful readiness probe from the Mac does not prove that the phone can reach it. Re-review after an address, candidate, runtime or helper change; do not approve a stale address.
+If the phone cannot connect, check the selected interface and exact URL, same Wi-Fi, guest-network isolation, VPN and macOS firewall/local-network permissions. The phone-testing section performs a read-only macOS firewall check for the exact Python app hosting the quiz. If it is blocked, allow that Python application in System Settings → Network → Firewall → Options, keeping the firewall enabled, then return to the dashboard. Allowing the terminal or Codex alone may not allow the Python listener. A known block is refused before the local preview is stopped. A successful readiness probe from the Mac does not prove that the phone can reach it. Re-review after an address, candidate, runtime or helper change; do not approve a stale address.
 
 ## Finish event verification
 
@@ -38,3 +38,5 @@ Under **Your event checks**, enter your name and write notes about observations 
 The testing controls and preparation/review actions spend no AI steps. Continuing to independent QA uses the existing approved allowance.
 
 See [QA recovery](jul-quiz-qa-recovery.md), [implementation QA](dashboard-review-preview-qa.md) and [the Vercel deployment prerequisite](jul-quiz-vercel-readiness.md).
+
+If a preview address closes requests or stops responding, the supervisor removes its ready links and stops the owned services. Bounded diagnostics explain the failed phase without recording participant request data. A changed helper requires a fresh exact phone-access review; use its newly displayed URL rather than an old browser tab. See [runtime repair evidence](dashboard-preview-runtime-repair.md).
