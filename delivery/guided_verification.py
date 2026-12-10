@@ -492,7 +492,10 @@ class GuidedVerification:
             elif durable_ready:
                 result['stage'] = 'qa'
                 from delivery.qa_evidence import snapshot, gate
-                qa_reason = self.events.gate(state) or gate(state, snapshot(self.work, state))
+                # Preview the exact receipt that an explicit continuation will validate
+                # and attach. The saved state may still reference an older QA cycle.
+                readiness_state = dict(state, host_verification_receipt=receipt_hash)
+                qa_reason = self.events.gate(state) or gate(readiness_state, snapshot(self.work, readiness_state))
                 if not result['remaining_calls']:
                     qa_reason = 'Review the exact additional AI allowance before requesting another QA invocation.'
                 elif self.manager and self.manager.active(self.project_id):
@@ -501,11 +504,11 @@ class GuidedVerification:
                     qa_reason = 'Open this project in its managed dashboard before requesting independent QA.'
                 result['qa_reason'] = qa_reason
                 result['can_send_qa'] = not qa_reason
-                result['reason'] = qa_reason or 'Ready for one explicit independent QA review.'
-            elif result['saved_checks'] and result['finish']['status'] == 'completed' and not preview.get('can_stop'):
+                result['reason'] = qa_reason or 'Technical proof and reported observations are saved. Review them against the required event checks before requesting independent QA.'
+            elif result['saved_checks'] and not result['resume_finish'] and not preview.get('can_stop'):
                 result['stage'] = 'try'
-                result['reason'] = ('Phone saved for this version. The office display check remains pending. Start the app when you are ready to test that display; QA will wait.'
-                    if 'event-phone' in result['saved_checks'] else 'Display observation saved. The actual phone check remains pending; start the app when ready to test it.')
+                result['reason'] = ('Your phone observation is saved. Start the app again when ready to test the intended event display/projector; the saved phone evidence stays available.'
+                    if 'event-phone' in result['saved_checks'] else 'Your display report is saved, and the temporary app has stopped. The phone check is still missing: choose Try the app, start it again and enable phone testing for a current link.')
             elif (result['finish']['status'] != 'idle' and (result['draft_context_current'] or result['resume_finish'])) or preview.get('lan', {}).get('status') == 'enabled':
                 result['stage'] = 'record'
                 current_finish_error = result['finish']['error'] if result['draft_context_current'] or result['resume_finish'] else None

@@ -145,6 +145,7 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                         page.locator('.guided-step').filter(has_text='Record your test').click()
                         actor = page.get_by_label('Your name for this test', exact=True)
                         notes = page.get_by_label('Phone-test notes (optional)', exact=True)
+                        check('active phone URL is current and confirms only an active session', page.get_by_label('Current phone join link', exact=True).input_value()==fixtures.URL and page.get_by_role('checkbox', name=re.compile('I personally opened this exact link')).is_enabled())
                         fixture['hold_save'] = True
                         actor.fill('Synthetic independent observer')
                         wait_js(page, "state.refs.guided.saving === true")
@@ -185,10 +186,15 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                         inline_failure = page.locator('.guided-finish-status')
                         check('frozen interrupted finish locks draft and offers inline error and retry', notes.is_disabled() and page.get_by_role('button', name=re.compile('Use (the )?current app palette as my reference')).is_disabled() and page.get_by_role('button', name='Retry finishing this test', exact=True).is_visible() and inline_failure.is_visible() and frozen['guided_verification']['finish']['error'] in inline_failure.inner_text())
                         fixture['run'] = copy.deepcopy(ready)
+                        computer_report = 'Synthetic fixture: tested on my computer only; the intended office projector remains untested.'
+                        for item in fixture['run']['guided_verification']['observations']['checks']:
+                            if item['id'] == 'projector-brand': item['observation']['observation'] = computer_report
                         page.evaluate("async () => { await poll(); }")
                         page.locator('.guided-step').filter(has_text='Send to QA').click()
                         send = page.get_by_role('button', name='Send this version to QA', exact=True)
                         wait_js(page, '!state.refs.guided.pending && state.refs.guided.run.guided_verification.can_send_qa && !state.refs.guided.send.disabled')
+                        review = page.locator('.guided-verification details').filter(has_text='Review your saved event observations')
+                        check('saved computer-only report and intended-display requirement are visible before explicit QA', review.is_visible() and review.evaluate('(el)=>el.open') and computer_report in review.inner_text() and 'Reported by' in review.inner_text() and 'computer-only check leaves that event requirement outstanding' in review.inner_text() and page.get_by_role('heading', name='Independent QA review', exact=True).is_visible() and not any(post['action']=='continue-verified' for post in fixture['posts']))
                         check('QA readiness requires explicit separate action', send.is_enabled() and not any(post['action']=='continue-verified' for post in fixture['posts']))
                         send.click()
                         wait_js(page, "state.refs.guided.run.status === 'running'")
@@ -270,6 +276,16 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                         page.evaluate("async () => { await poll(); }")
                         wait_js(page, 'state.refs.guided.run.guided_verification.draft_context_current === false')
                         check('earlier session failure is historical without stale confirmations', 'earlier test session' in inline.inner_text().lower() and page.evaluate('state.refs.guided.error.hidden && !state.refs.guided.phoneConfirmed.checked && !state.refs.guided.displayConfirmed.checked'))
+                        inactive = copy.deepcopy(initial)
+                        inactive['guided_verification'].update(stage='try', resume_finish=False, can_finish=False)
+                        inactive['guided_verification']['preview'].update(status='stopped', can_stop=False)
+                        inactive['guided_verification']['preview']['lan'].update(status='disabled', participant_url=None)
+                        fixture['run'] = inactive
+                        page.evaluate("async () => { await poll(); }")
+                        wait_js(page, 'state.refs.guided.run.guided_verification.preview.status === "stopped"')
+                        page.locator('.guided-step').filter(has_text='Record your test').click()
+                        previous_link = page.get_by_label('Previous phone link — not active for this session', exact=True)
+                        check('inactive link explains fresh start and phone review while notes remain editable', previous_link.is_visible() and page.get_by_role('checkbox', name=re.compile('I personally opened this exact link')).is_disabled() and notes.is_enabled() and 'Start app' in page.locator('.guided-verification').inner_text() and 'Review phone access' in page.locator('.guided-verification').inner_text() and 'Enable phone testing' in page.locator('.guided-verification').inner_text())
                         check('no horizontal overflow or JavaScript exception', page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page_errors)
                         check('all external navigation blocked and no actual role or source mutation', not fixture['external'] and case.executor.calls==role_calls and source_fingerprint(case.target)==source and case.work.state_path.read_bytes()==state_bytes)
                     finally:

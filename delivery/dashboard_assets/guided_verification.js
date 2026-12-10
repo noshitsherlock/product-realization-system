@@ -37,8 +37,10 @@ function buildGuidedVerification() {
   const recordHelp = node("p", "body-text", "You can write while the app runs. Saving a draft records no proof. Finish testing will capture this session’s link and QR, stop the temporary app, and save only the observations you confirm.");
   const draftStatus = node("p", "guided-draft-status"); draftStatus.setAttribute("role", "status");
   const form = node("form", "guided-record-form");
-  const urlLabel = node("label", "field", "Phone link for this test session"); const url = node("input"); url.type = "text"; url.readOnly = true; urlLabel.append(url);
-  const phone = node("fieldset", "guided-observation"); phone.append(node("legend", "", "Phone test"), urlLabel);
+  const urlLabel = node("label", "field"); const urlTitle = node("span", "", "Phone join link");
+  const url = node("input"); url.type = "text"; url.readOnly = true; urlLabel.append(urlTitle, url);
+  const sessionHelp = node("p", "guided-field-help");
+  const phone = node("fieldset", "guided-observation"); phone.append(node("legend", "", "Phone test"), urlLabel, sessionHelp);
   const phoneConfirmed = guidedCheckbox(phone, "I personally opened this exact link on a real phone and saw the Swedish name-entry page.");
   const phoneNotes = guidedField(phone, "Phone-test notes (optional)", "textarea"); phoneNotes.rows = 3;
   const display = node("fieldset", "guided-observation"); display.append(node("legend", "", "Event display"));
@@ -53,7 +55,7 @@ function buildGuidedVerification() {
   const readableQR = guidedCheckbox(display, "The QR was readable at that distance.");
   const readableLink = guidedCheckbox(display, "The join link was readable at that distance.");
   const readableCounts = guidedCheckbox(display, "The joined and completed counts were readable at that distance.");
-  const displayConfirmed = guidedCheckbox(display, "I personally checked this display and approve the palette/reference above for this version.");
+  const displayConfirmed = guidedCheckbox(display, "I personally checked the intended event display/projector and approve the palette/reference above for this version.");
   const displayNotes = guidedField(display, "Display-test notes (optional)", "textarea"); displayNotes.rows = 3;
   const save = node("button", "button button-quiet", "Save draft"); save.type = "button";
   const finish = node("button", "button", "Finish testing and save observations"); finish.type = "submit";
@@ -64,19 +66,24 @@ function buildGuidedVerification() {
   form.append(phoneSaved.panel,phone,displaySaved.panel,display,recordActions,finishHelp,finishProgress); record.append(recordHelp, draftStatus, form);
   const history = node("details", "guided-history"); history.append(node("summary", "", "Earlier-version notes")); const historyBody = node("div"); history.append(historyBody); history.hidden = true; record.append(history);
 
-  const qa = sections.get("qa"); qa.append(node("h4", "", "Ready for independent QA"));
+  const qa = sections.get("qa"); qa.append(node("h4", "", "Independent QA review"));
   const qaHelp = node("p", "body-text"); const qaIssues = node("ul", "guided-qa-issues");
   const send = node("button", "button", "Send this version to QA"); send.type = "button";
   const qaEffect = node("p", "guided-action-help");
   const result = node("div", "guided-qa-result");
+  const eventReview = node("details", "guided-history");
+  eventReview.append(node("summary", "", "Review your saved event observations"));
+  eventReview.append(node("p", "body-text", "These are your reports for QA to assess. The display requirement concerns the intended event display/projector at its viewing distance. A computer-only check leaves that event requirement outstanding."));
+  const eventReviewBody = node("div"); eventReview.append(eventReviewBody); eventReview.hidden = true;
+
   const accept = node("button", "button", "Review and accept this candidate"); accept.type = "button"; accept.hidden = true;
   const acceptLabel = node("label", "setup-confirmation"); const acceptConsent = node("input"); acceptConsent.type = "checkbox";
   acceptLabel.append(acceptConsent, node("span", "", "I reviewed this candidate’s QA result and accept this exact version locally.")); acceptLabel.hidden = true;
   const repair = buildGuidedRepair();
-  qa.append(qaHelp, qaIssues, send, qaEffect, result, repair.panel, acceptLabel, accept);
+  qa.append(qaHelp, qaIssues, eventReview, send, qaEffect, result, repair.panel, acceptLabel, accept);
   const details = node("details", "guided-identity"); details.append(node("summary", "", "Version and verification details")); const identity = node("p", "mono wrap-anywhere"); details.append(identity);
   panel.append(intro, status, error, nav, actorLabel, ...sections.values(), details);
-  const refs = {refreshChecks, refreshEffects, diagnostic, diagnosticConsent, diagnosticButton, repair, panel, status, error, nav, actor, buttons, sections, checkHelp, prepare, stop, technical, preview, toNotes, recordHelp, draftStatus, form, url, phone, display, phoneSaved, displaySaved, phoneConfirmed, phoneNotes, displayName, distance, palette, usePalette, readableQR, readableLink, readableCounts, displayConfirmed, displayNotes, save, finish, finishHelp, finishProgress, qaHelp, qaIssues, send, qaEffect, result, accept, acceptLabel, acceptConsent, identity, history, historyBody, run:null, key:null, selected:null, current:null, dirty:false, saving:false, pending:null, failure:null, draftHash:null, timer:null, editSerial:0, loaded:false, lastURL:null, retakePhone:false, retakeDisplay:false, contextKey:null, pendingAction:null};
+  const refs = {urlTitle, sessionHelp, eventReview, eventReviewBody, refreshChecks, refreshEffects, diagnostic, diagnosticConsent, diagnosticButton, repair, panel, status, error, nav, actor, buttons, sections, checkHelp, prepare, stop, technical, preview, toNotes, recordHelp, draftStatus, form, url, phone, display, phoneSaved, displaySaved, phoneConfirmed, phoneNotes, displayName, distance, palette, usePalette, readableQR, readableLink, readableCounts, displayConfirmed, displayNotes, save, finish, finishHelp, finishProgress, qaHelp, qaIssues, send, qaEffect, result, accept, acceptLabel, acceptConsent, identity, history, historyBody, run:null, key:null, selected:null, current:null, dirty:false, saving:false, pending:null, failure:null, draftHash:null, timer:null, editSerial:0, loaded:false, lastURL:null, retakePhone:false, retakeDisplay:false, contextKey:null, pendingAction:null};
   for (const [id, value] of buttons) value.button.addEventListener("click", () => { refs.selected = id; renderGuidedVerification(refs, refs.run); const heading = sections.get(id).querySelector("h4,h3"); if (heading) { heading.tabIndex = -1; heading.focus({preventScroll:true}); } });
   toNotes.addEventListener("click",()=>{refs.selected="record";renderGuidedVerification(refs,refs.run);refs.recordHelp.tabIndex=-1;refs.recordHelp.focus({preventScroll:true});});
   actor.addEventListener("input", () => {
@@ -196,7 +203,11 @@ function renderGuidedVerification(refs, run) {
 
   renderReviewPreview(refs.preview,{...run,review_preview:preview});
   refs.toNotes.disabled=busy||!view.technical?.ready;
-  const actualURL=preview.lan?.status==="enabled"?preview.lan.participant_url:null;
+  const actualURL=preview.status==="ready"&&preview.lan?.status==="enabled"?preview.lan.participant_url:null;
+  setText(refs.urlTitle, actualURL ? "Current phone join link" : "Previous phone link — not active for this session");
+  setText(refs.sessionHelp, actualURL
+    ? "Open this current link on your phone. After the Swedish name-entry page appears, confirm the phone check below."
+    : "There is no active phone link for this session. Choose Try the app → Start app → Test on a phone → Review phone access → Enable phone testing. Then return here to use its new link.");
   if(actualURL&&refs.lastURL!==actualURL){const changed=Boolean(refs.url.value&&refs.url.value!==actualURL);refs.url.value=actualURL;refs.lastURL=actualURL;if(changed){refs.phoneConfirmed.checked=false;refs.displayConfirmed.checked=false;guidedDraftChanged(refs);}}
   const checks=view.observations?.checks||[];const phoneSaved=checks.find(c=>c.id==="event-phone")?.observation;const displaySaved=checks.find(c=>c.id==="projector-brand")?.observation;
   for(const [saved,record,fieldset,retake] of [[refs.phoneSaved,phoneSaved,refs.phone,refs.retakePhone],[refs.displaySaved,displaySaved,refs.display,refs.retakeDisplay]]){saved.panel.hidden=!record;fieldset.hidden=Boolean(record&&!retake);if(record){setText(saved.meta,`Reported by ${record.actor} · QA still reviews this evidence`);setText(saved.text,record.observation||"");}saved.retake.disabled=busy;}
@@ -205,6 +216,7 @@ function renderGuidedVerification(refs, run) {
   refs.contextKey=contextKey;
   if(!refs.dirty&&!refs.saving){refs.draftHash=view.draft_hash;setText(refs.draftStatus,view.draft_hash?"Draft saved on this Mac. A draft is not verification evidence.":"Your notes are editable throughout testing. They are saved as a draft on this Mac.");}
   for(const field of refs.form.querySelectorAll("input,textarea"))if(field!==refs.url)field.disabled=finishing||Boolean(view.resume_finish)||!view.can_save_draft;
+  refs.phoneConfirmed.disabled = refs.phoneConfirmed.disabled || !actualURL;
   refs.usePalette.disabled=finishing||Boolean(view.resume_finish)||!view.can_save_draft;
   refs.save.disabled=refs.saving||finishing||Boolean(view.resume_finish)||!view.can_save_draft;
   refs.finish.disabled=busy||refs.saving||refs.dirty||!view.can_finish;
@@ -218,8 +230,23 @@ function renderGuidedVerification(refs, run) {
     ? "The earlier test session did not finish. Your notes remain saved; review and confirm the checks for the current session."
     : finishFailure || finishLabels[view.finish?.status] || "");
   refs.send.hidden=terminalQA||activeQA;refs.send.disabled=busy||!view.can_send_qa;
-  setText(refs.qaHelp,activeQA?"QA is reviewing the existing candidate and recorded evidence. This invocation is already running.":run.status==="accepted"?"This exact candidate has been accepted locally.":run.status==="awaiting_acceptance"?"Independent QA has finished. Review its result before accepting this exact version.":view.can_send_qa?"The required evidence is saved for this version. Send it for one independent review when you’re ready.":view.qa_reason||run.reason||"Finish the earlier steps. Any missing check is shown in its stage.");
+  setText(refs.qaHelp,activeQA?"QA is reviewing the existing candidate and recorded evidence. This invocation is already running.":run.status==="accepted"?"This exact candidate has been accepted locally.":run.status==="awaiting_acceptance"?"Independent QA has finished. Review its result before accepting this exact version.":view.can_send_qa?"Technical proof and your reported observations are saved. Review them against the acceptance criteria and intended event environment before requesting one independent QA review.":view.qa_reason||run.reason||"Finish the earlier steps. Any missing check is shown in its stage.");
   setText(refs.qaEffect,view.can_send_qa?`Uses one approved QA step. ${view.remaining_calls??0} approved steps remain. Acceptance is a later decision.`:"No additional QA call starts until you explicitly request it and the required evidence is ready.");
+  const savedReports = (view.observations?.checks || []).filter(check => check.observation);
+  const eventSignature = JSON.stringify(savedReports);
+  if (refs.eventReviewBody.dataset.signature !== eventSignature) {
+    const firstReports = !refs.eventReviewBody.childElementCount;
+    refs.eventReviewBody.replaceChildren(...savedReports.map(check => {
+      const section = node("section");
+      section.append(node("h5", "", check.title || check.id),
+        node("p", "guided-field-help", `Reported by ${check.observation.actor || "the operator"} · QA has not yet accepted this observation`),
+        node("p", "guided-qa-result", check.observation.observation || ""));
+      return section;
+    }));
+    refs.eventReviewBody.dataset.signature = eventSignature;
+    if (firstReports && savedReports.length) refs.eventReview.open = true;
+  }
+  refs.eventReview.hidden = !savedReports.length;
   const qaReport=run.verification?.qa||{};const issues=(qaReport.criteria||qaReport.acceptance||[]).filter(item=>!["pass","passed"].includes(item.verdict||item.status));const signature=JSON.stringify(issues);
   if(refs.qaIssues.dataset.signature!==signature){refs.qaIssues.replaceChildren(...issues.map(item=>node("li","",`${item.criterion || item.id || "Criterion"}: ${item.evidence||item.reason||item.verdict||"needs review"}`)));refs.qaIssues.dataset.signature=signature;}
   setText(refs.result, qaReport.summary || (qaReport.status && !["not_run", "running"].includes(qaReport.status) && typeof run.handoff?.qa === "string" ? run.handoff.qa : ""));

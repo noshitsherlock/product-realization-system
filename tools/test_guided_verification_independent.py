@@ -415,6 +415,86 @@ class GuidedIndependentTests(unittest.TestCase):
         self.assertEqual(len(list(event.directory.glob('observation-guided-*.json'))), 1)
         helper.assert_called_once(); manager.stop.assert_called_once()
 
+    def newer_technical_reports(self, attachment):
+        case, host, event, receipt, owner, manager, record, helper = self.build()
+        state = case.work.load()
+        if attachment == 'old': state['host_verification_receipt'] = receipt['receipt_hash']
+        else: state.pop('host_verification_receipt', None)
+        case.work.save(state, 'fixture.saved_technical_attachment', {'kind': attachment})
+        program = (case.target.parent / 'event-helper.py').resolve()
+        review = host.register({'schema_version':1, 'id':'jul-quiz-browser-v1',
+            'title':'Synthetic newer technical checkpoint', 'description':'No actual phone or projector.',
+            'effects':['Write synthetic software evidence only.'],
+            'checks':[{'id':'software','title':'Synthetic software check'}],
+            'argv':[sys.executable,'{recipe_root}/helper.py','{output}'],
+            'files':[{'source':str(program),'path':'helper.py'}], 'timeout_seconds':10},
+            'Synthetic current technical registrar')
+        host.reserve(review['recipe_hash'], review['candidate'], 'Synthetic current technical reviewer')
+        newer = host.perform()
+        self.assertEqual(newer['status'], 'passed')
+        self.assertNotEqual(newer['receipt_hash'], receipt['receipt_hash'])
+        saved = owner.save_draft(record['candidate'], self.notes())
+        owner.finish(record['candidate'], saved['draft_hash'])
+        return case, host, event, newer, owner, manager, record, helper, receipt
+
+    def test_current_receipt_readiness_uses_readonly_prospective_attachment(self):
+        for attachment in ['old', 'absent']:
+            with self.subTest(attachment=attachment):
+                case, host, event, newer, owner, manager, record, helper, previous = self.newer_technical_reports(attachment)
+                before = case.work.state_path.read_bytes()
+                calls, source = list(case.executor.calls), source_fingerprint(case.target)
+                reports = {path:path.read_bytes() for path in event.directory.glob('observation-*.json')}
+                self.assertEqual(len(reports), 2)
+                for _ in range(3):
+                    view = owner.view()
+                    self.assertTrue(view['technical']['ready'], view)
+                    self.assertEqual(view['technical']['receipt_hash'], newer['receipt_hash'])
+                    self.assertTrue(view['can_send_qa'], view)
+                self.assertEqual(case.work.state_path.read_bytes(), before)
+                current = case.work.load()
+                if attachment == 'old': self.assertEqual(current['host_verification_receipt'], previous['receipt_hash'])
+                else: self.assertNotIn('host_verification_receipt', current)
+                self.assertEqual({path:path.read_bytes() for path in reports}, reports)
+                self.assertEqual(case.executor.calls, calls)
+                self.assertEqual(source_fingerprint(case.target), source)
+                self.assertFalse(current.get('acceptance'))
+
+    def test_prospective_readiness_still_refuses_changed_current_receipt_or_artifacts(self):
+        for kind in ['receipt', 'artifact']:
+            with self.subTest(kind=kind):
+                case, host, event, newer, owner, manager, record, helper, previous = self.newer_technical_reports('old')
+                before = case.work.state_path.read_bytes()
+                calls = list(case.executor.calls)
+                path = host._attempt(newer['attempt_id']) / ('receipt.json' if kind == 'receipt' else 'software-proof.txt')
+                path.write_text('{}' if kind == 'receipt' else 'Synthetic altered current technical artifact')
+                view = owner.view()
+                self.assertFalse(view['can_send_qa'])
+                self.assertEqual(case.work.state_path.read_bytes(), before)
+                self.assertEqual(case.executor.calls, calls)
+
+    def test_partial_report_then_changed_draft_and_stopped_app_keeps_restart_first(self):
+        case, host, event, receipt, owner, manager, record, helper = self.build()
+        phone = self.notes(display_confirmed=False, display_observation='')
+        phone['details'].update(display_name='', viewing_distance='', palette_reference='',
+                                readable_qr=False, readable_link=False, readable_counts=False)
+        saved = owner.save_draft(record['candidate'], phone)
+        owner.finish(record['candidate'], saved['draft_hash'])
+        report = next(event.directory.glob('observation-guided-*.json'))
+        report_bytes = report.read_bytes()
+        changed = self.notes(phone_confirmed=False, display_confirmed=False,
+                             phone_observation='Synthetic later notes; a new session is needed for the office display.')
+        edited = owner.save_draft(record['candidate'], changed)
+        self.assertNotEqual(edited['draft_hash'], saved['draft_hash'])
+        calls = list(case.executor.calls)
+        view = owner.view()
+        self.assertEqual(view['stage'], 'try', view)
+        self.assertFalse(view['can_send_qa'])
+        self.assertIn('phone', view['reason'].lower())
+        self.assertTrue('start' in view['reason'].lower() or 'restart' in view['reason'].lower())
+        self.assertEqual(report.read_bytes(), report_bytes)
+        self.assertEqual(case.executor.calls, calls)
+        helper.assert_called_once(); manager.stop.assert_called_once()
+
 
 class StableCaptureIdentityIndependentTests(unittest.TestCase):
     def build(self):

@@ -34,7 +34,7 @@ Emergency stop remains available. If you stop before finishing, the factory cann
 
 ## 4. Send to QA
 
-This stage names missing evidence beside its disabled action. The button becomes available only when current technical proof and the required physical observations are saved. Choose **Send this version to QA** once. It uses one approved independent AI review step. While QA works, the dashboard shows progress and blocks duplicate requests. A draft save, app start or technical check does not spend an AI review step.
+This stage names missing evidence beside its disabled action and shows your saved phone/display reports for review. Check those reports against the actual intended event environment; a personal-computer display check does not establish office/projector readability. The button becomes available only when current technical proof and the required physical observations are saved. Choose **Send this version to QA** once. It uses one approved independent AI review step. While QA works, the dashboard shows progress and blocks duplicate requests. A draft save, app start or technical check does not spend an AI review step.
 
 If QA reports a source defect, review the exact repair and any separately required allowance. Preparing or approving an allowance does not itself run an engineer. Repairing source creates a new candidate and returns testing to version checks. Never keep retrying QA against unchanged missing proof.
 
