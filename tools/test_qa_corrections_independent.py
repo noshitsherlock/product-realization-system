@@ -147,7 +147,7 @@ class QACorrectionsIndependentTests(unittest.TestCase):
     def test_invalid_or_nonactionable_reports_cannot_open_a_correction_route(self):
         variants = []
         report = copy.deepcopy(MIXED_QA); report['verdict'] = 'blocked'; variants.append(('blocked verdict', report))
-        report = copy.deepcopy(MIXED_QA); report['acceptance'][0]['verdict'] = 'blocked'; variants.append(('no failed criterion', report))
+        report = copy.deepcopy(MIXED_QA); report['acceptance'][0]['verdict'] = 'blocked'; report['findings'][0]['severity'] = 'low'; variants.append(('evidence-only low finding without failed criterion', report))
         report = copy.deepcopy(MIXED_QA); report['findings'] = []; variants.append(('no source finding', report))
         report = copy.deepcopy(MIXED_QA); report['findings'][0]['path'] = '../../outside.py'; variants.append(('escaped path', report))
         report = copy.deepcopy(MIXED_QA); report['findings'][0]['path'] = '.git/config'; variants.append(('protected metadata', report))

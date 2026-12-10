@@ -24,6 +24,7 @@ from delivery.github_sync import GitHubSync
 from delivery.project_delivery import ProjectDelivery
 from delivery.pr_readiness import PRReadiness
 from delivery.qa_corrections import QACorrections
+from delivery.qa_recovery import QARecovery
 from delivery.pr_feedback import PRFeedback
 from delivery.pr_fix_handoff import PRFixHandoff
 from delivery.dependency_updates import DependencyUpdates
@@ -575,6 +576,13 @@ class Dashboard:
         if state["status"] == "ready":
             return ["resume"]
         if state["status"] == "blocked":
+            records = state.get('extensions', [])
+            if (records and records[-1]['approval'] is None
+                    and records[-1]['proposal'].get('next_action', {}).get('action') == 'qa_recovery'):
+                proposal = records[-1]['proposal']
+                fresh = (proposal.get('checkpoint') == Coordinator._extension_checkpoint(state)
+                         and bool(state.get('events')) and state['events'][-1].get('event') == 'extension.proposed')
+                return ['approve-extension'] if fresh else []
             if QACorrections.applicable(state):
                 return ["request-qa-corrections", "resume"]
             if state.get("blocked_kind") in {"prerequisite", "execution_readiness", "handoff"}:
@@ -1135,6 +1143,13 @@ class Dashboard:
             result['summary'] = message
         corrections = QACorrections(coordinator).view()
         result['qa_corrections'] = corrections
+        result['qa_recovery'] = QARecovery(coordinator).view()
+        from delivery.event_observations import EventObservations
+        result['event_observations'] = EventObservations(coordinator).view()
+        from delivery.quiz_verification import QuizVerification
+        result['quiz_verification'] = QuizVerification(coordinator).view()
+        if result['qa_recovery']['available'] and result['quiz_verification']['supported']:
+            result['qa_recovery']['manual_checks'] = result['event_observations'].get('checks', [])
         if corrections['can_request']:
             presentation.update(status_label='QA source corrections needed', next_action='Request source corrections')
             presentation['guidance'].update(state='QA source corrections needed', owner='You', target='review',
@@ -1202,6 +1217,20 @@ class Dashboard:
                                "qa": state.get("reports", {}).get("qa", {}).get("summary"),
                                "checks": [{key: check.get(key) for key in ("argv", "returncode", "candidate", "network_mode", "guest_started")} for check in state.get("check_results", [])]},
                       extension=pending)
+        recovery = result['qa_recovery']
+        event = result['event_observations']
+        if recovery['available'] and result['quiz_verification']['supported']:
+            if not recovery.get('findings_current') and event.get('enabled') and event.get('receipt_hash'):
+                recovery.update(stage='qa' if event.get('ready') else 'manual',
+                                status='ready_for_qa' if event.get('ready') else 'manual_checks_pending',
+                                reason=None if event.get('ready') else 'Technical checks are recorded. Complete the candidate-bound event observations before requesting QA.')
+            recovery_label = {'capacity': 'Review repair allowance', 'repair': 'Review source repair',
+                              'verification': 'Collect technical evidence', 'manual': 'Your event checks',
+                              'qa': 'Ready for QA review'}.get(recovery.get('stage'), 'Review QA recovery')
+            presentation['status_label'] = recovery_label
+            presentation['guidance'].update(action='Resolve QA blockers', target='qa-recovery', owner='You',
+                state=recovery_label, happened='The saved QA review separates source findings, machine checks and event observations.',
+                consequence='Reviews use no AI. Capacity approval, source repair, local verification and independent QA remain separate actions.')
         return result
 
     def job(self) -> dict | None:
@@ -1223,6 +1252,12 @@ class Dashboard:
             return self.submit_github(project_id, run_id, body)
         if body.get('action') in {'preview-start', 'preview-stop', 'preview-restart', 'review-commit', 'create-commit'}:
             return self.submit_handoff(project_id, run_id, body)
+        if body.get('action') == 'review-quiz-failure':
+            return self.submit_quiz_failure(project_id, run_id, body)
+        if body.get('action') == 'prepare-quiz-verification':
+            return self.submit_quiz_verification(project_id, run_id, body)
+        if body.get('action') == 'record-event-observation':
+            return self.submit_event_observation(project_id, run_id, body)
         if self._preview_busy(project_id):
             raise WorkError('Stop this project preview before starting or changing coordinator work.')
         if body.get('action') in {'prepare-browser', 'rebind-browser', 'run-browser', 'review-browser-failure'}:
@@ -1233,6 +1268,7 @@ class Dashboard:
             "approve": {"action", "scope_hash", "actor"}, "accept": {"action", "candidate", "actor"},
             "revise-scope": {"action", "scope_hash", "actor", "feedback"},
             "request-qa-corrections": {"action", "qa_hash", "candidate", "actor"},
+            "prepare-qa-capacity": {"action", "qa_hash", "candidate"},
             "approve-extension": {"action", "extension_hash", "actor"},
             "resume": {"action", "unblock_reason"}, "extend": {"action", "max_invocations", "fix_limit", "reason"}}
         action = body.get("action")
@@ -1247,10 +1283,15 @@ class Dashboard:
                     raise WorkError("Extension limits must be whole numbers.")
             elif not isinstance(value, str) or len(value.encode()) > 10_000 or (key != "unblock_reason" and not value.strip()):
                 raise WorkError("Action fields must be nonempty bounded strings.")
-        coordinator = self.coordinator(project_id, run_id, execute=True)
+        coordinator = self.coordinator(project_id, run_id,
+                                       execute=action in {'approve', 'resume', 'revise-scope', 'request-qa-corrections'})
         state = coordinator.load()
-        if action not in self.allowed_actions(state):
+        if action != 'prepare-qa-capacity' and action not in self.allowed_actions(state):
             raise WorkError("That action is not available for the current saved state. Refresh and review it again.")
+        if action == 'prepare-qa-capacity':
+            review, _ = QARecovery(coordinator)._capacity_basis(state)
+            if body['qa_hash'] != review['qa_hash'] or body['candidate'] != review['candidate']:
+                raise WorkError('QA recovery changed. Review the current exact candidate and findings.')
         if action in {"approve", "resume", "revise-scope", "request-qa-corrections"} and coordinator.executor is None:
             raise WorkError("No execution adapter is configured for this dashboard.")
         if action == "resume" and state.get("blocked_kind") in {"prerequisite", "handoff"} and not body.get("unblock_reason", "").strip():
@@ -1315,6 +1356,99 @@ class Dashboard:
             error = str(exc) if isinstance(exc, WorkError) else 'Browser-check preparation stopped. Inspect the saved state.'
         except Exception:
             error = 'Browser-check preparation stopped unexpectedly. It is not replayed automatically.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
+    def submit_quiz_failure(self, project_id, run_id, body):
+        required = {'action', 'failure_hash', 'candidate', 'actor'}
+        if (set(body) != required
+                or any(not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000 for value in body.values())):
+            raise WorkError('Supply only the current failed-check hash, candidate and operator.')
+        from delivery.quiz_failures import QuizFailures
+        coordinator = self.coordinator(project_id, run_id, execute=True)
+        if coordinator.executor is None:
+            raise WorkError('No saved QA execution adapter is configured.')
+        current = QuizFailures(coordinator).view()
+        if (not current['can_review'] or current['failure_hash'] != body['failure_hash']
+                or current['candidate'] != body['candidate']):
+            raise WorkError(current.get('reason') or 'The failed checks changed; review their current observations.')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': body['action'], 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_quiz_failure, coordinator, body.copy(), job['id'])
+            return job
+
+    def _perform_quiz_failure(self, coordinator, body, job_id):
+        error = None
+        try:
+            from delivery.quiz_failures import QuizFailures
+            QuizFailures(coordinator).review(body['failure_hash'], body['candidate'], body['actor'])
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'Failed-check review stopped. Inspect the saved state; no result was accepted.'
+        except Exception:
+            error = 'Failed-check review stopped unexpectedly; it will not be replayed automatically.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
+    def submit_quiz_verification(self, project_id, run_id, body):
+        if (set(body) != {'action', 'candidate', 'actor'}
+                or any(not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000 for value in body.values())):
+            raise WorkError('Supply only the current candidate and operator for local quiz-check setup.')
+        coordinator = self.coordinator(project_id, run_id, execute=False)
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': body['action'], 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_quiz_verification, coordinator, body.copy(), job['id'])
+            return job
+
+    def _perform_quiz_verification(self, coordinator, body, job_id):
+        error = None
+        try:
+            from delivery.quiz_verification import QuizVerification
+            QuizVerification(coordinator).prepare(body['candidate'], body['actor'])
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'The local check setup was not prepared. Review the current candidate.'
+        except Exception:
+            error = 'Local check setup stopped unexpectedly; no QA or acceptance was recorded.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
+    def submit_event_observation(self, project_id, run_id, body):
+        required = {'action', 'candidate', 'receipt_hash', 'check_id', 'actor',
+                    'environment_url', 'observation', 'evidence_reference', 'observed'}
+        if (set(body) != required or type(body.get('observed')) is not bool
+                or any(not isinstance(value, str) or len(value.encode()) > 4000
+                       or (not value.strip() and key != 'evidence_reference')
+                       for key, value in body.items() if key != 'observed')):
+            raise WorkError('Supply the exact bounded event-observation fields and an explicit observed flag.')
+        coordinator = self.coordinator(project_id, run_id, execute=False)
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': body['action'], 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_event_observation, coordinator, body.copy(), job['id'])
+            return job
+
+    def _perform_event_observation(self, coordinator, body, job_id):
+        error = None
+        try:
+            from delivery.event_observations import EventObservations
+            EventObservations(coordinator).record(**{key: value for key, value in body.items() if key != 'action'})
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'The observation was not recorded. Review its current candidate and evidence.'
+        except Exception:
+            error = 'Observation recording stopped unexpectedly; no QA or acceptance was recorded.'
         with self._lock:
             if self._job and self._job['id'] == job_id:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
@@ -1397,6 +1531,8 @@ class Dashboard:
                 coordinator.revise_scope(body["scope_hash"], body["actor"], body["feedback"])
             elif action == "request-qa-corrections":
                 QACorrections(coordinator).request(body["qa_hash"], body["candidate"], body["actor"])
+            elif action == 'prepare-qa-capacity':
+                QARecovery(coordinator).prepare_capacity(body['qa_hash'], body['candidate'])
             elif action == "accept":
                 coordinator.accept(body["candidate"], body["actor"])
             elif action == "approve-extension":
@@ -1512,6 +1648,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/pr_feedback.js": ("pr_feedback.js", "text/javascript"),
                       "/journey.css": ("journey.css", "text/css"),
                       "/project_delivery.css": ("project_delivery.css", "text/css"),
+                  "/qa_recovery.js": ("qa_recovery.js", "text/javascript"),
+                  "/qa_recovery.css": ("qa_recovery.css", "text/css"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),
                   "/dependency_review.js": ("dependency_review.js", "text/javascript"), "/style.css": ("style.css", "text/css")}

@@ -16,16 +16,27 @@ class QACorrections:
     @staticmethod
     def applicable(state):
         report = state.get('reports', {}).get('qa') or {}
+        failed = any(item.get('verdict') == 'fail' and str(item.get('evidence', '')).strip()
+                     for item in report.get('acceptance', []) if isinstance(item, dict))
+        material = any(item.get('severity') in {'medium', 'high', 'critical'}
+                       and isinstance(item.get('description'), str) and item['description'].strip()
+                       for item in report.get('findings', []) if isinstance(item, dict))
         return (state.get('status') == 'blocked' and state.get('phase') == 'qa'
                 and state.get('blocked_kind') == 'prerequisite' and not state.get('inflight')
                 and report.get('verdict') == 'changes_requested'
-                and any(item.get('verdict') == 'fail' and str(item.get('evidence', '')).strip()
-                        for item in report.get('acceptance', []) if isinstance(item, dict))
-                and bool(report.get('findings')))
+                and (failed or material) and bool(report.get('findings')))
 
-    def _review(self, state):
+    def _capacity_reason(self, state):
+        limits = self.work.effective_limits(state)
+        if state['fix_rounds'] >= limits['fix_limit']:
+            return 'The approved fix-round limit is exhausted. Source corrections need a separate capacity decision.'
+        if len(state['attempts']) + 2 > limits['max_invocations']:
+            return 'Keep at least two approved AI steps for an engineer correction and independent QA. Review capacity separately.'
+        return None
+
+    def _review(self, state, *, require_capacity=True):
         if not self.applicable(state):
-            raise WorkError('Current QA must request source changes with an observed failed criterion before requesting corrections.')
+            raise WorkError('Current QA must request changes with an observed failed criterion or material source findings before requesting corrections.')
         self.work._assert_source(state)
         approval = state.get('approval') or {}
         # Scope approval binds the pre-engineering source. Its reviewed identity
@@ -56,16 +67,41 @@ class QACorrections:
         attempts = state.get('attempts', [])
         if not attempts:
             raise WorkError('No completed candidate-bound QA attempt is recorded.')
-        attempt = attempts[-1]
+        attempt = next((item for item in reversed(attempts) if item.get('role') == 'qa'), {})
         candidate = state['expected_fingerprint']
         number = attempt.get('number')
-        if (type(number) is not int or number < 1 or attempt.get('role') != 'qa'
-                or attempt.get('status') != 'completed' or attempt.get('source_before') != candidate
-                or attempt.get('source_after') != candidate):
+        if (type(number) is not int or number < 1 or attempt.get('status') != 'completed'
+                or attempt.get('source_before') != candidate or attempt.get('source_after') != candidate):
             raise WorkError('The latest QA attempt does not match the current source candidate.')
-        path = self.work.directory / 'reports' / f'{number:02d}-qa.json'
-        if path.is_symlink() or json.loads(_read(path)) != report:
+        raw, _ = self.work._read_owned(f'reports/{number:02d}-qa.json', 4 * 1024 * 1024)
+        if json.loads(raw) != report:
             raise WorkError('Saved QA source findings changed. Inspect the original QA report.')
+        if any(item.get('verdict') == 'fail' and not str(item.get('evidence', '')).strip()
+               for item in report['acceptance']):
+            raise WorkError('Failed QA criteria need recorded observations before requesting corrections.')
+        readonly = []
+        for item in attempts[attempts.index(attempt) + 1:]:
+            n = item.get('number')
+            relative = f'attempts/{n:02d}-browser-plan' if type(n) is int else ''
+            if (not relative or n <= number or item.get('role') != 'product_lead'
+                    or item.get('purpose') != 'browser_plan' or item.get('directory') != relative
+                    or item.get('status') != 'completed' or item.get('returncode') != 0
+                    or item.get('source_before') != candidate or item.get('source_after') != candidate):
+                raise WorkError('Only completed unchanged browser planning may follow the current QA report.')
+            raw, _ = self.work._read_owned(relative + '/report.json', 4 * 1024 * 1024)
+            plan = json.loads(raw)
+            from delivery.browser_verification import validate_plan
+            validate_plan(plan, criteria=expected)
+            readonly.append({'attempt': n, 'report_digest': digest(plan)})
+        if readonly:
+            raw, _ = self.work._read_owned('browser-plan/plan.json', 4 * 1024 * 1024)
+            saved = json.loads(raw)
+            binding = saved.get('binding') or {}
+            if (saved.get('plan_hash') != digest(binding) or binding.get('candidate') != candidate
+                    or binding.get('definition_digest') != state['definition_digest']
+                    or binding.get('target') != str(self.work.target) or binding.get('run_id') != self.work.run_id
+                    or digest(binding.get('plan')) != readonly[-1]['report_digest']):
+                raise WorkError('The later browser-planning record changed. Review the current QA and browser plan.')
         actionable = []
         for finding in report['findings']:
             name = finding.get('path')
@@ -80,14 +116,16 @@ class QACorrections:
                 actionable.append(finding)
         if not actionable:
             raise WorkError('QA has no actionable finding in existing project source. Missing evidence alone cannot request a code fix.')
-        limits = self.work.effective_limits(state)
-        if state['fix_rounds'] >= limits['fix_limit']:
-            raise WorkError('The approved fix-round limit is exhausted. Source corrections need a separate capacity decision.')
-        if len(state['attempts']) + 2 > limits['max_invocations']:
-            raise WorkError('Keep at least two approved AI steps for an engineer correction and independent QA. Review capacity separately.')
+        if (not any(item['verdict'] == 'fail' for item in report['acceptance'])
+                and not any(item.get('severity') in {'medium', 'high', 'critical'} for item in actionable)):
+            raise WorkError('A material correction needs a safe existing source finding; unrelated low observations cannot make an unsafe material path actionable.')
+        reason = self._capacity_reason(state)
+        if require_capacity and reason:
+            raise WorkError(reason)
         binding = {'target': str(self.work.target), 'run_id': self.work.run_id,
                    'candidate': candidate, 'definition_digest': state['definition_digest'],
-                   'scope_hash': approval['scope_hash'], 'attempt': number, 'report': report}
+                   'scope_hash': approval['scope_hash'], 'attempt': number, 'report': report,
+                   'later_readonly_plans': readonly}
         return {'qa_hash': digest(binding), 'candidate': candidate,
                 'failed_criteria': [item for item in report['acceptance'] if item['verdict'] == 'fail'],
                 'findings': actionable}
@@ -99,7 +137,9 @@ class QACorrections:
             state = self.work.load()
             if not self.applicable(state):
                 return result
-            result.update(self._review(state), can_request=True)
+            result.update(self._review(state, require_capacity=False))
+            reason = self._capacity_reason(state)
+            result.update(can_request=reason is None, reason=reason)
         except (WorkError, OSError, ValueError, TypeError, KeyError) as error:
             result['reason'] = str(error)
         return result

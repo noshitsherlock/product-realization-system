@@ -340,3 +340,15 @@ jobs:
 
       - name: Fresh candidate native verification remains bound and side-effect free in preparation
         run: python -m unittest adapters.native.test_refresh_copy_pid adapters.native.test_refresh_copy_pid_independent
+
+      - name: Test qa recovery backend
+        run: python tools/test_qa_recovery_backend.py
+
+      - name: Test qa recovery independent
+        run: python tools/test_qa_recovery_independent.py
+
+      - name: Test quiz verification
+        run: python tools/test_quiz_verification.py
+
+      - name: Test quiz failures
+        run: python tools/test_quiz_failures.py

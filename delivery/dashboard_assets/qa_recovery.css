@@ -1,0 +1,22 @@
+.qa-recovery{margin-block:24px;min-width:0}
+.qa-recovery>h3{font-size:20px;letter-spacing:-.02em;margin-bottom:8px}
+.qa-recovery>.body-text,.recovery-step>.body-text{max-width:70ch}
+.recovery-status{margin:16px 0;color:var(--accent);font-weight:600;min-height:1.5em}
+.recovery-step{padding-block:22px;border-top:1px solid var(--line);min-width:0}
+.recovery-step h4{font-size:15px;font-weight:650;margin:0 0 8px}
+.recovery-step p{margin-bottom:10px}
+.recovery-step form{display:grid;gap:12px;max-width:70ch}
+.recovery-step .button{justify-self:start;margin-top:3px}
+.recovery-step details{margin-block:12px;min-width:0}
+.recovery-step summary{cursor:pointer;font-size:13px;font-weight:600}
+.recovery-step .check-list{padding-left:20px;max-width:70ch}
+.recovery-step .check-list li{margin-block:12px;overflow-wrap:anywhere}
+.recovery-step .check-list strong{font-size:12px;font-weight:600}
+.recovery-step .host-verification{margin-bottom:0;border:0;padding:16px 0 0}
+.recovery-observation{padding-block:14px;border-bottom:1px solid var(--line)}
+.recovery-observation>summary{font-size:14px}
+.recovery-observation>p:first-of-type{margin-top:8px}
+.qa-recovery .field{max-width:70ch}
+.qa-recovery .field input,.qa-recovery .field textarea{min-width:0;max-width:100%;width:100%}
+.qa-recovery .identifier{overflow-wrap:anywhere}
+@media(max-width:600px){.qa-recovery>h3{font-size:18px}.recovery-step{padding-block:18px}.recovery-step .button{max-width:100%;white-space:normal;text-align:left}}

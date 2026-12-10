@@ -226,6 +226,10 @@ def failure_evidence(work, state, failure_hash, *, allow_consumed=False):
     """Revalidate saved immutable failure facts; never a passing receipt."""
     if not isinstance(failure_hash, str) or not re.fullmatch('[a-f0-9]{64}', failure_hash):
         raise WorkError('A current recorded browser failure is required.')
+    quiz_path = work.directory / 'quiz-failures' / f'failure-{failure_hash}.json'
+    if quiz_path.exists() or quiz_path.is_symlink():
+        from delivery.quiz_failures import QuizFailures
+        return QuizFailures(work).evidence(state, failure_hash, allow_consumed=allow_consumed)
     directory = work.directory / 'browser-plan'
     proof = _json(directory / f'failure-{failure_hash}.json')
     if digest(proof) != failure_hash or proof['candidate'] != state['expected_fingerprint'] or proof['definition_digest'] != state['definition_digest']:

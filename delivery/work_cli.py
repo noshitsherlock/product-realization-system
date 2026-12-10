@@ -12,7 +12,7 @@ from delivery.work import Coordinator, WorkError
 def register_work_parser(subparsers, handler):
     parser = subparsers.add_parser("work", help="real local lead/engineer/QA coordination with saved human gates")
     actions = parser.add_subparsers(dest="work_action", required=True)
-    for action in ("start", "status", "resume", "review-qa-findings", "defer-qa-findings", "request-qa-corrections", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
+    for action in ("start", "status", "resume", "qa-recovery-status", "prepare-qa-capacity", "review-qa-findings", "defer-qa-findings", "request-qa-corrections", "approve", "revise-scope", "accept", "recover", "extend", "approve-extension",
                    "verify-register", "verify", "verification-status", "verification-step", "verification-recover", "continue-verified", "record-verification", "handoff-status", "review-commit", "create-commit", "github-status", "review-github", "publish-github", "reconcile-github", "github-sync-status", "github-sync-check", "github-sync-review", "github-sync-update", "github-sync-reconcile", "dependencies-status", "dependencies-prepare", "dependencies-install", "dependencies-record", "dependencies-recover", "close-unaccepted", "retire", "create-follow-up"):
         help_text = {"extend": "prepare a limit-only continuation review; executes nothing",
                      "retire": "close a stopped run that still has capacity, without acceptance; history is kept",
@@ -22,6 +22,9 @@ def register_work_parser(subparsers, handler):
         command.add_argument("--id", required=True, help="stable work ID")
         command.add_argument('--execution-config', type=Path, help='operator-selected AI settings JSON; default: existing Codex login')
         command.set_defaults(func=handler)
+        if action == 'prepare-qa-capacity':
+            command.add_argument('--qa-hash', required=True)
+            command.add_argument('--candidate', required=True)
         if action == 'review-qa-findings':
             command.add_argument('--reasons-file', type=Path, required=True)
         elif action == 'defer-qa-findings':
@@ -131,6 +134,12 @@ def handle_work(args, executor: ExecutionPort | None) -> int:
     try:
         coordinator = Coordinator(Path(args.target), args.id, executor)
         action = args.work_action
+        if action in {'qa-recovery-status', 'prepare-qa-capacity'}:
+            from delivery.qa_recovery import QARecovery
+            recovery = QARecovery(coordinator)
+            result = recovery.prepare_capacity(args.qa_hash, args.candidate) if action == 'prepare-qa-capacity' else recovery.view()
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
         if action in {'review-qa-findings', 'defer-qa-findings'}:
             from delivery.qa_dispositions import QADispositions
             from delivery.project_setup import _read

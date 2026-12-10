@@ -121,6 +121,7 @@ function runPath(run = state.run, project = state.project) {
   return `/api/projects/${encodeURIComponent(project)}/runs/${encodeURIComponent(run)}`;
 }
 function statusLabel(run) {
+  if (run.qa_recovery?.available && run.event_observations?.can_record && !run.event_observations.ready) return "Event checks needed";
   if (run.qa_corrections?.can_request) return "QA source corrections needed";
   if (run.status === "running" && run.presentation?.section !== "in_progress") return run.presentation?.status_label || "Saved execution needs inspection";
   if (run.verification_needs && run.presentation?.guidance?.target === "evidence") return run.verification_needs.status === "ready_for_review" ? "Verification ready for review" : "Verification needs attention";
@@ -156,7 +157,7 @@ function itemKind(item, groupId) {
 
 function itemStatusLabel(item) {
   const run = state.runs.find(value => value.id === (item.run_id || (item.kind === "run" ? item.id : null)));
-  return run && (run.blocked_kind === "limit" || (run.verification_needs && run.presentation?.guidance?.target === "evidence")) ? statusLabel(run) : item.status_label || "Saved task";
+  return run && (run.qa_recovery?.available || run.blocked_kind === "limit" || (run.verification_needs && run.presentation?.guidance?.target === "evidence")) ? statusLabel(run) : item.status_label || "Saved task";
 }
 function statusIcon(kind) { const icon = node("span", `si si-${kind}`); icon.setAttribute("aria-hidden", "true"); return icon; }
 function shortTime(value) {
@@ -394,6 +395,7 @@ function followTaskGuidance() {
   if (target === "project") { showProjectOverview(); return; }
   if (target === "profile") { openProfile(); return; }
   refs.tabs.select(target === "activity" ? "activity" : target === "verification" ? "verification" : "overview");
+  if (target === "qa-recovery") { revealSection(refs.qaRecovery?.panel); return; }
   if (target === "activity") revealSection(refs.activity.panel);
   else if (target === "verification") revealSection(refs.verificationPanel);
   else if (target === "host") revealSection(refs.hostCheck.panel);
@@ -470,6 +472,7 @@ function buildDetail() {
   const checks = section("Checks"); const policy = node("p", "meta-line"); const commandList = node("ul", "check-list"); checks.append(policy, commandList);
   const candidate = section("Candidate"); const candidateText = node("code", "identifier"); candidate.append(candidateText);
   history.append(route, budgets, checks, candidate);
+  const qaRecovery = typeof buildQARecovery === "function" ? buildQARecovery() : { panel: node("div") };
   const evidence = typeof buildVerificationNeeds === "function" ? buildVerificationNeeds() : { panel: node("div") };
   const secondary = node("details", "detail-section evidence-secondary"); secondary.hidden = true; secondary.append(node("summary", "", "Budget and closing"));
   const closure = typeof buildRunClosure === "function" ? buildRunClosure() : { panel: node("div") };
@@ -478,11 +481,11 @@ function buildDetail() {
   const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
   // Decision form sits right under the status area; reference material follows.
   const taskContext = node("details", "detail-section run-task-context"); taskContext.append(node("summary", "", "Task context and implementation plan"), problem, outcome, plan);
-  const review = node("div", "run-review"); review.append(evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
+  const review = node("div", "run-review"); review.append(qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
 
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
+  state.refs = { qaRecovery, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -662,6 +665,7 @@ function renderDetail(run) {
   if (run.extension) setText(refs.extensionText, JSON.stringify(run.extension, null, 2));
   refs.plan.hidden = !run.scope.plan; setText(refs.planText, run.scope.plan || "");
   renderForm(run);
+  if (typeof renderQARecovery === "function") renderQARecovery(refs.qaRecovery, run);
 }
 async function selectProject(id) {
   $("github-updates").disabled = true;
@@ -1469,11 +1473,11 @@ function buildHostVerification() {
 }
 function renderHostVerification(refs, run) {
   const check = run.verification_task;
-  refs.run = run; refs.panel.hidden = !check?.configured || run.status !== "blocked" || (run.blocked_kind !== "prerequisite" && !check.evidence_only);
+  refs.run = run; refs.panel.hidden = !check?.configured || run.status !== "blocked" || (run.blocked_kind !== "prerequisite" && !check.evidence_only && !(check.id === "jul-quiz-browser-v1" && run.qa_recovery?.available));
   if (refs.panel.hidden) return;
   const progress = check.progress || {}; const key = `${state.project}/${run.id}`;
   setText(refs.title, check.title || "Desktop verification"); setText(refs.description, check.description || "Run the missing check and record evidence before continuing to QA.");
-  if (!check.evidence_only && typeof browserPlanVisible === "function" && browserPlanVisible(run) && ["unavailable", "review"].includes(check.status)) { refs.panel.hidden = true; return; }
+  if (check.id !== "jul-quiz-browser-v1" && !check.evidence_only && typeof browserPlanVisible === "function" && browserPlanVisible(run) && ["unavailable", "review"].includes(check.status)) { refs.panel.hidden = true; return; }
   const labels = { review: "Ready to verify", reserved: "Preparing verification", running: "Verification is running", passed: "Verification passed", recorded: "Evidence recorded; QA is paused", additional_required: "Saved evidence is valid; another check is needed", failed: "Verification failed", blocked: "Verification needs attention", cancelled: "Verification cancelled", interrupted: "Saved verification needs inspection", unavailable: "Verification is unavailable" };
   setText(refs.status, progress.label || labels[check.status] || "Verification needed");
   const instructions = progress.instructions || progress.instruction || check.instructions || check.instruction;

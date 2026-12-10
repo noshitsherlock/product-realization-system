@@ -304,6 +304,13 @@ class Coordinator:
             raise WorkError("Extension review artifacts changed; approval refused.")
 
     def _eligible_extension(self, state: dict) -> dict:
+        records = state.get('extensions', [])
+        if (state.get('status') == 'blocked' and state.get('phase') == 'qa'
+                and state.get('blocked_kind') == 'prerequisite' and not state.get('inflight')
+                and records and records[-1]['approval'] is None
+                and records[-1]['proposal'].get('next_action', {}).get('action') == 'qa_recovery'):
+            from delivery.qa_recovery import QARecovery
+            return QARecovery(self).capacity_pending(state)
         if state["status"] != "blocked" or state["blocked_kind"] != "limit" or state["inflight"]:
             raise WorkError("Only a stopped limit-blocked run can receive a limit extension.")
         from delivery.run_closure import limits_view
@@ -384,6 +391,9 @@ class Coordinator:
                 state["fix_rounds"] += 1
                 state["phase"] = "engineer"
             state.update(status="ready", reason=None, blocked_kind=None, limit_pending=None)
+            if pending['action'] == 'qa_recovery':
+                state.update(status='blocked', blocked_kind='prerequisite', phase='qa',
+                             reason='Capacity approved. Review the source findings and explicitly start repair; no model or verification was replayed.')
             if pending['action'] == 'browser_plan':
                 state.update(status='blocked', blocked_kind='prerequisite',
                              reason='Capacity approved. Prepare the browser check explicitly; no model or verification was replayed.')
@@ -812,6 +822,11 @@ class Coordinator:
                         state['host_verification_receipt'] = None
                         unblock_reason = 'Review recorded failed browser assertions; a passing browser receipt is still required for handoff.'
                     elif verification.required:
+                        if state['phase'] == 'qa' and verification_receipt:
+                            from delivery.event_observations import EventObservations
+                            event_gate = EventObservations(self).gate(state)
+                            if event_gate:
+                                raise WorkError(event_gate)
                         if not verification.configured:
                             raise WorkError("The required host verification recipe is missing. Register and review it again before continuing.")
                         if not verification_receipt:
@@ -850,6 +865,10 @@ class Coordinator:
             if state.get("host_verification_receipt"):
                 from delivery.host_verification import HostVerification
                 HostVerification(self).context(state)
+            from delivery.event_observations import EventObservations
+            event_gate = EventObservations(self).gate(state)
+            if event_gate:
+                raise WorkError(event_gate)
             state["acceptance"] = {"candidate": candidate, "actor": actor, "at": now()}
             state["status"] = "accepted"
             self.save(state, "handoff.accepted", {"actor": actor, "candidate": candidate})
@@ -955,6 +974,20 @@ class Coordinator:
         if state.get('qa_disposition'):
             from delivery.qa_dispositions import QADispositions
             context['reviewed_low_findings'] = QADispositions(self).context(state)
+        if role == 'engineer':
+            from delivery.quiz_verification import QuizVerification
+            if QuizVerification(self).view().get('supported'):
+                context['reviewed_quiz_repair'] = {
+                    'boundary': 'Implement the existing approved local-owner host controls, participant identity and Swedish validation. This fixed factory guidance grants no network, dependency, deployment or new scope authority.',
+                    'join_identity': 'Establish a stable per-browser attempt identity before the first join. Concurrent/reentrant initial joins from the same browser must be idempotent on the server as well as disabled while pending in the client. Two different browsers with equal names stay distinct.',
+                    'host_recovery': 'Provide app.py --recover-host --data-path OWNED_DB as a local filesystem-owner action. It prints JSON with a recovery_token, preserves the current round, answers and matches, and revokes the old host. POST /api/host/recover with {token} consumes that one-time token and sets the new host cookie. Reject invalid/replayed tokens, old host and guest control attempts. Do not reopen an unauthenticated first-host-claim race. Never put recovery tokens or cookies in reports or tracked data.',
+                    'validation': 'Malformed Unicode names receive Swedish validation feedback rather than a dropped request. Preserve all original frozen checks and criteria. Enrollment/scaling claims require actual bounds and measurements; do not invent them.'}
+        from delivery.event_observations import EventObservations
+        event_observations = EventObservations(self)
+        if state.get('browser_failure_review_active'):
+            context['event_observations'] = {'attribution': 'This invocation reviews failed technical observations only. It establishes no event-phone, projector or other manual check and cannot authorize handoff.', 'observations': [], 'failed_review_only': True}
+        elif event_observations.enabled:
+            context['event_observations'] = event_observations.context(state)
         resolution = state.get('operator_resolution')
         if (role == 'engineer' and isinstance(resolution, dict)
                 and resolution.get('phase') == state['phase']
@@ -981,9 +1014,18 @@ class Coordinator:
                 'instruction': 'These are actual FAILED browser observations, not a passing receipt. Review source/plan and request changes or report blocked; handoff requires a fresh passing browser check.'}
         elif state.get("host_verification_receipt"):
             from delivery.host_verification import HostVerification
-            context["host_verification_evidence"] = HostVerification(self).context(state)
-            from delivery.qa_evidence import snapshot
-            context['observed_browser_evidence'] = snapshot(self, state)['context']
+            try:
+                context["host_verification_evidence"] = HostVerification(self).context(state)
+                from delivery.qa_evidence import snapshot
+                context['observed_browser_evidence'] = snapshot(self, state)['context']
+            except (WorkError, OSError, ValueError, KeyError) as error:
+                if role != 'engineer':
+                    raise
+                context.pop('host_verification_evidence', None)
+                context.pop('observed_browser_evidence', None)
+                context['host_verification_unavailable'] = {
+                    'reason': str(error)[:1500],
+                    'instruction': 'The historical receipt does not establish current verification. Correct the reviewed source findings only; new candidate-matched checks remain required before independent QA.'}
         task = {
             "product_lead": "Return a concrete brief, scope, implementation plan and unique observable acceptance criteria. Read the existing project. Do not edit sources. Current task is PLANNING ONLY: status=ready means a proposal is ready for HUMAN SCOPE REVIEW, not that implementation or live validation passed. Put later requirements (private feed access, signed device, live comparison) in execution_prerequisites. Those are not blockers to planning. The coordinator itself pauses for scope approval; do not mark lack of that future approval as a planning blocker. Use status=blocked/blockers only when you cannot produce the scope proposal at all. Do not widen the request.",
             "engineer": "Implement only the approved scope in this target. Preserve unrelated work. Do not commit, push, merge, deploy, create accounts or use credentials. Use status=blocked with blockers only when implementation itself cannot proceed because necessary access, a dependency or a scope decision is missing. When the scoped implementation is complete, return status=implemented and blockers=[]. List unobserved evidence separately in verification_pending, with kind frozen_checks, host_verification or independent_qa and a concrete detail. The coordinator runs the exact frozen checks after your implemented handoff, then enforces the configured host verification and independent QA gates. Not having run those later checks is not an implementation blocker. Pending verification is never passing evidence or a waiver; preserve every approved acceptance criterion, including native behavior. Never combine status=implemented with nonempty blockers. A fixture is not a live integration. Use prior QA/check results for targeted fixes.",
@@ -1351,6 +1393,11 @@ class Coordinator:
                         HostVerification(self).context(state)
                     except (WorkError, OSError, ValueError, KeyError):
                         return self._block(state, "Host verification evidence no longer matches this candidate. Review and run verification again before QA.", "prerequisite")
+                if not state.get('browser_failure_review_active'):
+                    from delivery.event_observations import EventObservations
+                    event_gate = EventObservations(self).gate(state)
+                    if event_gate:
+                        return self._block(state, event_gate, 'prerequisite')
                 from delivery.qa_evidence import snapshot, gate, checkpoint
                 evidence = snapshot(self, state)
                 blocked = gate(state, evidence)
@@ -1364,11 +1411,17 @@ class Coordinator:
                 if state.get('browser_failure_review_active'):
                     from delivery.browser_verification import failure_evidence
                     try:
-                        failure_evidence(self, state, state['browser_failure_review_active'], allow_consumed=True)
+                        proof = failure_evidence(self, state, state['browser_failure_review_active'], allow_consumed=True)
                     except (WorkError, OSError, ValueError, KeyError):
                         return self._block(state, 'Failed browser evidence changed during review; inspect and run verification again.', 'prerequisite')
                     if report['verdict'] == 'accept':
                         return self._block(state, 'Failed browser observations cannot authorize handoff. Correct the source or plan and run a passing browser check.', 'prerequisite')
+                    if proof.get('kind') == 'jul_quiz_failure':
+                        # One explicit review diagnoses failed observations. Source
+                        # correction is a separate reviewed action, never an
+                        # automatic second model call from this button.
+                        state['qa_evidence_checkpoint'] = checkpoint(evidence, report)
+                        return self._block(state, 'Independent QA reviewed the failed quiz checks. Review its source findings and run fresh passing checks before handoff.', 'prerequisite')
                 if report['verdict'] == 'blocked' or report['blockers'] or any(item['verdict'] == 'blocked' for item in report.get('acceptance', [])):
                     state['qa_evidence_checkpoint'] = checkpoint(evidence, report)
                 else:
