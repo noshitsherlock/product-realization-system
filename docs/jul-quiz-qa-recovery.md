@@ -24,3 +24,5 @@ Independent recovery contracts and browser UI fixtures are documented in [the QA
 | Technical and physical checks mixed together | Trusted technical recipe plus attributed event observations | Keep evidence honest and actionable. |
 | Call totals without a practical explanation | Cumulative AI-step allowance with separate approval and repair | Explain cost and avoid accidental repeated work. |
 | Old details competing with the next action | Historical evidence and scope in disclosures | Keep the current decision readable. |
+
+After a source repair, technical proof must be refreshed before starting another test preview. If a preview is already running, the next action opens **Stop test app to unlock technical checks**, then **Prepare technical checks → Run verification**. Observation fields unlock after that result passes. See [the ordering repair](verification-before-preview.md).

@@ -66,6 +66,34 @@ for(const location of ['disclosure','capacity','review','secondary']) {
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_technical_checks_precede_preview_and_observation_navigation(self):
+        script = r"""
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const scope={};vm.createContext(scope);vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),scope);
+const base={qa_recovery:{available:true},event_observations:{enabled:true,can_record:false,ready:false},review_preview:{status:'ready',can_start:false,lan:{status:'enabled'}}};
+for(const status of ['preparing','starting','ready','stopping']) {
+ scope.run={...base,review_preview:{...base.review_preview,status}};
+ assert.equal(vm.runInContext('qaRecoveryNextStep(run)',scope),'stop-preview-for-checks');
+ assert.equal(vm.runInContext('guidanceNavigationLabel({target:"qa-recovery"},run)',scope),'Stop app before technical checks');
+}
+scope.run={...base,review_preview:{status:'stopped',can_start:true}};
+assert.equal(vm.runInContext('qaRecoveryNextStep(run)',scope),'technical-checks');
+scope.run={...scope.run,event_observations:{enabled:true,can_record:true,ready:false}};
+assert.equal(vm.runInContext('qaRecoveryNextStep(run)',scope),'preview');
+scope.run={...scope.run,review_preview:{status:'ready',can_start:false,lan:{status:'disabled',can_prepare:true}}};
+assert.equal(vm.runInContext('qaRecoveryNextStep(run)',scope),'phone');
+scope.run.review_preview.lan.status='enabled';
+assert.equal(vm.runInContext('qaRecoveryNextStep(run)',scope),'event');
+for(const flag of ['can_repair','can_prepare_capacity','can_approve_capacity']) {
+ scope.run={...base,qa_recovery:{available:true,[flag]:true}};
+ assert.equal(vm.runInContext('qaRecoveryNextStep(run)',scope),'recovery');
+}
+"""
+        result = subprocess.run([NODE, '-e', script,
+                                 str(ROOT / 'delivery/dashboard_assets/next_actions.js')],
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

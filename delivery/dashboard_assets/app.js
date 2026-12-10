@@ -396,17 +396,18 @@ function followTaskGuidance() {
   if (target === "profile") { openProfile(); return; }
   refs.tabs.select(target === "activity" ? "activity" : target === "verification" ? "verification" : "overview");
   if (target === "qa-recovery") {
-    const recovery = refs.qaRecovery;
-    const preview=run.review_preview;
-    if(recovery?.preview && preview?.can_start){revealSection(recovery.preview.panel);return;}
-    if(recovery?.preview && preview?.status==="ready"&&preview.lan?.can_prepare&&!["ready","enabled"].includes(preview.lan?.status)){revealSection(recovery.preview.phone);return;}
-    if (recovery && run.event_observations?.can_record && !run.event_observations.ready) {
-      const missing = (run.event_observations.checks || []).find(check => !check.observation);
-      const fields = recovery.manualForms.get(missing?.id);
-      if (fields) { revealSection(fields.details); fields.url.focus({ preventScroll: true }); return; }
-      revealSection(recovery.manual); return;
+    const recovery=refs.qaRecovery, step=qaRecoveryNextStep(run);
+    if(step==="stop-preview-for-checks"){revealSection(recovery.stopForChecks);return;}
+    if(step==="technical-checks"){revealSection(recovery.machine);return;}
+    if(step==="preview"){revealSection(recovery.preview.panel);return;}
+    if(step==="phone"){revealSection(recovery.preview.phone);return;}
+    if(step==="event"){
+      const missing=(run.event_observations.checks||[]).find(check=>!check.observation);
+      const fields=recovery.manualForms.get(missing?.id);
+      if(fields){revealSection(fields.details);fields.url.focus({preventScroll:true});return;}
+      revealSection(recovery.manual);return;
     }
-    revealSection(recovery?.panel); return;
+    revealSection(recovery?.panel);return;
   }
   if (target === "activity") revealSection(refs.activity.panel);
   else if (target === "verification") revealSection(refs.verificationPanel);

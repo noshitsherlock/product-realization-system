@@ -77,9 +77,11 @@ function renderReviewPreview(refs, run) {
   refs.status.classList.toggle("is-working", busy);
   setText(refs.error, refs.failure || view.error || ""); refs.error.hidden = !refs.error.textContent;
   setText(refs.help, view.reason || (view.status === "ready" ? "Open the host on this Mac. Use separate browser profiles for local participants, or enable phone access below." : "Start the app here to test this candidate. This does not accept the version or continue QA."));
-  refs.start.hidden = active; refs.start.disabled = busy || !view.can_start;
+  const needsTechnical=Boolean(run.qa_recovery?.available&&run.event_observations?.enabled&&!run.event_observations.can_record&&!run.event_observations.ready);
+  refs.start.hidden = active; refs.start.disabled = busy || needsTechnical || !view.can_start;
+  if(needsTechnical)setText(refs.help,active?"Stop this test copy so the updated technical checks can run. Start app becomes available after they pass.":"Run the updated technical checks in this task first. Start app becomes available after they pass.");
   refs.stop.hidden = !active; refs.stop.disabled = Boolean(refs.pending || !view.can_stop);
-  refs.restart.hidden = !active; refs.restart.disabled = busy || !view.can_restart;
+  refs.restart.hidden = !active; refs.restart.disabled = busy || needsTechnical || !view.can_restart;
   for (const [link, value] of [[refs.host, view.host_url], [refs.participant, view.participant_url || view.url]]) {
     const url = view.status === "ready" ? reviewPreviewURL(value, true) : null;
     link.hidden = !url; if (url) link.href = url; else link.removeAttribute("href");
@@ -97,7 +99,7 @@ function renderReviewPreview(refs, run) {
     if (!refs.address.value && addresses.length === 1) refs.address.selectedIndex = 1;
     refs.address.dataset.signature = signature;
   }
-  refs.address.disabled = busy || !lan.can_prepare; refs.prepare.disabled = busy || !lan.can_prepare;
+  refs.address.disabled = busy || needsTechnical || !lan.can_prepare; refs.prepare.disabled = busy || needsTechnical || !lan.can_prepare;
   const review = lan.review; const reviewHash = review?.review_hash || null;
   refs.review.hidden = !review || ready || networkBlocked;
   if (refs.reviewHash !== reviewHash) {
@@ -107,7 +109,7 @@ function renderReviewPreview(refs, run) {
       for (const effect of review.effects || []) refs.effectList.append(node("li", "", effect));
     }
   }
-  for (const field of [refs.actor, refs.consent, refs.enable]) field.disabled = busy || !lan.can_enable;
+  for (const field of [refs.actor, refs.consent, refs.enable]) field.disabled = busy || needsTechnical || !lan.can_enable;
   refs.live.hidden = !ready;
   const phoneURL = ready ? reviewPreviewURL(lan.participant_url) : null; if (refs.join.value !== (phoneURL || "")) refs.join.value = phoneURL || "";
   refs.disable.disabled = Boolean(refs.pending || !lan.can_disable);

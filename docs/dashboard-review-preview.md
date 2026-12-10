@@ -5,7 +5,7 @@ Jul-quiz needs real phone and projector observations before QA can accept it. Yo
 ## Open the app on your Mac
 
 1. Select the project and its QA task. Choose **Test the app** or open the testing section under **Resolve QA blockers**.
-2. Choose **Start app**. Wait for the observed **App is running** state. Readiness includes actual owned HTTP responses; a listening port alone is insufficient. Opening a task or refreshing never starts a server.
+2. If the task first shows **Review technical checks**, use **Prepare technical checks → Run verification** and wait for a passing result. If an earlier preview is running, choose **Stop test app to unlock technical checks** first. Those checks use their own isolated app, so you do not need to start a preview for them. Then choose **Start app**. Wait for the observed **App is running** state. Readiness includes actual owned HTTP responses; a listening port alone is insufficient. Opening a task or refreshing never starts a server.
 3. Choose **Open host screen** for Jul-quiz. In the new tab choose **Öppna som värd**. Keep this tab on the Mac running the factory.
 4. For local participants, choose **Open participant page** in separate browser profiles or different browsers. Two ordinary tabs in the same profile share a participant identity. Join at least two participants, start the quiz from the host, and answer in the participant browsers.
 

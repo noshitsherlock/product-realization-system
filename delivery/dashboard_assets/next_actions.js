@@ -9,11 +9,8 @@ function nextStepNavigationLabel(item) {
 
 function guidanceNavigationLabel(guide, run) {
   if (guide?.target === "qa-recovery") {
-  const preview=run?.review_preview;
-  if(preview?.can_start)return "Test the app";
-  if(preview?.status==="ready"&&preview.lan?.can_prepare&&!["ready","enabled"].includes(preview.lan?.status))return "Set up phone testing";
-  return run?.event_observations?.can_record ? "Record event checks" : "Resolve QA blockers";
-}
+    return {"stop-preview-for-checks":"Stop app before technical checks","technical-checks":"Review technical checks","preview":"Test the app","phone":"Set up phone testing","event":"Record event checks"}[qaRecoveryNextStep(run)] || "Resolve QA blockers";
+  }
   if (run?.qa_corrections?.can_request) return "Review QA corrections";
   const labels = { activity: "View activity", host: "Open verification", browser: "Review browser verification",
     plan: "Review planning", save: "Review unsaved changes", profile: "Review project checks",
@@ -92,4 +89,15 @@ function jobNoticeContext(job, view) {
   // A different project's active job still explains the factory's shared worker.
   // Finished notices belong only to their own task/project/setup/conversation.
   return { visible: Boolean(source && (active || matches)), active, source, matches: Boolean(matches) };
+}
+
+
+// Verification must precede the preview that otherwise holds its target lock.
+function qaRecoveryNextStep(run) {
+  const recovery=run?.qa_recovery||{}, preview=run?.review_preview||{}, event=run?.event_observations||{};
+  if(recovery.can_repair||recovery.can_prepare_capacity||recovery.can_approve_capacity)return "recovery";
+  if(event.enabled&&!event.can_record&&!event.ready)return ["preparing","starting","ready","stopping"].includes(preview.status)?"stop-preview-for-checks":"technical-checks";
+  if(preview.can_start)return "preview";
+  if(preview.status==="ready"&&preview.lan?.can_prepare&&!["ready","enabled"].includes(preview.lan?.status))return "phone";
+  return event.can_record&&!event.ready?"event":"recovery";
 }
