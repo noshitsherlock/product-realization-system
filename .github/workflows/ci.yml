@@ -361,3 +361,6 @@ jobs:
 
       - name: Review preview owned lifecycle and participant gateway
         run: python -m unittest adapters.web.test_review_preview
+
+      - name: Recovery layout survives QA transitions
+        run: python tools/test_qa_recovery_layout.py

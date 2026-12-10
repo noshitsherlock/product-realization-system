@@ -47,8 +47,10 @@ function recoveryActor(refs) {refs.actor.required=true;if(!refs.actor.reportVali
 function renderQARecovery(refs, run) {
   if(typeof renderReviewPreview === "function")renderReviewPreview(refs.preview,run);
   const value=run.qa_recovery; refs.panel.hidden=!value?.available;if(refs.panel.hidden){
-    for(const reference of [state.refs?.scope,state.refs?.criteria])if(reference?.parentElement===refs.scopeDetails)state.refs.review.insertBefore(reference,state.refs.form);
-    if(state.refs?.form?.parentElement===refs.capacityFallback)state.refs.review.insertBefore(state.refs.form,state.refs.scopeRevision.panel);
+    const owner=state.refs;const anchor=owner.scopeRevision.panel;
+    const restoringScope=[owner.scope,owner.criteria].some(reference=>reference.parentElement===refs.scopeDetails);
+    for(const reference of [owner.scope,owner.criteria])if(reference.parentElement===refs.scopeDetails)owner.review.insertBefore(reference,anchor);
+    if(owner.form.parentElement===refs.capacityFallback||owner.form.parentElement===refs.scopeDetails||(restoringScope&&owner.form.parentElement===owner.review))owner.review.insertBefore(owner.form,anchor);
     const host=state.refs?.hostCheck;if(host){for(const component of [host.checks,host.evidence,host.effects])if(component.parentElement===refs.machineResults)host.panel.append(component);}if(host&&(host.panel.parentElement===refs.legacy||host.panel.parentElement===refs.machineControls)){state.refs.review.insertBefore(host.panel,state.refs.dependencies.panel);host.controls.hidden=false;}
     return;
   }refs.run=run;refs.value=value;

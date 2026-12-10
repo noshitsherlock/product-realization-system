@@ -608,7 +608,7 @@ function renderDetail(run) {
     if (refs.form.parentElement !== refs.secondary) refs.secondary.append(refs.form);
   } else {
     if (refs.closure.panel.parentElement === refs.secondary) refs.review.insertBefore(refs.closure.panel, refs.reliability);
-    if (refs.reason.parentElement === refs.secondary) refs.review.insertBefore(refs.reason, refs.problem);
+    if (refs.reason.parentElement === refs.secondary) refs.review.insertBefore(refs.reason, refs.extension);
     if (refs.form.parentElement === refs.secondary) refs.criteria.after(refs.form);
   }
   if (sourceCorrections && refs.review.firstElementChild !== refs.form) refs.review.prepend(refs.form);
