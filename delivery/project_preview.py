@@ -24,6 +24,11 @@ MAX_LOG = 4096
 MAX_SOURCE_FILES = 256
 MAX_SOURCE_BYTES = 8 * 1024 * 1024
 
+# Capture compares owner and destination authority, never monitor bookkeeping.
+CAPTURE_IDENTITY_FIELDS = ('status', 'project_id', 'run_id', 'candidate', 'preview_id', 'purpose',
+    'review_interface', 'source_fingerprint', 'starter_id', 'kind', 'url', 'host_url',
+    'participant_url', 'network_enabled', 'lan')
+
 
 def _hash(data):
     return hashlib.sha256(data).hexdigest()
@@ -307,13 +312,17 @@ class PreviewManager:
         with self._lock:
             item = self._owned.get(project_id)
             if (not item or item['record'].get('purpose') != 'review'
+                    or item['record'].get('project_id') != project_id
                     or item['record']['run_id'] != run_id or item['record']['candidate'] != candidate
                     or item['record']['preview_id'] != preview_id or item['record']['status'] != 'ready'
                     or item['record'].get('review_interface') != 'jul-quiz-v1'
                     or not item.get('ownership_hash') or not item.get('process') or item['process'].poll() is not None):
                 raise WorkError('The exact ready owned quiz preview is unavailable for capture.')
-            return {'record': json.loads(json.dumps(item['record'])), 'runtime': json.loads(json.dumps(item['runtime'])),
-                    'ownership_hash': item['ownership_hash']}
+            return {'record': json.loads(json.dumps({key: item['record'].get(key) for key in CAPTURE_IDENTITY_FIELDS})),
+                    'runtime': json.loads(json.dumps(item['runtime'])), 'ownership_hash': item['ownership_hash'],
+                    # Volatile controller identity is compared only in memory. It is
+                    # never persisted or used to signal a historical PID.
+                    'worker_identity': {'pid': item['process'].pid, 'instance': id(item['process'])}}
 
     def stop(self, project_id, run_id, candidate):
         with self._lock:

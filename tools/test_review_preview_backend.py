@@ -181,5 +181,81 @@ class FirewallDiagnosticTests(unittest.TestCase):
         self.assertEqual(case.work.state_path.read_bytes(), before)
 
 
+class ManagerCaptureIdentityTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.manager = PreviewManager(Path(temporary.name).resolve() / 'previews', mock.Mock())
+        self.addCleanup(self.manager.close)
+        self.addCleanup(self.manager._owned.clear)
+        self.record = {'status': 'ready', 'project_id': 'project-one', 'run_id': 'test-run',
+            'candidate': 'a' * 64, 'preview_id': 'b' * 32, 'purpose': 'review',
+            'review_interface': 'jul-quiz-v1', 'source_fingerprint': 'a' * 64,
+            'starter_id': 'local-web-v1', 'kind': 'web', 'url': 'http://127.0.0.1:12345/',
+            'host_url': 'http://127.0.0.1:12345/host', 'participant_url': 'http://192.168.10.2:45678/',
+            'network_enabled': True, 'lan': {'address': '192.168.10.2', 'port': 45678},
+            'logs': {'stdout': '', 'stderr': ''}, 'updated_at': 'before-monitor-update'}
+        self.item = {'record': self.record, 'runtime': {'starter_id': 'local-web-v1', 'files': {'manifest.json': '00'}},
+                     'ownership_hash': 'f' * 64, 'process': SimpleNamespace(pid=4242, poll=lambda: None)}
+        self.manager._owned['project-one'] = self.item
+
+    def identity(self):
+        return self.manager.capture_identity('project-one', 'test-run', 'a' * 64, 'b' * 32)
+
+    def test_normal_monitor_updates_are_not_owner_replacement(self):
+        before = self.identity()
+        for index in range(3):
+            with self.manager._lock:
+                self.record['logs'] = {'stdout': 'normal monitor output ' + str(index), 'stderr': ''}
+                self.manager._save(self.record)
+            self.assertEqual(self.identity(), before)
+        self.assertNotEqual(self.record['updated_at'], 'before-monitor-update')
+        self.assertNotIn('logs', before['record'])
+        self.assertNotIn('updated_at', before['record'])
+        self.assertNotIn('worker_identity', self.manager.status('project-one'))
+        self.assertNotIn('f' * 64, self.manager._record_path('project-one').read_text())
+        # Returned snapshots cannot mutate the manager's subsequent authority.
+        detached = self.identity()
+        detached['record']['lan']['port'] = 1
+        detached['runtime']['files']['manifest.json'] = 'changed'
+        self.assertEqual(self.identity(), before)
+
+    def test_owner_links_nonce_runtime_and_live_worker_replacements_remain_detectable(self):
+        before = self.identity()
+        for field, value in (('url', 'http://127.0.0.1:12346/'),
+                ('host_url', 'http://127.0.0.1:12346/host'),
+                ('participant_url', 'http://192.168.10.2:45679/'),
+                ('source_fingerprint', 'c' * 64), ('network_enabled', False),
+                ('lan', {'address': '192.168.10.2', 'port': 45679})):
+            with self.subTest(field=field):
+                original = self.record[field]
+                self.record[field] = value
+                self.assertNotEqual(self.identity(), before)
+                self.record[field] = original
+        self.item['ownership_hash'] = 'e' * 64
+        self.assertNotEqual(self.identity(), before)
+        self.item['ownership_hash'] = 'f' * 64
+        self.item['runtime']['files']['manifest.json'] = 'changed'
+        self.assertNotEqual(self.identity(), before)
+        self.item['runtime']['files']['manifest.json'] = '00'
+        # A different live controller with the same reported PID is still different.
+        self.item['process'] = SimpleNamespace(pid=4242, poll=lambda: None)
+        self.assertNotEqual(self.identity(), before)
+
+    def test_changed_exact_owner_or_dead_controller_refuses(self):
+        for field, value in (('status', 'stopped'), ('project_id', 'other-project'),
+                ('run_id', 'other-run'), ('candidate', 'c' * 64), ('preview_id', 'd' * 32),
+                ('purpose', 'accepted'), ('review_interface', 'unreviewed-interface')):
+            with self.subTest(field=field):
+                original = self.record[field]
+                self.record[field] = value
+                with self.assertRaises(WorkError):
+                    self.identity()
+                self.record[field] = original
+        self.item['process'] = SimpleNamespace(pid=4242, poll=lambda: 0)
+        with self.assertRaises(WorkError):
+            self.identity()
+
+
 if __name__ == '__main__':
     unittest.main()

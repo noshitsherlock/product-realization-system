@@ -8,6 +8,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import socket
+import subprocess
 from pathlib import Path
 import sys
 import threading
@@ -23,6 +24,7 @@ from delivery.work import WorkError, source_fingerprint
 from delivery.selected_low_repairs import SelectedLowRepairs
 from delivery.qa_corrections import QACorrections
 from delivery.project_checks import ProjectChecks, assert_passing_checks
+from delivery.project_preview import PreviewManager
 import test_review_preview_independent as preview_fixture
 import test_selected_low_repairs as selected_fixture
 
@@ -192,6 +194,8 @@ class GuidedIndependentTests(unittest.TestCase):
         with self.assertRaises(WorkError): owner.finish(record['candidate'], saved['draft_hash'])
         self.assertEqual(owner.draft(record['candidate'])['draft_hash'], saved['draft_hash'])
         self.assertEqual(owner.view()['finish']['status'], 'failed')
+        self.assertTrue(owner.view()['resume_finish'])
+        self.assertEqual(owner.view()['stage'], 'record')
         self.assertTrue(list(owner.directory.glob('capture-*.json')))
         self.assertEqual(list(event.directory.glob('observation-*.json')), [])
         calls = helper.call_count
@@ -311,6 +315,33 @@ class GuidedIndependentTests(unittest.TestCase):
         helper.assert_called_once(); manager.stop.assert_called_once()
         self.assertEqual(list(event.directory.glob('observation-*.json')), [])
 
+    def test_failed_before_capture_then_stopped_session_returns_to_try_without_losing_notes(self):
+        case, host, event, receipt, owner, manager, record, helper = self.build()
+        saved = owner.save_draft(record['candidate'], self.notes())
+        old_notes = owner.draft(record['candidate'])
+        helper.side_effect = WorkError('Synthetic capture failed before any durable preview proof')
+        with self.assertRaises(WorkError): owner.finish(record['candidate'], saved['draft_hash'])
+        current = owner.view()
+        self.assertEqual(current['stage'], 'record')
+        journal = owner._journal(owner._finish_id(record['candidate'], saved['draft_hash'], receipt['receipt_hash']))
+        self.assertIsNone(json.loads(journal.read_text())['capture_hash'])
+        history = {path: path.read_bytes() for path in owner.directory.glob('*.json')}
+        calls, source = list(case.executor.calls), source_fingerprint(case.target)
+        record['status'] = 'stopped'; manager.active.return_value = False
+        for _ in range(3):
+            view = owner.view()
+            self.assertFalse(view['draft_context_current'])
+            self.assertFalse(view['resume_finish'])
+            self.assertEqual(view['stage'], 'try')
+            self.assertFalse(view['can_finish']); self.assertFalse(view['can_send_qa'])
+            self.assertNotIn('Synthetic capture failed', view['reason'])
+        self.assertEqual(owner.draft(record['candidate']), old_notes)
+        self.assertEqual({path: path.read_bytes() for path in owner.directory.glob('*.json')}, history)
+        self.assertEqual(case.executor.calls, calls)
+        self.assertEqual(source_fingerprint(case.target), source)
+        helper.assert_called_once(); manager.stop.assert_not_called()
+        self.assertEqual(list(event.directory.glob('observation-*.json')), [])
+
     def test_changed_technical_receipt_after_owned_stop_cannot_record_human_evidence(self):
         case, host, event, receipt, owner, manager, record, helper = self.build()
         saved = owner.save_draft(record['candidate'], self.notes())
@@ -383,6 +414,90 @@ class GuidedIndependentTests(unittest.TestCase):
         self.assertEqual(first.read_bytes(), proof)
         self.assertEqual(len(list(event.directory.glob('observation-guided-*.json'))), 1)
         helper.assert_called_once(); manager.stop.assert_called_once()
+
+
+class StableCaptureIdentityIndependentTests(unittest.TestCase):
+    def build(self):
+        suite = GuidedIndependentTests()
+        case, host, event, receipt, owner, mocked, record, helper = suite.build()
+        self.addCleanup(suite.doCleanups)
+        manager = PreviewManager(case.work.directory / 'independent-owned-previews', lambda *args: None)
+        self.addCleanup(manager.close)
+        self.addCleanup(manager._owned.clear)
+        process = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        def cleanup_process():
+            if process.poll() is None: process.terminate()
+            process.wait(timeout=3)
+        self.addCleanup(cleanup_process)
+        record.update(project_id='project-1', run_id=case.work.run_id, source_fingerprint=record['candidate'],
+                      starter_id='local-web-v1', kind='python')
+        item = {'record': record, 'runtime': current_review_runtime(case.work), 'process': process,
+                'ownership_hash': hashlib.sha256(b'SYNTHETIC_OWNED_NONCE').hexdigest()}
+        manager._owned['project-1'] = item
+        manager._save(record)
+        def stop(*args):
+            self.assertTrue(list(owner.directory.glob('capture-*.json')))
+            cleanup_process()
+            record.update(status='stopped', url=None)
+            manager._save(record)
+            return manager.status('project-1', case.work.run_id)
+        manager.stop = mock.Mock(side_effect=stop)
+        owner.manager = manager
+        # Capture transport is synthetic; the manager projection, bookkeeping,
+        # ownership process and finish/evidence protocol are real.
+        return case, host, event, receipt, owner, manager, record, helper, item, process
+
+    def test_normal_manager_logs_and_save_timestamps_do_not_replace_capture_identity(self):
+        case, host, event, receipt, owner, manager, record, helper, item, process = self.build()
+        saved = owner.save_draft(record['candidate'], GuidedIndependentTests.notes())
+        calls = list(case.executor.calls)
+        source = source_fingerprint(case.target)
+        result = helper.return_value
+        before = manager.capture_identity('project-1', case.work.run_id, record['candidate'], record['preview_id'])
+        def monitored(*args):
+            with manager._lock:
+                record['logs'] = {'stdout':'Synthetic normal monitor output', 'stderr':'', 'truncated':False}
+                with mock.patch('delivery.project_preview.now', return_value='2030-01-01T00:00:00+00:00'):
+                    manager._save(record)
+            self.assertEqual(manager.capture_identity('project-1', case.work.run_id, record['candidate'], record['preview_id']), before)
+            return result
+        helper.side_effect = monitored
+        view = owner.finish(record['candidate'], saved['draft_hash'])
+        self.assertEqual(view['finish']['status'], 'completed')
+        self.assertEqual(len(list(event.directory.glob('observation-guided-*.json'))), 2)
+        self.assertIsNotNone(process.poll())
+        manager.stop.assert_called_once()
+        self.assertEqual(case.executor.calls, calls)
+        self.assertEqual(source_fingerprint(case.target), source)
+        captures = '\n'.join(path.read_text() for path in owner.directory.glob('capture-*.json'))
+        self.assertNotIn('worker_identity', captures)
+        self.assertNotIn(item['ownership_hash'], captures)
+
+    def test_security_or_owned_process_change_during_capture_still_refuses(self):
+        for kind in ['url', 'host_url', 'participant_url', 'lan', 'network', 'nonce', 'runtime',
+                     'preview', 'candidate', 'project', 'process-instance']:
+            with self.subTest(kind=kind):
+                case, host, event, receipt, owner, manager, record, helper, item, process = self.build()
+                candidate = record['candidate']
+                saved = owner.save_draft(candidate, GuidedIndependentTests.notes())
+                result = helper.return_value
+                def changed(*args):
+                    if kind in {'url', 'host_url', 'participant_url'}: record[kind] += 'changed'
+                    elif kind == 'lan': record['lan'] = dict(record['lan'], port=12346)
+                    elif kind == 'network': record['network_enabled'] = False
+                    elif kind == 'nonce': item['ownership_hash'] = '0' * 64
+                    elif kind == 'runtime': item['runtime'] = dict(item['runtime'], starter_id='changed-runtime')
+                    elif kind == 'preview': record['preview_id'] = 'changed-owned-preview'
+                    elif kind == 'candidate': record['candidate'] = 'f' * 64
+                    elif kind == 'project': record['project_id'] = 'unrelated-project'
+                    else: item['process'] = mock.Mock(pid=process.pid, poll=mock.Mock(return_value=None))
+                    return result
+                helper.side_effect = changed
+                with self.assertRaises(WorkError): owner.finish(candidate, saved['draft_hash'])
+                manager.stop.assert_not_called()
+                self.assertEqual(list(event.directory.glob('observation-*.json')), [])
+                self.assertEqual(owner.draft(candidate)['draft_hash'], saved['draft_hash'])
 
 
 class ProjectCheckRecoveryIndependentTests(unittest.TestCase):

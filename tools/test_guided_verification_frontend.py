@@ -182,7 +182,8 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                         fixture['run'] = copy.deepcopy(frozen); fixture['job'] = None
                         page.evaluate("async () => { await poll(); }")
                         page.locator('.guided-step').filter(has_text='Record your test').click()
-                        check('frozen interrupted finish locks draft and offers explicit retry', notes.is_disabled() and page.get_by_role('button', name=re.compile('Use (the )?current app palette as my reference')).is_disabled() and page.get_by_role('button', name='Retry finishing this test', exact=True).is_visible())
+                        inline_failure = page.locator('.guided-finish-status')
+                        check('frozen interrupted finish locks draft and offers inline error and retry', notes.is_disabled() and page.get_by_role('button', name=re.compile('Use (the )?current app palette as my reference')).is_disabled() and page.get_by_role('button', name='Retry finishing this test', exact=True).is_visible() and inline_failure.is_visible() and frozen['guided_verification']['finish']['error'] in inline_failure.inner_text())
                         fixture['run'] = copy.deepcopy(ready)
                         page.evaluate("async () => { await poll(); }")
                         page.locator('.guided-step').filter(has_text='Send to QA').click()
@@ -250,6 +251,25 @@ class GuidedFrontendIndependentTests(unittest.TestCase):
                         wait_js(page, '!state.refs.guided.pending')
                         requests = [post for post in fixture['posts'] if post['action']=='review-quiz-failure']
                         check('diagnostic request uses exact failure candidate and actor once', requests == [{'action':'review-quiz-failure', 'candidate':'f' * 64, 'failure_hash':'2' * 64, 'actor':'Synthetic independent observer'}])
+                        current_failure = copy.deepcopy(frozen)
+                        current_failure['guided_verification'].update(resume_finish=False, draft_context_current=True, can_finish=False)
+                        fixture['run'] = current_failure; fixture['job'] = None
+                        page.evaluate("async () => { await poll(); }")
+                        wait_js(page, 'state.refs.guided.run.candidate !== ' + json.dumps('f' * 64))
+                        page.locator('.guided-step').filter(has_text='Record your test').click()
+                        inline = page.locator('.guided-finish-status')
+                        expected_error = current_failure['guided_verification']['finish']['error']
+                        check('current nonresumable failure shows actual error beside Finish', inline.is_visible() and expected_error in inline.inner_text() and 'Try the app' in inline.inner_text())
+                        stale_failure = copy.deepcopy(current_failure)
+                        stale_failure['guided_verification']['draft_context_current'] = False
+                        stale_failure['guided_verification']['preview']['preview_id'] = 'synthetic-new-session-after-restart'
+                        stale_failure['guided_verification']['current_draft_context'] = dict(
+                            stale_failure['guided_verification'].get('current_draft_context') or {},
+                            preview_id='synthetic-new-session-after-restart')
+                        fixture['run'] = stale_failure
+                        page.evaluate("async () => { await poll(); }")
+                        wait_js(page, 'state.refs.guided.run.guided_verification.draft_context_current === false')
+                        check('earlier session failure is historical without stale confirmations', 'earlier test session' in inline.inner_text().lower() and page.evaluate('state.refs.guided.error.hidden && !state.refs.guided.phoneConfirmed.checked && !state.refs.guided.displayConfirmed.checked'))
                         check('no horizontal overflow or JavaScript exception', page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page_errors)
                         check('all external navigation blocked and no actual role or source mutation', not fixture['external'] and case.executor.calls==role_calls and source_fingerprint(case.target)==source and case.work.state_path.read_bytes()==state_bytes)
                     finally:

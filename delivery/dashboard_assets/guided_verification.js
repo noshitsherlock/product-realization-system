@@ -159,7 +159,8 @@ function renderGuidedVerification(refs, run) {
   const busy=Boolean(refs.pending||state.busy||state.job?.status==="running");
   const finishing=refs.pendingAction==="finish-testing"||["capturing","captured","stopping","stopped","saving"].includes(view.finish?.status);
   setText(refs.status,refs.pending||(activeQA?"Independent QA is working. You can leave this page open; no further click is needed.":run.status==="accepted"?"This version is accepted. Your test history stays available below.":view.reason||"Follow the current step."));
-  setText(refs.error,refs.failure||view.finish?.error||"");refs.error.hidden=!refs.error.textContent;
+  const earlierSessionFailure = view.finish?.status === "failed" && view.draft_context_current === false && !view.resume_finish;
+  setText(refs.error,refs.failure || (!earlierSessionFailure && view.finish?.error) || "");refs.error.hidden=!refs.error.textContent;
   for(const [id,value] of refs.buttons){const item=(view.stages||[]).find(stage=>stage.id===id);const isCurrent=id===current;value.button.setAttribute("aria-current",isCurrent?"step":"false");value.button.setAttribute("aria-expanded",String(refs.selected===id));value.button.classList.toggle("is-selected",refs.selected===id);setText(value.stateText,isCurrent?"Your next step":item?.status==="complete"?"Complete":"Available to review");refs.sections.get(id).hidden=refs.selected!==id;}
   refs.actor.disabled=finishing||Boolean(view.resume_finish)||activeQA||run.status==="accepted";
   setText(refs.identity,`Version ${run.candidate}\nTechnical proof: ${view.technical?.ready?"passed for this version":"needed"}. Notes and test setup use no AI calls.`);
@@ -210,7 +211,12 @@ function renderGuidedVerification(refs, run) {
   setText(refs.finish,view.resume_finish?"Retry finishing this test":"Finish testing and save observations");
   setText(refs.finishHelp,view.can_finish?"This captures the owned session’s actual link and QR, stops the temporary app (clearing its test data), and saves only the physical observations you confirm. Unperformed checks stay pending. No AI call is started.":view.stage==="record"?view.reason||"Confirm a test you performed. Other checks can stay pending for later.":"Use Try the app to open a session, then record the checks you personally perform. Notes remain editable even before testing.");
   const finishLabels={capturing:"Capturing this session’s actual link and QR…",captured:"Session proof captured. Preparing to stop the temporary app…",stopping:"Stopping the owned app…",stopped:"App stopped. Saving your confirmed observations…",saving:"Saving your confirmed observations…",completed:"Confirmed observations saved. Any remaining check stays clearly pending.",failed:"Finishing needs attention. Your saved notes remain available."};
-  setText(refs.finishProgress,finishLabels[view.finish?.status]||"");
+  const finishFailure = view.finish?.status === "failed"
+    ? `${view.finish.error || "Finishing did not complete."} Your notes are saved. ${view.resume_finish ? "Choose Retry finishing this test to continue from the saved checkpoint." : "Review the current app session in Try the app before retrying."}`
+    : null;
+  setText(refs.finishProgress, earlierSessionFailure
+    ? "The earlier test session did not finish. Your notes remain saved; review and confirm the checks for the current session."
+    : finishFailure || finishLabels[view.finish?.status] || "");
   refs.send.hidden=terminalQA||activeQA;refs.send.disabled=busy||!view.can_send_qa;
   setText(refs.qaHelp,activeQA?"QA is reviewing the existing candidate and recorded evidence. This invocation is already running.":run.status==="accepted"?"This exact candidate has been accepted locally.":run.status==="awaiting_acceptance"?"Independent QA has finished. Review its result before accepting this exact version.":view.can_send_qa?"The required evidence is saved for this version. Send it for one independent review when you’re ready.":view.qa_reason||run.reason||"Finish the earlier steps. Any missing check is shown in its stage.");
   setText(refs.qaEffect,view.can_send_qa?`Uses one approved QA step. ${view.remaining_calls??0} approved steps remain. Acceptance is a later decision.`:"No additional QA call starts until you explicitly request it and the required evidence is ready.");

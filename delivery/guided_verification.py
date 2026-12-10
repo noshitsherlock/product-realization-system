@@ -506,9 +506,10 @@ class GuidedVerification:
                 result['stage'] = 'try'
                 result['reason'] = ('Phone saved for this version. The office display check remains pending. Start the app when you are ready to test that display; QA will wait.'
                     if 'event-phone' in result['saved_checks'] else 'Display observation saved. The actual phone check remains pending; start the app when ready to test it.')
-            elif result['finish']['status'] != 'idle' or preview.get('lan', {}).get('status') == 'enabled':
+            elif (result['finish']['status'] != 'idle' and (result['draft_context_current'] or result['resume_finish'])) or preview.get('lan', {}).get('status') == 'enabled':
                 result['stage'] = 'record'
-                result['reason'] = result['finish']['error'] or self._requirements(result['draft']) or 'Finish testing captures this preview, stops its owned app and saves only the physical checks you explicitly confirmed. Other checks remain pending.'
+                current_finish_error = result['finish']['error'] if result['draft_context_current'] or result['resume_finish'] else None
+                result['reason'] = current_finish_error or self._requirements(result['draft']) or 'Finish testing captures this preview, stops its owned app and saves only the physical checks you explicitly confirmed. Other checks remain pending.'
                 result['can_finish'] = bool(result['draft_hash'] and (result['draft_context_current'] or result['resume_finish'])
                     and not self._requirements(result['draft']) and (preview.get('lan', {}).get('status') == 'enabled' or result['resume_finish']))
             else:
