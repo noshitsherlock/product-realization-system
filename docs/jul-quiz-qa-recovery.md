@@ -1,6 +1,6 @@
 # Recovering a Jul-quiz QA checkpoint
 
-Open the project and its task, then choose **Resolve QA blockers**. This keeps the original scope and acceptance criteria; preparing evidence does not approve the candidate.
+Open the project and its task, then choose **Resolve QA blockers**. Once technical checks pass, this opens and focuses the first missing event observation. **Continue to QA** stays disabled until both required observations are recorded. This keeps the original scope and acceptance criteria; preparing evidence does not approve the candidate.
 
 1. If a repair needs more AI capacity, prepare and review an exact allowance. The number is a cumulative ceiling, including earlier steps. Approving it starts no AI work. **Start reviewed repair** is a separate action.
 2. Material source findings can be repaired even when QA marked the related criteria passed or blocked. Findings must match the candidate; earlier reports remain historical after a repair.

@@ -395,7 +395,16 @@ function followTaskGuidance() {
   if (target === "project") { showProjectOverview(); return; }
   if (target === "profile") { openProfile(); return; }
   refs.tabs.select(target === "activity" ? "activity" : target === "verification" ? "verification" : "overview");
-  if (target === "qa-recovery") { revealSection(refs.qaRecovery?.panel); return; }
+  if (target === "qa-recovery") {
+    const recovery = refs.qaRecovery;
+    if (recovery && run.event_observations?.can_record && !run.event_observations.ready) {
+      const missing = (run.event_observations.checks || []).find(check => !check.observation);
+      const fields = recovery.manualForms.get(missing?.id);
+      if (fields) { revealSection(fields.details); fields.url.focus({ preventScroll: true }); return; }
+      revealSection(recovery.manual); return;
+    }
+    revealSection(recovery?.panel); return;
+  }
   if (target === "activity") revealSection(refs.activity.panel);
   else if (target === "verification") revealSection(refs.verificationPanel);
   else if (target === "host") revealSection(refs.hostCheck.panel);
