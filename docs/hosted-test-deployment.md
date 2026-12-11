@@ -21,6 +21,12 @@ Record each check as passed, failed or not run, with its actual command and arti
 
 A successful build, health endpoint or local test suite alone does not establish these results. Distinguish the deployment URL that was tested from the canonical domain; if promotion rebuilds the artifact, repeat applicable checks.
 
+## Refine an event that already exists
+
+Once users can join a hosted event, visual verification must use owned temporary local storage or an explicitly isolated test event. Do not sign into the live host or reset its roster to take screenshots: host login can revoke a real organizer session, and reset destroys event records. State fixtures may support visual layout checks, but label them simulated and verify actual round transitions separately on owned data. Keep production checks read-only and preserve the existing database, environment and host code during a static refinement.
+
+Create a new source manifest and handoff for each deployed refinement rather than overwriting the prior evidence archive. Verify the changed presentation at shipped sizes, including progress accuracy, focus preservation, reduced motion and polling stability. Physical phone/projector reports remain separate from screenshots and source checks.
+
 ## Hand off a usable event
 
 Provide participant and host URLs, a private way to retrieve the host code, expected first actions, data persistence/reset behavior, capacity tested, and any unverified physical observations. Do not put a host code into a shareable participant link. Keep office/projector observations visibly pending until actually reported.
