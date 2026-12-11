@@ -132,8 +132,10 @@ class ReviewPreview:
 
     def authorize(self, candidate):
         state = self.work.load()
-        if (state['status'] != 'blocked' or state.get('phase') != 'qa' or state.get('inflight')
-                or state.get('acceptance') or state.get('closure')):
+        from delivery.software_completion import SoftwareCompletion
+        accepted_retest = bool(state.get('acceptance') and state['status'] == 'accepted' and SoftwareCompletion(self.work).approved(state))
+        if ((not accepted_retest and (state['status'] != 'blocked' or state.get('phase') != 'qa' or state.get('acceptance')))
+                or state.get('inflight') or state.get('closure')):
             raise WorkError('Start a review preview only for a stopped, unaccepted candidate waiting at QA.')
         self.work._assert_source(state)
         self.work._assert_approval(state)

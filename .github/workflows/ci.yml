@@ -387,3 +387,9 @@ jobs:
         run: python tools/test_guided_verification_frontend.py
       - name: Selected low finding repair authorization
         run: python tools/test_selected_low_repairs.py
+      - name: Software completion amendment and append-only retest authority
+        run: python tools/test_software_completion_independent.py
+      - name: Software completion and checks history desktop and narrow UI
+        run: python tools/test_completion_frontend.py
+      - name: Software completion and isolated fixed retest contracts
+        run: python tools/test_software_completion.py

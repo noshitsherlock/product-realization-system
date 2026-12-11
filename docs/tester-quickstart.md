@@ -364,3 +364,10 @@ Treat each finding as real work to assess. The default remains blocked. An autho
 For Jul-quiz QA, use the four-stage **Test & verify** workspace: **Check version → Try the app → Record your test → Send to QA**. Notes autosave while testing; **Finish testing and save observations** captures the actual link/QR, stops the owned app and saves only confirmed tests. A phone test can be saved while the office display remains pending. If reopening invalidates saved check identities, **Re-run approved project checks** saves fresh sandboxed results without spending an AI step; prepare fresh technical verification next. See [the dashboard guide](guided-test-verify.md).
 
 Other eligible Python web candidates retain their existing review-preview controls. Phone exposure always needs its own exact private-network review; no app readiness check substitutes for a real phone or projector observation. See [preview and network details](dashboard-review-preview.md).
+
+
+## Finish software while event checks are pending
+
+For the supported Jul-quiz Python profile, the task overview shows **Software completion & event readiness**. **Review software acceptance change** shows the exact criterion amendment before approval. It moves only the intended-display observation into **Before the event: Pending**; current technical and real-phone proof and independent QA still protect software acceptance.
+
+After acceptance, open **Checks & history** to inspect saved results or explicitly review and run a fixed technical/display retest. Opening the view runs nothing. New results name their version/environment and preserve earlier QA/acceptance. The app-testing view includes **Return to Checks & history**, so an event retest has a visible route back to its observation/review form. See the [complete walkthrough](software-completion-event-readiness.md), including supported-profile and hosted-build boundaries.

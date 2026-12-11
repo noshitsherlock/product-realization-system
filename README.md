@@ -168,6 +168,8 @@ See [the coordinator contract](docs/automation-coordinator.md) and
 
 ## Local project dashboard
 
+For the supported Jul-quiz profile, [software completion and event checks](docs/software-completion-event-readiness.md) are separate: finish independently verified software while keeping venue checks visibly pending, then use **Checks & history** for explicit version-bound retests.
+
 Each project opens with a readable overview of **Needs you**, **Working now**, **Up next** and **Completed**. Tasks use human titles and explain the next action. Their workspace separates **Overview**, **Activity** and **Changes & verification**, with original attempts under History. See [reading project progress](docs/readable-board.md).
 
 Start with **Recommended next step**. Each task explains what happened, whether you or the factory acts next, and where to continue. Accepted results offer **Try and save accepted version** for supported previews and exact local commit review. Recorded commits remain separate from publication; **Choose next task** returns to the project queue after saving.

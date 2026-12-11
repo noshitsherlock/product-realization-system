@@ -1158,6 +1158,10 @@ class Dashboard:
         result['review_preview'] = ReviewPreview(coordinator, self.previews, project_id).view()
         from delivery.guided_verification import GuidedVerification
         result['guided_verification'] = GuidedVerification(coordinator, self.previews, project_id).view()
+        from delivery.software_completion import SoftwareCompletion
+        from delivery.checks_history import ChecksHistory
+        result['software_completion'] = SoftwareCompletion(coordinator).view()
+        result['checks_history'] = ChecksHistory(coordinator, self.previews, project_id).view()
         from delivery.selected_low_repairs import SelectedLowRepairs
         result['selected_low_repair'] = SelectedLowRepairs(coordinator).view()
         if result['qa_recovery']['available'] and result['quiz_verification']['supported']:
@@ -1416,6 +1420,8 @@ class Dashboard:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') in {'review-software-completion', 'approve-software-completion', 'review-checks-retest', 'run-checks-retest'}:
+            return self.submit_software_completion(project_id, run_id, body)
         if body.get('action') == 'refresh-project-checks':
             return self.submit_project_checks(project_id, run_id, body)
         if body.get('action') in {'prepare-selected-low-review', 'prepare-selected-low-capacity', 'request-selected-low-repair'}:
@@ -1605,6 +1611,55 @@ class Dashboard:
             error = str(failure) if isinstance(failure, WorkError) else 'The local check setup was not prepared. Review the current candidate.'
         except Exception:
             error = 'Local check setup stopped unexpectedly; no QA or acceptance was recorded.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
+    def submit_software_completion(self, project_id, run_id, body):
+        from delivery.software_completion import SoftwareCompletion
+        from delivery.checks_history import ChecksHistory
+        action = body.get('action')
+        fields = {
+            'review-software-completion': {'action', 'candidate', 'actor'},
+            'approve-software-completion': {'action', 'candidate', 'actor', 'review_hash'},
+            'review-checks-retest': {'action', 'candidate', 'actor', 'check_id'},
+            'run-checks-retest': {'action', 'candidate', 'actor', 'check_id', 'review_hash'},
+        }
+        expected = fields.get(action, set())
+        if action == 'run-checks-retest' and body.get('check_id') == 'event-projector':
+            expected = expected | {'observation'}
+        if (not expected or set(body) != expected or any(not isinstance(v, str) or not v.strip() or len(v) > 120
+                for k, v in body.items() if k != 'observation')):
+            raise WorkError('Supply only exact supported software completion or retest fields.')
+        coordinator = self.coordinator(project_id, run_id, execute=action == 'run-checks-retest' and body.get('check_id') == 'technical')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running.')
+            completion = SoftwareCompletion(coordinator)
+            checks = ChecksHistory(coordinator, self.previews, project_id)
+            if action == 'review-software-completion':
+                return {'review': completion.review(body['candidate'], body['actor'])}
+            if action == 'approve-software-completion':
+                return completion.approve(body['review_hash'], body['candidate'], body['actor'])
+            if action == 'review-checks-retest':
+                return {'review': checks.review(body['candidate'], body['check_id'], body['actor'])}
+            checks.reserve(body['review_hash'], body['candidate'], body['check_id'], body['actor'], body.get('observation'))
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_checks_retest, checks, body['review_hash'], job['id'])
+            return job
+
+    def _perform_checks_retest(self, checks, review_hash, job_id):
+        error = None
+        try:
+            result = checks.perform(review_hash)
+            if result.get('status') != 'passed':
+                error = result.get('error') or 'Retest failed. Inspect its saved evidence.'
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure)
+        except Exception:
+            error = 'Retest interrupted. Inspect retained evidence; no acceptance changed.'
         with self._lock:
             if self._job and self._job['id'] == job_id:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
@@ -1826,6 +1881,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                   "/browser_checks.js": ("browser_checks.js", "text/javascript"),
                   "/project_setups.js": ("project_setups.js", "text/javascript"),
                   "/accepted_handoff.js": ("accepted_handoff.js", "text/javascript"),
+            "/software_completion.js": ("software_completion.js", "text/javascript"),
+            "/checks_history.js": ("checks_history.js", "text/javascript"),
                       "/github_handoff.js": ("github_handoff.js", "text/javascript"),
                       "/github_sync.js": ("github_sync.js", "text/javascript"),
                       "/scope_revisions.js": ("scope_revisions.js", "text/javascript"),
@@ -1934,7 +1991,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._reply(status, result)
             else:
                 job = self.server.dashboard.submit(parts[3], parts[5], body)
-                self._reply(202, {"job": job})
+                if body.get('action') in {'review-software-completion', 'review-checks-retest'}:
+                    self._reply(200, job)
+                elif body.get('action') == 'approve-software-completion':
+                    self._reply(200, {'software_completion': job})
+                else:
+                    self._reply(202, {"job": job})
         except (WorkError, OSError, ValueError, TypeError, KeyError) as exc:
             self._reply(409, {"error": str(exc) if isinstance(exc, WorkError) else "Invalid dashboard action request."})
 

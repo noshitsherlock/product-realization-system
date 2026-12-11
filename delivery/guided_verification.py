@@ -441,7 +441,8 @@ class GuidedVerification:
             observations = self.events.view()
             result['observations'] = observations
             result['saved_checks'] = [check['id'] for check in observations.get('checks', []) if (check.get('observation') or {}).get('guided_machine_proof')]
-            result['pending_checks'] = [check['id'] for check in observations.get('checks', []) if check['id'] not in result['saved_checks']]
+            result['event_deferred'] = bool(observations.get('event_deferred'))
+            result['pending_checks'] = [check['id'] for check in observations.get('checks', []) if check['id'] not in result['saved_checks'] and not (result['event_deferred'] and check['id'] == 'projector-brand')]
             durable_ready = bool(observations.get('ready') and not result['pending_checks'])
             result['durable_preview_ready'] = durable_ready
             from delivery.qa_corrections import QACorrections

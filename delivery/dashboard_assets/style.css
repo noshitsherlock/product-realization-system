@@ -387,3 +387,13 @@
 .feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font: inherit; font-size: 13px; line-height: 1.65; }
 .feedback-prepare, .feedback-continuation, .fix-publish-confirm { margin-top: 20px; }
 .feedback-continuation .button { margin: 0 8px 8px 0; }
+
+/* Completion and retests retain the warm review desk's native form controls. */
+.software-completion .body-text, .checks-history .body-text { max-width: 72ch; }
+.software-completion pre, .checks-history pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+.software-completion input, .checks-history input, .checks-history select, .checks-history textarea { max-width: 100%; min-width: 0; }
+.checks-history fieldset { min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--border, #d9d7d0); }
+.check-history-row { padding-block: 16px; border-bottom: 1px solid var(--border, #d9d7d0); }
+.checks-history > div > details { margin-block: 12px; }
+
+.checks-history select { min-height: 44px; padding: 10px 12px; color: inherit; background: var(--surface, #fff); border: 1px solid var(--border, #d9d7d0); border-radius: 6px; font: inherit; }

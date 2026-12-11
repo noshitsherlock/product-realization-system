@@ -8,6 +8,8 @@ function nextStepNavigationLabel(item) {
 }
 
 function guidanceNavigationLabel(guide, run) {
+  if (typeof completionReviewNeeded === "function" && completionReviewNeeded(run)) return "Review software acceptance change";
+  if (guide?.target === "checks-history") return "Open Checks & history";
   if(typeof guidedTestingVisible==="function"&&guidedTestingVisible(run)&&run.status!=="accepted")return guidedNavigationLabel(run);
   if (guide?.target === "qa-recovery") {
     return {"stop-preview-for-checks":"Stop app before technical checks","technical-checks":"Review technical checks","preview":"Test the app","phone":"Set up phone testing","event":"Record event checks"}[qaRecoveryNextStep(run)] || "Resolve QA blockers";
@@ -35,6 +37,7 @@ function guidanceNavigationEffect(guide, run) {
   return "Opens the review section. This button starts no AI work.";
 }
 function guidanceDecisionEffect(guide, run) {
+  if (typeof completionReviewNeeded === "function" && completionReviewNeeded(run)) return "Then: review the exact AC-09 change before approving. Intended-display testing stays pending.";
   if (guide?.target === "qa-recovery") return "Review capacity, repair and evidence separately. Opening the recovery flow starts no AI work.";
   if (run?.qa_corrections?.can_request) return guide.consequence;
   if (guide.target === "plan") return "Then: Plan task requests one AI planning reply; engineering waits for scope approval.";

@@ -1,0 +1,10 @@
+{
+  "observed_at": "2026-12-11T11:17:25.442520+00:00",
+  "scope": "affected presentation recheck only",
+  "sha256": {
+    "delivery/dashboard_assets/checks_history.js": "099c54c61b2191b08bdc86eae84dec519854aa542a83ea9017156fccce21d2d7",
+    "delivery/dashboard_assets/style.css": "4c614b777cd4d0db9be62e591e8768f1f33cf2306d5adab2452aff45e3141025",
+    "tools/test_completion_frontend.py": "c776a6857677aff7c8802a882a0093cbe0af92d9f5ef6aa58dca628d28c1e0f0",
+    "tools/completion_presentation_independent.py": "30e8d86ab19788210f8151f0d8bbec98916d882f2afb019ae91b268a1a070e26"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "observed_at": "2026-12-11T11:16:17.658820+00:00",
+  "source": "actual independent QA via saved Codex execution connection",
+  "candidate": "0b2016b935dd49644a553a3cf74c32f6d3d689734a8ae2dee0bf3551ea566f35",
+  "run": "first-feature",
+  "software_criteria_passed": 9,
+  "software_criteria_total": 10,
+  "qa_verdict": "changes_requested",
+  "status": "blocked",
+  "product_ai_steps_used": 12,
+  "product_ai_steps_limit": 12,
+  "repair_rounds_used": 3,
+  "repair_rounds_limit": 3,
+  "event_status": "pending",
+  "local_acceptance_recorded": false,
+  "remaining_blockers": [
+    "Organiser-approved Forefront-inspired palette reference",
+    "Concurrent final submissions and progress evidence at100participants",
+    "Local SQLite storage permissions finding0700/0600 hardening required or separately reviewed deferral"
+  ]
+}

@@ -245,10 +245,21 @@ class HostVerification:
             self.work._assert_approval(state)
 
     def _matches(self, state, recipe):
-        definition = recipe["definition"]
-        if (definition["candidate"] != state["expected_fingerprint"] or definition["definition_digest"] != state["definition_digest"]
-                or definition["blocker_hash"] != blocker_digest(state)):
-            raise WorkError("Candidate or blocker changed. Register and review the verification again.")
+        definition = recipe['definition']
+        blocker = blocker_digest(state)
+        if definition['blocker_hash'] != blocker and state.get('software_completion_amendment'):
+            from delivery.software_completion import SoftwareCompletion
+            amendment = SoftwareCompletion(self.work).approved(state)
+            if amendment and amendment['verification_recipe_hash'] == recipe['recipe_hash']:
+                from delivery.checks_history import ChecksHistory
+                retest_events = ChecksHistory(self.work).authority_events(state)
+                historical = dict(state, events=[e for e in state.get('events', []) if not (
+                    e.get('event') == 'software_completion.approved'
+                    and e.get('detail', {}).get('amendment_hash') == amendment['amendment_hash']) and digest(e) not in retest_events])
+                blocker = blocker_digest(historical)
+        if (definition['candidate'] != state['expected_fingerprint'] or definition['definition_digest'] != state['definition_digest']
+                or definition['blocker_hash'] != blocker):
+            raise WorkError('Candidate or blocker changed. Register and review the verification again.')
 
     def _attempt(self, attempt_id):
         if not isinstance(attempt_id, str) or not ATTEMPT.fullmatch(attempt_id):
@@ -511,8 +522,8 @@ class HostVerification:
         if receipt["candidate"] != state["expected_fingerprint"] or receipt["recipe_hash"] != recipe["recipe_hash"] or receipt["definition_digest"] != state["definition_digest"]:
             raise WorkError("Verification receipt belongs to an earlier candidate or recipe.")
         self._attachment(state, receipt_hash, receipt)
-        if require_blocker and receipt["blocker_hash"] != blocker_digest(state):
-            raise WorkError("Verification receipt belongs to an earlier blocker.")
+        if require_blocker:
+            self._matches(state, recipe)
         attempt = self._attempt(journal["attempt_id"])
         for item in receipt["report"]["artifacts"]:
             path = attempt / _relative(item["path"])
@@ -592,7 +603,7 @@ class HostVerification:
             result["can_run"] = True
             if journal:
                 if (journal.get("recipe_hash") != recipe["recipe_hash"] or journal.get("candidate") != state["expected_fingerprint"]
-                        or journal.get("blocker_hash") != blocker_digest(state)):
+                        or journal.get("blocker_hash") != definition["blocker_hash"]):
                     result["previous_attempt"] = {key: journal.get(key) for key in ("attempt_id", "status", "recipe_hash", "candidate")}
                     return result
                 result.update({key: journal.get(key) for key in ("status", "attempt_id", "actor", "started_at", "finished_at", "report", "receipt_hash", "error")})

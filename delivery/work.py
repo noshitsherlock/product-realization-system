@@ -869,7 +869,20 @@ class Coordinator:
             event_gate = EventObservations(self).gate(state)
             if event_gate:
                 raise WorkError(event_gate)
+            from delivery.software_completion import SoftwareCompletion
+            amendment = SoftwareCompletion(self).approved(state)
+            if amendment:
+                report = state.get('reports', {}).get('qa') or {}
+                expected = SoftwareCompletion(self).criteria(state)
+                observed = report.get('acceptance', [])
+                if (report.get('verdict') != 'accept' or report.get('blockers')
+                        or sorted(x.get('criterion', '') for x in observed) != sorted(expected)
+                        or any(x.get('verdict') != 'pass' or not str(x.get('evidence', '')).strip() for x in observed)):
+                    raise WorkError('Current independent QA must pass every exact amended software criterion.')
             state["acceptance"] = {"candidate": candidate, "actor": actor, "at": now()}
+            if amendment:
+                state['acceptance'].update(original_scope_hash=amendment['original_scope_hash'],
+                                           software_completion_amendment=amendment['amendment_hash'])
             state["status"] = "accepted"
             self.save(state, "handoff.accepted", {"actor": actor, "candidate": candidate})
             return state
@@ -971,6 +984,14 @@ class Coordinator:
                    "observed_check_results": state["check_results"],
                    "check_diagnostics": self._check_diagnostics(state) if role in {"engineer", "qa"} else [],
                    "prior_engineer": state["reports"].get("engineer"), "prior_qa": state["reports"].get("qa")}
+        from delivery.software_completion import SoftwareCompletion
+        amendment = SoftwareCompletion(self).approved(state)
+        if amendment:
+            context['approved_scope'] = copy.deepcopy(state['proposal'])
+            context['approved_scope']['acceptance_criteria'] = SoftwareCompletion(self).criteria(state)
+            context['software_completion_amendment'] = amendment
+            context['original_scope_reference'] = state['approval']['scope_hash']
+            context['software_completion_instruction'] = ('Evaluate every exact effective approved_scope acceptance criterion. Only the intended-distance projector observation is deferred to Before event: Pending. Historical computer reports do not establish event-projector readiness. All software, phone, current machine proof, source permissions and capacity requirements remain mandatory. Reference the original scope and approved amendment; never rewrite prior reports.')
         if state.get('qa_disposition'):
             from delivery.qa_dispositions import QADispositions
             context['reviewed_low_findings'] = QADispositions(self).context(state)
@@ -1441,7 +1462,8 @@ class Coordinator:
                     state.pop('qa_evidence_checkpoint', None)
                 if report["verdict"] == "blocked" or report["blockers"]:
                     return self._block(state, "QA requires: " + "; ".join(report["blockers"]))
-                expected = state["proposal"]["acceptance_criteria"]
+                from delivery.software_completion import SoftwareCompletion
+                expected = SoftwareCompletion(self).criteria(state)
                 observed = [item["criterion"] for item in report["acceptance"]]
                 if sorted(expected) != sorted(observed):
                     return self._block(state, "QA did not evaluate every exact approved acceptance criterion once.", "execution")
@@ -1489,4 +1511,10 @@ class Coordinator:
                   f"Role calls consumed: {len(state['attempts'])}; fix rounds consumed: {state['fix_rounds']}.",
                   f"Approved extensions: {sum(record['approval'] is not None for record in state.get('extensions', []))}.",
                   "Check excerpts are next-invocation diagnostics; interactive in-role check execution is not implemented.", ""]
+        from delivery.software_completion import SoftwareCompletion
+        amendment = SoftwareCompletion(self).approved(state)
+        if amendment:
+            lines.extend(['', 'Software criteria: approved amendment ' + amendment['amendment_hash'],
+                          'Original scope: ' + amendment['original_scope_hash'],
+                          'Before event: Pending. ' + amendment['event_item']])
         (self.directory / "handoff.md").write_text("\n".join(lines))

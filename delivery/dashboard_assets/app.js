@@ -394,6 +394,8 @@ function followTaskGuidance() {
   if (!refs) return;
   if (target === "project") { showProjectOverview(); return; }
   if (target === "profile") { openProfile(); return; }
+  if(completionReviewNeeded(run)){refs.tabs.select("overview");refs.completion.criteria.open=true;revealSection(refs.completion.panel);return;}
+  if(target === "checks-history"){refs.tabs.select("overview");refs.checksHistory.panel.open=true;revealSection(refs.checksHistory.panel);return;}
   if(typeof guidedTestingVisible==="function"&&guidedTestingVisible(run)&&run.status!=="accepted"){
     refs.tabs.select("overview");refs.guided.selected=(run.status==="running"&&run.phase==="qa")||run.status==="awaiting_acceptance"?"qa":run.guided_verification.stage;
     renderGuidedVerification(refs.guided,run);revealSection(refs.guided.sections.get(refs.guided.selected));return;
@@ -490,6 +492,8 @@ function buildDetail() {
   const candidate = section("Candidate"); const candidateText = node("code", "identifier"); candidate.append(candidateText);
   history.append(route, budgets, checks, candidate);
   const qaRecovery = typeof buildQARecovery === "function" ? buildQARecovery() : { panel: node("div") };
+  const completion = buildSoftwareCompletion();
+  const checksHistory = buildChecksHistory();
   const guided = typeof buildGuidedVerification === "function" ? buildGuidedVerification() : {panel:node("div")};
   const evidence = typeof buildVerificationNeeds === "function" ? buildVerificationNeeds() : { panel: node("div") };
   const secondary = node("details", "detail-section evidence-secondary"); secondary.hidden = true; secondary.append(node("summary", "", "Budget and closing"));
@@ -499,11 +503,11 @@ function buildDetail() {
   const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
   // Decision form sits right under the status area; reference material follows.
   const taskContext = node("details", "detail-section run-task-context"); taskContext.append(node("summary", "", "Task context and implementation plan"), problem, outcome, plan);
-  const review = node("div", "run-review"); review.append(guided.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
+  const review = node("div", "run-review"); review.append(completion.panel, checksHistory.panel, guided.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
 
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { guided, qaRecovery, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
+  state.refs = { completion, checksHistory, guided, qaRecovery, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -683,6 +687,8 @@ function renderDetail(run) {
   if (run.extension) setText(refs.extensionText, JSON.stringify(run.extension, null, 2));
   refs.plan.hidden = !run.scope.plan; setText(refs.planText, run.scope.plan || "");
   renderForm(run);
+  renderSoftwareCompletion(refs.completion,run);
+  renderChecksHistory(refs.checksHistory,run);
   const guidedVisible=typeof guidedTestingVisible==="function"&&guidedTestingVisible(run);
   if(guidedVisible){
     renderGuidedVerification(refs.guided,run);refs.qaRecovery.panel.hidden=true;

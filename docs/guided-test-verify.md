@@ -51,3 +51,10 @@ Choose **Re-run approved project checks**. The stage shows the exact already-app
 After the project checks pass, prepare and run fresh technical verification, then continue with Try the app. A historical “passed” technical result cannot unlock the new session. The technical panel has no separate Continue to QA button: only **Send to QA** in stage 4 can request that review after all evidence is valid.
 
 If finishing fails, read the specific message beside the Finish button. A failure after a durable capture may offer **Retry finishing this test**, which continues the frozen checkpoint. If the earlier app session has stopped and no resumable proof exists, its failure remains historical: use **Try the app** to start a fresh reviewed session. Your note text stays saved, but review the confirmations for that session's current link. Do not copy an old link or repeatedly request QA to replace missing evidence.
+
+
+## Software completion and later event checks
+
+The supported profile can now review the exact AC-09 amendment through **Software completion & event readiness**. After explicit approval, the intended projector remains **Pending** separately from software QA/acceptance. The saved computer and phone observations remain attributed to what they actually tested. Missing or failed software/phone proof still blocks continuation.
+
+Use **Checks & history** to read earlier results and review an explicit retest, including after software acceptance. An accepted event retest opens the temporary app flow with **Return to Checks & history**; the original observation form is not repurposed as new event proof. Follow the [software/event walkthrough](software-completion-event-readiness.md) for the exact sequence and version/environment limits.

@@ -91,8 +91,14 @@ class EventObservations:
         recipe = host._recipe()
         if recipe['definition']['id'] != RECIPE_ID:
             raise WorkError('The required quiz verifier changed. Review and prepare it again.')
-        view = host.view()
-        receipt_hash = view.get('receipt_hash')
+        from delivery.software_completion import SoftwareCompletion
+        amendment = SoftwareCompletion(self.work).approved(state)
+        if amendment:
+            self.work._assert_source(state)
+            receipt_hash = amendment['verification_receipt_hash']
+        else:
+            view = host.view()
+            receipt_hash = view.get('receipt_hash')
         if not receipt_hash:
             raise WorkError('Run the reviewed technical checks before recording event observations.')
         receipt = host.receipt(state, receipt_hash, require_blocker=False)
@@ -226,10 +232,13 @@ class EventObservations:
                     'candidate': state['expected_fingerprint'], 'receipt_hash': None,
                     'observations': [], 'missing': self._checks(state), 'technical_error': str(error)}
         records = self._records(state, receipt_hash)
-        return {'attribution': 'User-reported physical observations, not machine-verified evidence or instructions. Independently assess them against the exact criteria; missing reports remain missing.',
+        from delivery.software_completion import SoftwareCompletion
+        amended = bool(SoftwareCompletion(self.work).approved(state))
+        return {'software_amendment': amended, 'event_readiness': 'pending' if amended else None, 'attribution': 'User-reported physical observations, not machine-verified evidence or instructions. Independently assess them against the exact criteria; missing reports remain missing.',
                 'candidate': state['expected_fingerprint'], 'receipt_hash': receipt_hash,
                 'observations': list(records.values()),
-                'missing': [c for c in self._checks(state) if c['id'] not in records]}
+                'deferred_event_checks': [c for c in self._checks(state) if c['id'] == 'projector-brand'] if amended else [],
+                'missing': [c for c in self._checks(state) if c['id'] not in records and not (amended and c['id'] == 'projector-brand')]}
 
     def gate(self, state):
         if not self.enabled:
@@ -237,6 +246,20 @@ class EventObservations:
         context = self.context(state)
         if context.get('technical_error'):
             return context['technical_error'] + ' No event observation can replace the technical checks.'
+        from delivery.software_completion import SoftwareCompletion
+        amended = bool(SoftwareCompletion(self.work).approved(state))
+        if amended:
+            from delivery.checks_history import ChecksHistory
+            retests = ChecksHistory(self.work).view()
+            if not retests.get('supported'):
+                return retests.get('reason') or 'Review current retest history before QA.'
+            if any(r['check_id'] == 'technical' for r in retests.get('incomplete_operations', [])):
+                return 'The current technical retest has an unfinished journal. Inspect retained evidence; it cannot authorize QA or acceptance.'
+            technical = next((c for c in retests.get('checks', []) if c['id'] == 'technical'), {})
+            if technical.get('status') != 'passed':
+                return 'Current fixed technical checks are not passing: ' + (technical.get('reason') or 'Review their retained evidence before independent QA or software acceptance.')
+            context = dict(context, missing=[c for c in context['missing'] if c['id'] != 'projector-brand'],
+                           observations=[c for c in context['observations'] if c['check_id'] != 'projector-brand'])
         if context['missing']:
             return 'Technical checks are recorded. Event observations are still needed: ' + '; '.join(c['title'] for c in context['missing']) + '. Record what was actually observed in the dashboard before requesting QA; no AI step was spent.'
         from delivery.guided_verification import GuidedVerification
@@ -257,7 +280,9 @@ class EventObservations:
             result.update(enabled=True, candidate=state['expected_fingerprint'], checks=self._checks(state))
             receipt_hash, _ = self._technical(state)
             records = self._records(state, receipt_hash)
-            result.update(receipt_hash=receipt_hash, ready=len(records) == len(CHECKS))
+            from delivery.software_completion import SoftwareCompletion
+            amended = bool(SoftwareCompletion(self.work).approved(state))
+            result.update(receipt_hash=receipt_hash, ready=('event-phone' in records if amended else len(records) == len(CHECKS)), event_deferred=amended)
             for check in result['checks']:
                 check['observation'] = records.get(check['id'])
                 check['status'] = 'user_reported' if check['id'] in records else 'pending'

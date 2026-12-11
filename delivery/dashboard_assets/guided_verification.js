@@ -31,9 +31,10 @@ function buildGuidedVerification() {
   const diagnosticConsent = guidedCheckbox(diagnostic, "Ask QA to review only this recorded technical failure.");
   const diagnosticButton = node("button", "button", "Ask QA to review failed checks"); diagnosticButton.type = "button"; diagnostic.append(diagnosticButton); check.append(diagnostic);
 
-  const preview = buildReviewPreview();const toNotes=node("button","button","Record the test I completed");toNotes.type="button";sections.get("try").append(preview.panel,toNotes);
+  const preview = buildReviewPreview();const returnToChecks=node("button","button button-quiet","Return to Checks & history");returnToChecks.type="button";returnToChecks.hidden=true;sections.get("try").append(returnToChecks);const toNotes=node("button","button","Record the test I completed");toNotes.type="button";sections.get("try").append(preview.panel,toNotes);
 
   const record = sections.get("record"); record.append(node("h4", "", "Record what you actually tested"));
+  const retestRecord = node("button", "button", "Record an event retest in Checks & history"); retestRecord.type = "button"; retestRecord.hidden = true; record.append(retestRecord);
   const recordHelp = node("p", "body-text", "You can write while the app runs. Saving a draft records no proof. Finish testing will capture this session’s link and QR, stop the temporary app, and save only the observations you confirm.");
   const draftStatus = node("p", "guided-draft-status"); draftStatus.setAttribute("role", "status");
   const form = node("form", "guided-record-form");
@@ -83,8 +84,10 @@ function buildGuidedVerification() {
   qa.append(qaHelp, qaIssues, eventReview, send, qaEffect, result, repair.panel, acceptLabel, accept);
   const details = node("details", "guided-identity"); details.append(node("summary", "", "Version and verification details")); const identity = node("p", "mono wrap-anywhere"); details.append(identity);
   panel.append(intro, status, error, nav, actorLabel, ...sections.values(), details);
-  const refs = {urlTitle, sessionHelp, eventReview, eventReviewBody, refreshChecks, refreshEffects, diagnostic, diagnosticConsent, diagnosticButton, repair, panel, status, error, nav, actor, buttons, sections, checkHelp, prepare, stop, technical, preview, toNotes, recordHelp, draftStatus, form, url, phone, display, phoneSaved, displaySaved, phoneConfirmed, phoneNotes, displayName, distance, palette, usePalette, readableQR, readableLink, readableCounts, displayConfirmed, displayNotes, save, finish, finishHelp, finishProgress, qaHelp, qaIssues, send, qaEffect, result, accept, acceptLabel, acceptConsent, identity, history, historyBody, run:null, key:null, selected:null, current:null, dirty:false, saving:false, pending:null, failure:null, draftHash:null, timer:null, editSerial:0, loaded:false, lastURL:null, retakePhone:false, retakeDisplay:false, contextKey:null, pendingAction:null};
+  const refs = {returnToChecks, retestRecord, urlTitle, sessionHelp, eventReview, eventReviewBody, refreshChecks, refreshEffects, diagnostic, diagnosticConsent, diagnosticButton, repair, panel, status, error, nav, actor, buttons, sections, checkHelp, prepare, stop, technical, preview, toNotes, recordHelp, draftStatus, form, url, phone, display, phoneSaved, displaySaved, phoneConfirmed, phoneNotes, displayName, distance, palette, usePalette, readableQR, readableLink, readableCounts, displayConfirmed, displayNotes, save, finish, finishHelp, finishProgress, qaHelp, qaIssues, send, qaEffect, result, accept, acceptLabel, acceptConsent, identity, history, historyBody, run:null, key:null, selected:null, current:null, dirty:false, saving:false, pending:null, failure:null, draftHash:null, timer:null, editSerial:0, loaded:false, lastURL:null, retakePhone:false, retakeDisplay:false, contextKey:null, pendingAction:null};
   for (const [id, value] of buttons) value.button.addEventListener("click", () => { refs.selected = id; renderGuidedVerification(refs, refs.run); const heading = sections.get(id).querySelector("h4,h3"); if (heading) { heading.tabIndex = -1; heading.focus({preventScroll:true}); } });
+  returnToChecks.addEventListener("click",()=>{const checks=state.refs?.checksHistory;if(!checks)return;checks.panel.open=true;revealSection(checks.panel);});
+  retestRecord.addEventListener("click",()=>{const checks=state.refs?.checksHistory;if(!checks)return;checks.panel.open=true;checks.select.value="event-projector";updateChecksHistoryButtons(checks);revealSection(checks.panel);});
   toNotes.addEventListener("click",()=>{refs.selected="record";renderGuidedVerification(refs,refs.run);refs.recordHelp.tabIndex=-1;refs.recordHelp.focus({preventScroll:true});});
   actor.addEventListener("input", () => {
     if (refs.run) state.verificationActors.set(`${state.project}/${refs.run.id}`, actor.value);
@@ -169,6 +172,9 @@ function renderGuidedVerification(refs, run) {
   const earlierSessionFailure = view.finish?.status === "failed" && view.draft_context_current === false && !view.resume_finish;
   setText(refs.error,refs.failure || (!earlierSessionFailure && view.finish?.error) || "");refs.error.hidden=!refs.error.textContent;
   for(const [id,value] of refs.buttons){const item=(view.stages||[]).find(stage=>stage.id===id);const isCurrent=id===current;value.button.setAttribute("aria-current",isCurrent?"step":"false");value.button.setAttribute("aria-expanded",String(refs.selected===id));value.button.classList.toggle("is-selected",refs.selected===id);setText(value.stateText,isCurrent?"Your next step":item?.status==="complete"?"Complete":"Available to review");refs.sections.get(id).hidden=refs.selected!==id;}
+  refs.returnToChecks.hidden=!run.checks_history?.supported;
+  refs.retestRecord.hidden=run.status!=="accepted"||!run.checks_history?.supported;
+  refs.form.hidden=!refs.retestRecord.hidden;
   refs.actor.disabled=finishing||Boolean(view.resume_finish)||activeQA||run.status==="accepted";
   setText(refs.identity,`Version ${run.candidate}\nTechnical proof: ${view.technical?.ready?"passed for this version":"needed"}. Notes and test setup use no AI calls.`);
   const preview=view.preview||run.review_preview||{};const previewActive=["preparing","starting","ready","stopping"].includes(preview.status);
@@ -209,6 +215,7 @@ function renderGuidedVerification(refs, run) {
     ? "Open this current link on your phone. After the Swedish name-entry page appears, confirm the phone check below."
     : "There is no active phone link for this session. Choose Try the app → Start app → Test on a phone → Review phone access → Enable phone testing. Then return here to use its new link.");
   if(actualURL&&refs.lastURL!==actualURL){const changed=Boolean(refs.url.value&&refs.url.value!==actualURL);refs.url.value=actualURL;refs.lastURL=actualURL;if(changed){refs.phoneConfirmed.checked=false;refs.displayConfirmed.checked=false;guidedDraftChanged(refs);}}
+  setText(refs.recordHelp, run.status==="accepted"&&run.checks_history?.supported ? "Software acceptance is preserved. Record your later intended-display observations through the separately reviewed event retest below." : view.event_deferred ? "Software testing and the intended-event display check are separate. Save only observations you actually performed. A phone-only finish can continue to QA; the event display stays pending in Checks & history." : "You can write while the app runs. Saving a draft records no proof. Finish testing will capture this session’s link and QR, stop the temporary app, and save only the observations you confirm.");
   const checks=view.observations?.checks||[];const phoneSaved=checks.find(c=>c.id==="event-phone")?.observation;const displaySaved=checks.find(c=>c.id==="projector-brand")?.observation;
   for(const [saved,record,fieldset,retake] of [[refs.phoneSaved,phoneSaved,refs.phone,refs.retakePhone],[refs.displaySaved,displaySaved,refs.display,refs.retakeDisplay]]){saved.panel.hidden=!record;fieldset.hidden=Boolean(record&&!retake);if(record){setText(saved.meta,`Reported by ${record.actor} · QA still reviews this evidence`);setText(saved.text,record.observation||"");}saved.retake.disabled=busy;}
   const contextKey=JSON.stringify(view.current_draft_context||null);

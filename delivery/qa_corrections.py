@@ -69,7 +69,8 @@ class QACorrections:
                     and event.get('detail', {}).get('scope_hash') == approval.get('scope_hash') for event in state.get('events', []))):
             raise WorkError('Source corrections require the unchanged approved scope.')
         report = state['reports']['qa']
-        expected = state['proposal']['acceptance_criteria']
+        from delivery.software_completion import SoftwareCompletion
+        expected = SoftwareCompletion(self.work).criteria(state)
         observed = [item.get('criterion') for item in report.get('acceptance', [])]
         if len(observed) != len(expected) or sorted(observed) != sorted(expected):
             raise WorkError('QA must evaluate every exact approved criterion once before source corrections.')

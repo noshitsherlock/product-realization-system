@@ -28,6 +28,8 @@ Registered host-verification recipes can collect missing candidate-bound evidenc
 
 ## Operating Context
 
+For the supported Jul-quiz Python verification profile, a separately reviewed, candidate-bound amendment can split software acceptance from intended event-display readiness. The original scope, reports, spent allowance and historical acceptance remain preserved. Software completion never implies that the office projector or another deployed version is ready. Checks & history is read-only on opening, shows version/environment-bound evidence and supports explicitly reviewed fixed technical and physical event retests after acceptance. Retests use owned temporary runtimes and append results; interrupted work remains visible and is never automatically replayed. Other profiles retain their existing flow with an honest unsupported explanation.
+
 Recorded PR failures and requested review changes can seed one frozen, editable fix conversation per PR head. Import and draft preparation request no model call; chat, task save, planning and scope approval are explicit. Accepted committed fixes have a separate reviewed fast-forward publication to the existing PR branch, guarded by its expected head. Local task completion does not resolve GitHub feedback, authorize a merge or establish current CI results.
 
 Selected recorded PRs support an explicit read-only readiness observation: draft status, CI checks, review decision and conflicts with a timestamp and GitHub next action. Cache views do not query GitHub; unknown/partial data and changed heads cannot grant merge readiness or verify changed source. A valid newer observation may update the ledger's PR state, but local update eligibility and original acceptance remain separate.

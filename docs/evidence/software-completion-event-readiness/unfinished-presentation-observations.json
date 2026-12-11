@@ -1,0 +1,20 @@
+{
+  "observations": [
+    {
+      "width": 1440,
+      "inspection_visible": true,
+      "notes_and_attempt_paths_visible": true,
+      "open_after_poll": true,
+      "actions_disabled": true
+    },
+    {
+      "width": 320,
+      "inspection_visible": true,
+      "notes_and_attempt_paths_visible": true,
+      "open_after_poll": true,
+      "actions_disabled": true
+    }
+  ],
+  "posts": 0,
+  "browser_errors": 0
+}

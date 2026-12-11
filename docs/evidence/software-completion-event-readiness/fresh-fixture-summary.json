@@ -1,0 +1,14 @@
+{
+  "fixture": "temporary Git repository with copied Julquiz source; no private product DB",
+  "roles": "3 synthetic fixture invocations; zero actual model calls",
+  "protected_checks": {
+    "returncode": 0,
+    "summary": "----------------------------------------------------------------------\nRan 23 tests in 6.110s\n\nOK"
+  },
+  "source_unchanged": true,
+  "original_acceptance": "not created; phone proof still required",
+  "retest_count": 1,
+  "retest_status": "passed",
+  "read_only_gets_preserved_state": true,
+  "owned_preview_stopped": true
+}

@@ -53,7 +53,8 @@ class QADispositions:
         self.work._assert_source(state)
         scope_hash = self._scope(state)
         report = state.get('reports', {}).get('qa') or {}
-        criteria = state['proposal']['acceptance_criteria']
+        from delivery.software_completion import SoftwareCompletion
+        criteria = SoftwareCompletion(self.work).criteria(state)
         observed = report.get('acceptance', [])
         findings = report.get('findings', [])
         if (report.get('verdict') != 'changes_requested' or report.get('blockers')

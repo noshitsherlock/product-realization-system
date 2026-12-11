@@ -1,0 +1,23 @@
+{
+  "base_commit": "c16608aa2a8946a9847dd342d22fd5cfc98e2aad",
+  "worktree_sha256": {
+    "delivery/software_completion.py": "ab18f5a41a4af4c8e0fadd1663e9f3859a80cd0fa68616dff99d45fd5c3ce44b",
+    "delivery/checks_history.py": "f368eae0845021c060c79c7ef001df447007be60c26c283b8b45b04a44fcd843",
+    "delivery/dashboard.py": "865d9670146ac31bb1b46f03b76c490a2a9afc41c83eccdc58522020f34dd7f2",
+    "delivery/work.py": "74d367589cd0c18cd3e5a59138139d1ed29dfaaa7fc3b6019c6330fe7023f2e9",
+    "delivery/event_observations.py": "64eee01dd9b095ab2ed48ad33428a6051106470a3eea65afd2a18a8eb4546c09",
+    "delivery/host_verification.py": "f948469141adde347df4f3068afb950c804f99b6db08c73c9e37bdd8ec1897b1",
+    "delivery/guided_verification.py": "192ea12f82bf4aba042ba70f79d689c30b4457d189c639dc3e4cb8fc8b33eb42",
+    "delivery/review_preview.py": "6ebb1efa80fd88f649779f57c73ac1716217b0a06e795df3edbdb06ba4bc43df",
+    "delivery/qa_evidence.py": "c616eb3ff4f132bbe6f636c5f12cc3ec7556c4582837ef5b7c932626bae1db38",
+    "delivery/qa_corrections.py": "eb6f1270d80bd3f5e8d3b5b3107c22befb054d9be3eecc4ccb52a3aafaed1b67",
+    "delivery/qa_dispositions.py": "f7b2dffdffea40c1b66175b0f9284b0b2a67e57875787f4c4c04e2a7e7f1f765",
+    "delivery/dashboard_assets/software_completion.js": "72d8f4f9144b389793a315b58ef9b1df9a6e9933ddcf6f824185646c67d3f6df",
+    "delivery/dashboard_assets/checks_history.js": "eb3adb3e9b33911722b4938e607d699ac7a110952ed5719c2be0ee685657b38b",
+    "delivery/dashboard_assets/guided_verification.js": "2cf19d1226de9e0bf20ac070dd1e6bee64fa1342320f5433834d61a0600b38af",
+    "delivery/dashboard_assets/app.js": "b9377cbfeff5600b5b6f4c273270fe9d6249f6298fda7d6cf0cfd528146a0c59",
+    "delivery/dashboard_assets/index.html": "18b13e5b5c228c54d74a0efbb9ddbe1067fb2080ed1dd3cc0141352e3a65ddc2",
+    "delivery/dashboard_assets/style.css": "3cc058cece57c9572d9305552e4933a16f8661629a8d134167dc2ab771a0930b",
+    "delivery/dashboard_assets/next_actions.js": "1b3ed0c85e0f8a1e4b633c0a36fdf212b4b8c9c401fc86cd2685db17a243bcd7"
+  }
+}

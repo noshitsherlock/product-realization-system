@@ -43,7 +43,8 @@ def snapshot(work, state):
     """Return verified semantic identity and bounded QA context; perform no work."""
     from delivery.host_verification import HostVerification, _read
 
-    criteria = (state.get('proposal') or {}).get('acceptance_criteria', [])
+    from delivery.software_completion import SoftwareCompletion
+    criteria = SoftwareCompletion(work).criteria(state)
     plan = None
     if state.get('host_verification_receipt'):
         host = HostVerification(work)
@@ -89,13 +90,18 @@ def snapshot(work, state):
     cases = {item['id']: item for item in (plan or {}).get('cases', [])}
     coverage = (plan or {}).get('coverage')
     declared = {item['criterion']: item for item in coverage or []}
+    from delivery.software_completion import ORIGINAL, REVISED
+    amendment = SoftwareCompletion(work).approved(state)
+    if amendment and ORIGINAL in declared:
+        declared[REVISED] = dict(declared[ORIGINAL], original_criterion=ORIGINAL, amendment_hash=amendment['amendment_hash'])
     entries = []
     for criterion in criteria:
         item = declared.get(criterion)
         ids = item['case_ids'] if item else []
         entries.append({'criterion': criterion, 'case_ids': ids,
                         'status': ('partial' if item.get('not_covered_reason', '').strip() else 'declared') if ids else 'not_covered' if item else 'unknown',
-                        'reason': item.get('not_covered_reason', '') if item else 'This reviewed plan has no criterion mapping; coverage is unknown.'})
+                        'reason': item.get('not_covered_reason', '') if item else 'This reviewed plan has no criterion mapping; coverage is unknown.',
+                        'original_criterion': item.get('original_criterion') if item else None, 'amendment_hash': item.get('amendment_hash') if item else None})
 
     def content(ids, criterion=None):
         selected = set(ids)

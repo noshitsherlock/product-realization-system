@@ -195,3 +195,10 @@ The approved [GitHub handoff](github-handoff.md) extends accepted local commits 
 ## Reviewed local GitHub updates
 
 The approved [sync flow](github-sync.md) adds explicit PR/default-branch inspection, isolated fetch, incoming-file/commit review and a separate clean fast-forward confirmation. Original acceptance stays historical; dirty, diverged, unsupported, stale and interrupted work cannot be silently pulled or repaired. [ADR-0011](adr/0011-reviewed-local-github-updates.md) records the local transition/evidence boundary and [independent QA](github-sync-qa.md) records actual tested limits. The operator separately approved and observed initial NoShitSherlock baseline publication and a read-only authenticated local-ahead check; no feature PR or local source update was inferred from that setup.
+
+
+## Software completion and event retests (11 December2026)
+
+The supported Jul-quiz profile now has immutable acceptance amendment review, separate software/event statuses and version-bound Checks & history with explicit fixed technical/event retests. Independent authority/HTTP and1440/320browser tests passed; the fresh source-copy fixture uses synthetic role/physical reports and actual local app checks. See [usage](software-completion-event-readiness.md) and [independent QA](software-completion-event-readiness-qa.md).
+
+The actual original product remains blocked after its final real QA:9/10softwarecriteria passed, with palette approval,100-person concurrent completion/progress evidence and a low local SQLite permissions finding outstanding. Limits remain12/12AIsteps and3/3repairs; no acceptance or additional allowance was invented. The intended office projector is Pending separately. Post-crash process inspection, unsupported profiles, new-project workspace identity recovery and dashboard deployment automation retain their stated limits.

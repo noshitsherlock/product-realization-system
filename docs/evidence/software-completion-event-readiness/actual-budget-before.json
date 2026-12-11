@@ -1,0 +1,12 @@
+{
+  "observed_at": "2026-12-11T11:06:30.395318+00:00",
+  "read_only_metadata_observation": true,
+  "candidate": "0b2016b935dd49644a553a3cf74c32f6d3d689734a8ae2dee0bf3551ea566f35",
+  "status": "blocked",
+  "effective_limits": {
+    "max_invocations": 12,
+    "fix_limit": 3
+  },
+  "role_steps_used": 11,
+  "fix_rounds": 3
+}

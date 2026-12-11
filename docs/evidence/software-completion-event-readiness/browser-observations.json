@@ -1,0 +1,16 @@
+[
+  {
+    "width": 1440,
+    "horizontal_overflow": false
+  },
+  {
+    "width": 320,
+    "horizontal_overflow": false
+  },
+  {
+    "reloads": 2,
+    "typed_actor_survived_poll": true,
+    "event_review_without_active_LAN": "disabled",
+    "owned_preview": "started and stopped through UI"
+  }
+]
