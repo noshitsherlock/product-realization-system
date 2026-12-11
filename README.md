@@ -380,7 +380,7 @@ The local coordinator has delivered accepted product changes, reused the flow ac
 
 ## Feedback from real products
 
-Each real delivery should feed observed reusable fixes and missing automation back into this framework. See [product feedback](docs/product-feedback.md) for the contribution/verification loop and the distinction between recorded lessons and verified automation.
+Each real delivery should feed observed reusable fixes and missing automation back into this framework. See [product feedback](docs/product-feedback.md) for the contribution/verification loop and the distinction between recorded lessons and verified automation. For a separately hosted test build, use the [hosted deployment evidence guide](docs/hosted-test-deployment.md); deployment does not rewrite factory acceptance or pending physical checks.
 
 
 For product checks that create local socket fixtures, `delivery work start` accepts `--check-network loopback`. The default remains `none`. The policy is operator-selected and frozen into scope approval; managed sandboxing continues to deny external traffic and protect Git metadata. This does not change role-command permissions. See [local socket check contract](docs/automation-coordinator.md#local-socket-fixtures-2026-11-24-extension) and its independent QA evidence.

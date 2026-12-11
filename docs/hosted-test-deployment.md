@@ -1,0 +1,32 @@
+# Hosted test deployment evidence
+
+A request to host an existing candidate authorizes preparing the concrete deployment. Preserve the existing run, candidate, evidence and unused role allowance. A separately adapted cloud build is a new test candidate; it does not retroactively pass the original task or its physical checks.
+
+## Prepare a reviewable build
+
+Record the base candidate, isolated source location, changed-file hashes, cloud project and dedicated storage resource. Confirm the current plan and resource cost before creating services. Keep credentials outside uploaded source and Git; pass secrets through supported environment-variable input, never process arguments or recorded output. Never reuse another product's database.
+
+Use current provider documentation. A process-local database or writable temporary directory is not durable multi-instance storage. Preserve the existing local startup and health interfaces when adapting a product for hosting.
+
+## Verify the deployed system
+
+Record each check as passed, failed or not run, with its actual command and artifact:
+
+- Public participant URL opens without a provider account; canonical HTTPS link and decoded QR agree.
+- Host-only operations require application authentication; cookie security, origin checks, session rotation and denied anonymous operations work at the actual public URL.
+- A fresh database client and an independent process recover the round, identities and submitted state from the dedicated remote store.
+- The declared participant capacity holds at the boundary, including concurrent attempts for the last available place. This checks enrollment correctness; it is not evidence of full concurrent browser load or projector readability.
+- Real browser checks cover the hosted controls, keyboard behavior and narrow/wide layouts. Record browser/runtime failures and any actual fallback used.
+- All owned synthetic test records are removed or reset before handoff; report the resulting event state. Do not remove unrelated or real user records.
+
+A successful build, health endpoint or local test suite alone does not establish these results. Distinguish the deployment URL that was tested from the canonical domain; if promotion rebuilds the artifact, repeat applicable checks.
+
+## Hand off a usable event
+
+Provide participant and host URLs, a private way to retrieve the host code, expected first actions, data persistence/reset behavior, capacity tested, and any unverified physical observations. Do not put a host code into a shareable participant link. Keep office/projector observations visibly pending until actually reported.
+
+Record the deployed artifact, time, target, resource identifiers and rollback/redeploy instructions. Keep deployment source outside ephemeral build output and provide a reviewable source archive or patch. A deployment is not a source commit, factory acceptance or permission to publish a repository.
+
+## Factory automation gap
+
+The current manual isolated deployment procedure does not provide a dashboard deployment action or a post-acceptance event-retest lifecycle. This gap remains open. Observable completion: the dashboard prepares a candidate-bound deployment review; explicit execution records the exact deployed artifact and storage identity; reports show technical checks and physical event checks separately; retesting appends evidence without rewriting original acceptance or consuming an unrelated paused run's allowance.
