@@ -33,11 +33,11 @@ gate: verification
 | S4 | **Authorisation** — every new operation checks that this actor may perform it, on this object. | | |
 | S5 | **Secrets** — no credential, token or key appears in code, config, logs, fixtures, test data or this document. | | |
 | S6 | **Dependencies** — new or upgraded dependencies are named, with their source and why. | | |
-| S7 | **Data at rest and in transit** — what is stored and sent, and whether anything newly sensitive is. | | |
+| S7 | **Data at rest and in transit** — what is stored and sent, and whether anything newly sensitive is. For local persistent data, record actual directory/file modes for new creation and existing-data upgrades; do not rely only on the ambient umask. | | |
 | S8 | **Logging** — new log lines carry no personal or secret data; failures are still diagnosable. | | |
 | S9 | **Error handling** — failures do not leak internal detail to an untrusted caller, and do not fail open. | | |
 | S10 | **Denial of service** — unbounded work, unbounded input, or an unbounded retry introduced by this change. | | |
-| S11 | **Permissions and blast radius** — the change does not widen what the running system can reach. | | |
+| S11 | **Permissions and blast radius** — the change does not widen what the running system can reach. Check ownership and unsafe links when securing local data, and preserve unrelated parent directories. | | |
 | S12 | **Reversibility** — if this turns out to be wrong, it can be withdrawn without a data loss. | | |
 
 ## Findings

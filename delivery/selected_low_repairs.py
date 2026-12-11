@@ -282,3 +282,52 @@ class SelectedLowRepairs:
                 or binding.get('scope_hash') != state['approval']['scope_hash']):
             raise WorkError('Selected repair context is invalid.')
         return review
+
+    def completed_context(self, state):
+        """Validate completed reviewed work; its constraints are facts, never proof."""
+        review = state.get('selected_low_repair_completed')
+        if not review:
+            return None
+        binding = review.get('binding') or {}
+        checked = dict(state, selected_low_repair_active=review)
+        self.context(checked)
+        self.work._assert_source(state)
+        _directory(self.directory)
+        saved = json.loads(_read(self.directory / 'review.json', 4 * 1024 * 1024))
+        if saved != review:
+            raise WorkError('Completed repair differs from its frozen review.')
+        requests = [(index, event) for index, event in enumerate(state.get('events', []))
+                    if event.get('event') == 'qa.selected_low_repair_requested'
+                    and event.get('detail', {}).get('repair_hash') == review['repair_hash']]
+        if len(requests) != 1:
+            raise WorkError('Completed repair needs one explicit operator request.')
+        index, event = requests[0]
+        detail = event['detail']
+        if (detail.get('candidate') != binding.get('candidate')
+                or detail.get('selected_indices') != binding.get('selected_indices')
+                or detail.get('notice') != binding.get('boundary')
+                or not isinstance(detail.get('actor'), str) or not detail['actor'].strip()):
+            raise WorkError('Completed repair request authority changed.')
+        number = binding.get('used_calls', -1) + 1
+        attempt = next((a for a in state['attempts'] if a.get('number') == number), {})
+        if (attempt.get('role') != 'engineer' or attempt.get('status') != 'completed'
+                or attempt.get('returncode') != 0 or attempt.get('source_before') != binding.get('candidate')
+                or attempt.get('source_after') != state['expected_fingerprint']
+                or not any(e.get('event') == 'execution.finished' and e.get('detail', {}).get('attempt') == number
+                           and e.get('detail', {}).get('role') == 'engineer' for e in state['events'][index + 1:])):
+            raise WorkError('Completed repair does not bind the actual reviewed engineer source transition.')
+        report = json.loads(_read(self.work.directory / 'reports' / f'{number:02d}-engineer.json', 4 * 1024 * 1024))
+        if report != state.get('reports', {}).get('engineer') or report.get('status') not in {'implemented', 'ready'} or report.get('blockers'):
+            raise WorkError('Completed repair needs its actual successful frozen engineer report.')
+        from delivery.project_checks import assert_passing_checks
+        assert_passing_checks(self.work, state, state['expected_fingerprint'])
+        self.work.effective_limits(state)  # Validates saved capacity approval and immutable artifacts.
+        if binding.get('minimum_limits') != binding.get('prepared_limits'):
+            if not any(record.get('approval') and record.get('proposal', {}).get('selected_low_review') == review
+                       and record['proposal'].get('next_action') == self._pending(review)
+                       for record in state.get('extensions', [])):
+                raise WorkError('Completed repair lacks its exact approved capacity review.')
+        self.verify_result(checked)
+        return dict(review, actor=detail['actor'], engineer_attempt=number,
+                    tested_candidate=state['expected_fingerprint'],
+                    attribution='Operator-approved repair requirements and reference facts. These are request facts, not test evidence, machine observations, physical reports or acceptance.')

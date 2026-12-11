@@ -1,0 +1,20 @@
+{
+  "observed_at": "2026-12-11T12:29:45.581967+00:00",
+  "source": "actual approved coordinator repair and fixed verification",
+  "candidate": "777c71570c26af2f682739ac7e9fc56e9fd73c2d2580509ea62db7d77ed72d08",
+  "product_ai_steps_used": 13,
+  "product_ai_steps_limit": 14,
+  "repair_rounds_used": 4,
+  "repair_rounds_limit": 4,
+  "frozen_compile": "passed",
+  "frozen_unit_tests": 31,
+  "frozen_unit_result": "passed",
+  "frozen_smoke": "passed",
+  "fresh_current_browser_verification": "passed",
+  "palette": "five exact approved CSS values match; attributed completed review supplied to QA",
+  "phone_status": "pending for repaired source; prior source observation historical",
+  "projector_status": "pending before event",
+  "final_qa_step_used": false,
+  "local_acceptance_recorded": false,
+  "hosted_test_build_changed": false
+}

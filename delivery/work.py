@@ -995,6 +995,10 @@ class Coordinator:
         if state.get('qa_disposition'):
             from delivery.qa_dispositions import QADispositions
             context['reviewed_low_findings'] = QADispositions(self).context(state)
+        if role == 'qa' and state.get('selected_low_repair_completed'):
+            from delivery.selected_low_repairs import SelectedLowRepairs
+            context['completed_reviewed_repair'] = SelectedLowRepairs(self).completed_context(state)
+            context['completed_reviewed_repair_instruction'] = ('Use the validated operator requirements and approved reference facts when reviewing this candidate. They do not establish that implementation, software checks, phone or projector tests passed. Independently evaluate every effective approved acceptance criterion and preserve original scope and amendment references.')
         if role == 'engineer' and state.get('selected_low_repair_active'):
             from delivery.selected_low_repairs import SelectedLowRepairs
             selected = SelectedLowRepairs(self).context(state)

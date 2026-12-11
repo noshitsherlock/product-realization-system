@@ -14,7 +14,9 @@ class IndependentSoftwareCompletionTests(unittest.TestCase):
  def build(self,dashboard=False):
   suite=fixtures.EventObservationsIndependentTests();self.addCleanup(suite.doCleanups)
   with mock.patch.object(fixtures,'EVENT_CRITERIA',[fixtures.EVENT_CRITERIA[0],ORIGINAL]):c,h,e,r=suite.build(dashboard=dashboard)
-  p=mock.patch('delivery.review_preview.review_interface',return_value='jul-quiz-v1');p.start();self.addCleanup(p.stop)
+  from delivery.guided_verification import GuidedVerification
+  for target in ('delivery.review_preview.review_interface','delivery.guided_verification.review_interface'):
+   p=mock.patch(target,return_value='jul-quiz-v1');p.start();self.addCleanup(p.stop)
   return c,h,e,r,SoftwareCompletion(c.work)
  def original(self,c):
   return {str(p.relative_to(c.work.directory)):p.read_bytes() for p in c.work.directory.rglob('*') if p.is_file() and 'checks-history' not in p.parts and (p.name in {'scope.md','scope.json','brief.md','plan.md','definition.json'} or '/reports/' in str(p))}
@@ -41,7 +43,7 @@ class IndependentSoftwareCompletionTests(unittest.TestCase):
   source.write_bytes(old);self.assertEqual(c.work.state_path.read_bytes(),before);self.assertFalse((s.directory/'approved.json').exists())
  def test_approved_amendment_tampering_is_not_trusted(self):
   c,h,e,r,s=self.build();candidate=c.work.load()['expected_fingerprint'];review=s.review(candidate,'QA');s.approve(review['review_hash'],candidate,'QA')
-  path=s.directory/'approved.json';value=json.loads(path.read_text());value['binding']['actor']='Forged';path.write_text(json.dumps(value))
+  marker=c.work.load()['software_completion_amendment'];named=s.directory/('approved-'+marker+'.json');path=named if named.exists() else s.directory/'approved.json';value=json.loads(path.read_text());value['binding']['actor']='Forged';path.write_text(json.dumps(value))
   with self.assertRaises(WorkError):s.criteria(c.work.load())
   self.assertFalse(s.view().get('can_review'))
  def test_read_only_http_and_history_start_no_worker_or_roles(self):
@@ -146,4 +148,71 @@ class IndependentSoftwareCompletionTests(unittest.TestCase):
     self.assertTrue(view['incomplete_operations']);self.assertFalse(any(x['can_retest'] for x in view['checks']))
   self.assertEqual(c.work.state_path.read_bytes(),before);self.assertEqual(c.executor.calls,calls);self.assertEqual(source_fingerprint(c.target),source)
   with self.assertRaises(WorkError):checks.reserve(review['review_hash'],candidate,'technical','QA')
+
+class CompletionForwardIndependentTests(unittest.TestCase):
+ def repaired(self):
+  import test_guided_verification_independent as guided
+  import test_work_coordinator as coordinator_fixture
+  from delivery.selected_low_repairs import SelectedLowRepairs
+  q=guided.GuidedIndependentTests();self.addCleanup(q.doCleanups)
+  with mock.patch.object(fixtures,'EVENT_CRITERIA',[fixtures.EVENT_CRITERIA[0],ORIGINAL]):c,h,e,r,owner,manager,record,helper=q.build()
+  candidate=c.work.load()['expected_fingerprint'];draft=owner.save_draft(candidate,q.notes());owner.finish(candidate,draft['draft_hash'])
+  s=SoftwareCompletion(c.work);review=s.review(candidate,'Synthetic operator');s.approve(review['review_hash'],candidate,'Synthetic operator')
+  criteria=s.criteria(c.work.load());c.executor.overrides['qa']={'verdict':'changes_requested','summary':'Synthetic low source finding and pending reviewed reference.','findings':[{'severity':'low','description':'Synthetic README correction requested by operator.','path':'README.md'}],'acceptance':[{'criterion':x,'verdict':'blocked','evidence':'Synthetic fixture requires reviewed repair before new evidence.'} for x in criteria],'blockers':['Synthetic approved followup remains unimplemented.']}
+  c.work.resume('Synthetic initial review',verification_receipt=r['receipt_hash']);self.assertEqual(c.work.load()['status'],'blocked')
+  selected=SelectedLowRepairs(c.work)
+  constraints={'requirements':['Synthetic organizer approves the current displayed palette as the visual reference. This is an operator-request fact, not physical test proof.'],'allowed_paths':['README.md']}
+  approved_bytes=(s.directory/'approved.json').read_bytes();old_observations={str(p):p.read_bytes() for p in e.directory.glob('observation-*.json')}
+  repair=selected.prepare(candidate,[0],constraints=constraints)
+  c.executor.on_role=lambda request:(c.target/'README.md').write_text('Synthetic authorized source repair; current displayed palette selected.') if request.role=='engineer' else None
+  c.executor.overrides['engineer']=dict(coordinator_fixture.ENGINEER,changed_files=['README.md'])
+  selected.request(repair['repair_hash'],candidate,'Synthetic followup operator')
+  current=c.work.load();self.assertNotEqual(current['expected_fingerprint'],candidate);self.assertEqual(current['expected_fingerprint'],source_fingerprint(c.target))
+  self.assertTrue(current.get('selected_low_repair_completed'))
+  return c,h,e,r,s,approved_bytes,old_observations,constraints,repair
+ def fresh_technical(self,c,h):
+  helper=(c.target.parent/'fresh-forward-helper.py').resolve();helper.write_text(fixtures.SYNTHETIC_HELPER)
+  view=h.register({'schema_version':1,'id':'jul-quiz-browser-v1','title':'Synthetic fresh technical fixture','description':'Synthetic helper observations; no physical device.','effects':['Write synthetic machine observations for current candidate.'],'checks':[{'id':'software','title':'Synthetic software check'}],'argv':[sys.executable,'{recipe_root}/helper.py','{output}'],'files':[{'source':str(helper),'path':'helper.py'}],'timeout_seconds':10},'Synthetic current verifier')
+  h.reserve(view['recipe_hash'],view['candidate'],'Synthetic current verifier');result=h.perform();self.assertEqual(result['status'],'passed',result);return result
+ def test_repair_advance_requires_fresh_proof_and_explicit_amendment_preserving_original(self):
+  c,h,e,r,s,original,observations,constraints,repair=self.repaired();state=c.work.load();candidate=state['expected_fingerprint']
+  self.assertIsNone(s.approved(state));self.assertIn(ORIGINAL,s.criteria(state))
+  without_completed=copy.deepcopy(state);without_completed.pop('selected_low_repair_completed')
+  with self.assertRaises(WorkError):s.approved(without_completed)
+  self.assertFalse(s.view().get('can_review'))
+  self.assertTrue(e.gate(state));self.assertNotEqual(h.view().get('receipt_hash'),r['receipt_hash'])
+  with self.assertRaises(WorkError):s.review(candidate,'Synthetic new reviewer')
+  fresh=self.fresh_technical(c,h);self.assertNotEqual(fresh['receipt_hash'],r['receipt_hash'])
+  self.assertIn('phone',e.gate(c.work.load()).lower());self.assertIsNone(s.approved(c.work.load()))
+  self.assertIsNone(next(check for check in e.view()['checks'] if check['id']=='event-phone')['observation'])
+  old_review_hash=json.loads(original)['binding']['review_hash']
+  with self.assertRaises(WorkError):s.approve(old_review_hash,candidate,'Synthetic operator')
+  review=s.review(candidate,'Synthetic new reviewer');s.approve(review['review_hash'],candidate,'Synthetic new reviewer')
+  self.assertNotIn(ORIGINAL,s.criteria(c.work.load()));self.assertEqual((s.directory/'approved.json').read_bytes(),original)
+  self.assertEqual([item['status'] for item in s.view()['history']],['historical','approved'])
+  self.assertIn('phone',e.gate(c.work.load()).lower())
+  for path,raw in observations.items():self.assertEqual(Path(path).read_bytes(),raw)
+ def test_unadopted_source_and_hash_correct_old_approval_tampering_still_reject(self):
+  from delivery.work import digest
+  c,h,e,r,s,original,observations,constraints,repair=self.repaired();state=c.work.load();source=c.target/'README.md';before=source.read_bytes();source.write_text('Unadopted source drift')
+  with self.assertRaises(WorkError):s.approved(c.work.load())
+  with self.assertRaises(WorkError):s.review(state['expected_fingerprint'],'Synthetic operator')
+  source.write_bytes(before)
+  marker=c.work.load()['software_completion_amendment'];named=s.directory/('approved-'+marker+'.json');path=named if named.exists() else s.directory/'approved.json';value=json.loads(path.read_text());value['binding']['actor']='Forged historical actor';value['hash']=digest(value['binding']);path.write_text(json.dumps(value))
+  with self.assertRaises(WorkError):s.approved(c.work.load())
+  self.assertFalse(s.view().get('can_review'))
+ def test_completed_selected_repair_constraints_reach_qa_as_operator_facts(self):
+  c,h,e,r,s,original,observations,constraints,repair=self.repaired();fresh=self.fresh_technical(c,h)
+  context_state=copy.deepcopy(c.work.load());context_state['host_verification_receipt']=fresh['receipt_hash']
+  prompt=c.work._prompt(context_state,'qa');context=json.loads(prompt.split('PROJECT CONTEXT:\n',1)[1].split('\n\nROLE GUIDANCE:',1)[0])
+  serialized=json.dumps(context)
+  self.assertIn(constraints['requirements'][0],serialized)
+  self.assertIn(repair['repair_hash'],serialized)
+  facts=context['completed_reviewed_repair'];self.assertEqual(facts['binding']['constraints'],constraints);self.assertEqual(facts['repair_hash'],repair['repair_hash'])
+  self.assertIn('not test evidence',facts['attribution'])
+  rest=dict(context);rest.pop('completed_reviewed_repair');self.assertNotIn(constraints['requirements'][0],json.dumps(rest))
+  changed=copy.deepcopy(context_state);changed['selected_low_repair_completed']['binding']['constraints']['requirements']=['Unapproved substituted fact']
+  with self.assertRaises(WorkError):c.work._prompt(changed,'qa')
+  self.assertIn(ORIGINAL,context['approved_scope']['acceptance_criteria'])
+  self.assertFalse(any(item.get('check_id')=='event-phone' for item in context['event_observations'].get('observations',[])))
 if __name__=='__main__':unittest.main()

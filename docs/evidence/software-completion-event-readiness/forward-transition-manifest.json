@@ -1,0 +1,11 @@
+{
+  "observed_at": "2026-12-11T12:21:36.372646+00:00",
+  "scope": "forward candidate transition and completed repair request facts only",
+  "sha256": {
+    "delivery/software_completion.py": "22881e268544ec206ad2517962925264faaaa7473d613d4a9179a52d5d0dc547",
+    "delivery/selected_low_repairs.py": "5d07c5cce33ff562f5371d71aff6d45fc775bbfc51f9107e5b485af20c1dfa89",
+    "delivery/work.py": "9e6c431e329b1936c441b3f0c1a0f939b4ae6e2efa2623f85b49b08be00a794e",
+    "delivery/host_verification.py": "f948469141adde347df4f3068afb950c804f99b6db08c73c9e37bdd8ec1897b1",
+    "tools/test_software_completion_independent.py": "94f849c7a08d53600483956fd6f2334a72fb3d91c8a60c1ea3a743a3865832c2"
+  }
+}

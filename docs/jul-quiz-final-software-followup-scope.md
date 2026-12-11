@@ -1,10 +1,10 @@
 # Jul-quiz final software follow-up
 
-Status: proposed, not approved. The completed factory slice used the original final QA allowance and honestly stopped on remaining software findings. It did not accept the product or increase its allowance.
+Status: approved by the operator on 11 December 2026. The original proposed scope and actual approval are preserved in protected operator-preflight records. Exact reviewed capacity is14 cumulative AI steps and4 repair rounds; execution permits only one engineer repair and one independent QA review. Product acceptance remains separate and conditional on current passing evidence.
 
 ## Current evidence
 
-Candidate `0b2016b935dd49644a553a3cf74c32f6d3d689734a8ae2dee0bf3551ea566f35`, original run `first-feature`: real independent QA passed9of10softwarecriteria. It requested an organiser-approved palette reference, concurrency proof for final answers/progress at100participants, and resolution of one low local-storage-permissions finding. Current allowance is12of12AIsteps and3of3repairrounds. The intended office projector remains Pending separately.
+Candidate `0b2016b935dd49644a553a3cf74c32f6d3d689734a8ae2dee0bf3551ea566f35`, original run `first-feature`: real independent QA passed 9 of 10 software criteria. It requested an organiser-approved palette reference, concurrency proof for final answers/progress at100 participants, and resolution of one low local-storage-permissions finding. Current allowance is12 of 12 AI steps and3 of 3 repair rounds. The intended office projector remains Pending separately.
 
 ## Exact proposed work
 
@@ -19,7 +19,7 @@ Candidate `0b2016b935dd49644a553a3cf74c32f6d3d689734a8ae2dee0bf3551ea566f35`, or
 | Gold accent | `#f9cc69` |
 
 2. Harden local storage creation/ownership checks in `quiz.py` so app-owned storage directories are owner-only (`0700`) and SQLite database files are owner-only (`0600`). Preserve all saved records. Do not chmod unrelated existing parent directories or follow an unsafe replacement link. Cover existing databases and new-file creation without an initially world-readable window.
-3. Add bounded real loopback HTTP tests under `tests/` for100participants, concurrent last submissions and simultaneous progress reads, exactly one completed reveal, correct counts, no duplicate/omitted group membership, and state retained after restart. Record actual command results and timing; do not claim a100-phone event or intended-distance projector proof.
+3. Add bounded real loopback HTTP tests under `tests/` for100 participants, concurrent last submissions and simultaneous progress reads, exactly one completed reveal, correct counts, no duplicate/omitted group membership, and state retained after restart. Record actual command results and timing; do not claim a100-phone event or intended-distance projector proof.
 4. Rerun the existing frozen checks and trusted verification for the resulting candidate. Show any changed-source evidence requirements before continuing; historical phone/software observations stay attributed and are not silently relabeled as proof of the new version.
 5. Request one new independent QA review of all effective software criteria. Local acceptance remains separate and conditional on all software and required current evidence passing. The office check stays Pending.
 
@@ -32,3 +32,10 @@ At most two additional product AI steps: one engineer repair and one independent
 ## Observable completion
 
 Owner-only storage tests pass without data loss or unrelated directory changes; real100-person HTTP concurrency/reveal/poll checks pass; the approved palette reference is visible to QA; all effective software criteria pass on the current candidate before local acceptance. Prior reports, original scope, amendment, acceptance history and spent capacity remain preserved. A new failure stops for its own review.
+
+
+## Implementation progress
+
+The approved coordinator engineer step completed at cumulative step 13 and repair round 4. Only `quiz.py`, the two focused test files and README changed. The frozen compile, unit and smoke checks passed; the unit suite now contains 31 passing tests, including private storage and the 100-participant concurrent completion/restart case. The five current CSS palette values match the approved reference.
+
+Fresh current-candidate browser verification passed. The previous amendment is preserved as historical and a new explicit amendment defers only the projector on the repaired candidate. The earlier phone observation belongs to the old source; the final QA step remains reserved until the current phone proof is valid. The currently hosted test build remains unchanged.

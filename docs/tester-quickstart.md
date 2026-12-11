@@ -313,6 +313,8 @@ OpenRouter API usage is billed separately from ChatGPT/Claude subscriptions. Ope
 
 ## Troubleshooting
 
+If the browser verifier was already installed but a manually launched dashboard reports it unavailable, restart through `./start --ai codex` (or your chosen existing connection). The managed launcher uses the environment containing its browser dependencies. A global Python process can report a different availability result from the checkout’s `.venv`; reinstalling the browser is not the first step.
+
 | What you see | Next action |
 | --- | --- |
 | `codex`, `claude` or Python not found | Finish the official installation, open a new terminal, and check its version. Codex is needed for checks even on the Claude route. |
