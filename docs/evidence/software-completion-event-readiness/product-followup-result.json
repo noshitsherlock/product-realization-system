@@ -1,0 +1,23 @@
+{
+  "observed_at": "2026-12-11T12:44:06.853171+00:00",
+  "source": "actual final independent QA and current trusted evidence",
+  "candidate": "777c71570c26af2f682739ac7e9fc56e9fd73c2d2580509ea62db7d77ed72d08",
+  "criteria_passed": 10,
+  "criteria_total": 10,
+  "qa_verdict": "changes_requested",
+  "open_findings": 1,
+  "finding_severity": "low",
+  "finding_scope": "custom database in a shared writable sticky directory can be prevented from reopening by another local user creating SQLite sidecar entries",
+  "default_private_storage_finding": "resolved",
+  "frozen_unit_tests": 31,
+  "fresh_browser_verification": "passed",
+  "phone_observation": "current user confirmation captured and saved",
+  "temporary_preview": "stopped after capture",
+  "projector": "pending",
+  "product_ai_steps_used": 14,
+  "product_ai_steps_limit": 14,
+  "repair_rounds_used": 4,
+  "repair_rounds_limit": 4,
+  "local_acceptance_recorded": false,
+  "hosted_test_build_changed": false
+}
