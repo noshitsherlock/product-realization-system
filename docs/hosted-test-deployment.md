@@ -36,3 +36,12 @@ Record the deployed artifact, time, target, resource identifiers and rollback/re
 ## Factory automation gap
 
 The current manual isolated deployment procedure does not provide a dashboard deployment action or a post-acceptance event-retest lifecycle. This gap remains open. Observable completion: the dashboard prepares a candidate-bound deployment review; explicit execution records the exact deployed artifact and storage identity; reports show technical checks and physical event checks separately; retesting appends evidence without rewriting original acceptance or consuming an unrelated paused run's allowance.
+
+
+### Adding results views after a real event
+
+Treat a completed event as user data, not a disposable verification fixture. Before changing its hosted application, take a private read-only snapshot of the current event and business records; exclude sessions, recovery credentials and tokens. Keep it outside source and publication archives. Confirm the current deployment still matches the expected artifact before replacing it.
+
+Build host-only result endpoints as reads of stored matching assignments. Verify authorization, pre-reveal privacy, malformed-data handling and unchanged business rows using owned synthetic fixtures. A test host login against production may rotate the organizer session, so authenticated browser QA must use isolated data. After deployment, check unauthenticated access and compare every event/business record with the snapshot using SELECT-only access. Never reset a real round to prove a result view works.
+
+Jul-quiz scoreboard evidence: 19 completed participants persisted as eight pairs and one trio. The slice adds current-round inspection, not historical round retention. Acceptance for a future archive: replacing a round leaves the prior roster, answers and saved groups retrievable by an authorized host, without exposing participant/session credentials. This remains an open product capability; documenting it does not implement it.
