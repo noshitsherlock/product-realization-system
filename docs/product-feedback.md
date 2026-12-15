@@ -345,3 +345,8 @@ Open gap: current-round storage is not event history. Observable acceptance for 
 ### Jul-quiz: named historical result snapshots (2026-12-14)
 
 The follow-up to the completed-event scoreboard adds a host-only named archive: questions/options, answers, saved groups and scores are frozen together, with one immutable snapshot per displayed round. A stale round guard prevents saving a newer round under a name intended for the previous one. The list remains accessible while a fresh round is open. This resolves the product's round-history gap recorded above; it does not add an automatic deployment preservation gate, separate accounts, deletion controls or an external backup. The hosted-deployment guide now includes the repeat-save, restart/reset and changed-catalog verification contract. Final product test/deployment evidence is retained privately with the archive slice; real participant data stays outside core Git.
+
+
+### Jul-quiz: independent organizer spaces (2026-12-15)
+
+Product trigger: sharing the single host code would share the same event and rotate the existing organizer session. The bounded slice adds owner-created organizer spaces, each with its own code, participant URL, sessions and archive namespace, while retaining the legacy event and saved results. Its verification contract now lives in the hosted-deployment guide: root plus two child spaces, cross-credential read/write denials, scoped links/QRs, failure rollback and exact preservation of legacy event/archive/session state. Independent QA and deployment evidence remain with the private product slice. Code recovery/reissue, organizer deletion and generalized factory multi-tenant deployment automation remain follow-ups; documenting the contract does not implement those capabilities.
