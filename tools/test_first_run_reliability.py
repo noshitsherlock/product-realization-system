@@ -231,7 +231,15 @@ class FirstRunReliabilityTests(unittest.TestCase):
 
     def test_new_generation_is_structurally_bounded_but_legacy_plan_identity_is_unchanged(self):
         cases = PLAN_SCHEMA['properties']['cases']
-        self.assertLessEqual(cases['maxItems'] * cases['items']['properties']['steps']['maxItems'], 96)
+        self.assertEqual(cases['maxItems'], 12)
+        self.assertEqual(cases['items']['properties']['steps']['maxItems'], 12)
+        bounded = plan_v3()
+        bounded['cases'] = [dict(id=f'case-{i + 1}', title='Synthetic bound case',
+                                 steps=[step() for _ in range(12)]) for i in range(8)]
+        self.assertEqual(validate_plan(bounded, generating=True), bounded)
+        bounded['cases'].append(dict(id='case-9', title='Exceeds cumulative limit', steps=[step()]))
+        with self.assertRaises(WorkError):
+            validate_plan(bounded, generating=True)
         self.assertEqual(PLAN_SCHEMA['properties']['schema_version']['const'], 3)
         self.assertIn('coverage', PLAN_SCHEMA['required'])
         plan = plan_v1()

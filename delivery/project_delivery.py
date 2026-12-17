@@ -48,12 +48,19 @@ class ProjectDelivery:
             local._layout()
             head, branch = local._head()
             result.update(head=head, ref=branch, branch=branch.removeprefix('refs/heads/'))
-            if not head:
-                result['reason'] = 'This project has no local Git commit yet.'
-                return result
             before = source_fingerprint(self.target)
             files = local._files()
             result['manifest'] = local._manifest(files)
+            if not head:
+                # An unborn repository can still contain the exact accepted
+                # candidate. Preserve normal source/index guards before exposing
+                # its separately reviewed first local commit action.
+                local._index(head)
+                after = source_fingerprint(self.target)
+                if before != after or local._head() != (head, branch):
+                    raise WorkError('Local source changed while reading project delivery status. Refresh to inspect a stable snapshot.')
+                result.update(fingerprint=after, reason='This project has no local Git commit yet.')
+                return result
             try:
                 local._index(head)
             except WorkError as error:

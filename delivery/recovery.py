@@ -1,0 +1,181 @@
+"""One read-only next step, derived after the dashboard's guarded view models.
+
+This describes persisted work; it neither grants authority nor starts an action.
+"""
+from __future__ import annotations
+
+
+def _step(identity, label, target, reason, effect, enabled=True):
+    return {'id': identity, 'label': label, 'target': target, 'reason': reason,
+            'effect': effect, 'enabled': bool(enabled)}
+
+
+def recovery_view(run):
+    presentation = run.get('presentation') or {}
+    guidance = presentation.get('guidance') or {}
+    status = run.get('status')
+    closure = run.get('run_closure') or {}
+    disposition = run.get('qa_disposition') or {}
+    handoff = run.get('accepted_handoff') or {}
+    github = handoff.get('github') or {}
+    accepted = bool(handoff.get('accepted'))
+    committed = bool(handoff.get('commit')) and handoff.get('status') in {'committed', 'complete', 'matches_head'}
+    pushed = github.get('status') in {'published', 'branch_published', 'complete'}
+    historical = handoff.get('status') == 'historical'
+    delivery = {
+        'accepted': {'label': 'Accepted', 'status': 'recorded' if accepted else 'not_recorded',
+                     'detail': 'Acceptance is recorded for this candidate.' if accepted else 'This candidate has not been accepted.'},
+        'commit': {'label': 'Committed', 'status': 'recorded' if committed else 'historical' if historical else 'not_recorded',
+                   'detail': 'A matching local commit is recorded.' if committed else 'A previous commit remains historical.' if historical else 'No matching local commit is recorded.'},
+        'push': {'label': 'Pushed', 'status': 'recorded' if pushed else 'not_recorded',
+                 'detail': 'The reviewed GitHub handoff records publication.' if pushed else 'No matching GitHub publication is recorded.'},
+        'deployed': {'label': 'Deployed', 'status': 'not_recorded',
+                     'detail': 'This run has no verified deployment receipt. Acceptance or a push does not establish deployment.'},
+    }
+    recorded_checks = bool((run.get('handoff') or {}).get('checks'))
+    for key in ('verification_task', 'browser_verification'):
+        evidence = run.get(key) or {}
+        recorded_checks = recorded_checks or bool(evidence.get('receipt_hash') or evidence.get('receipt') or evidence.get('report'))
+    saved = [
+        {'label': 'Work and history', 'status': 'retained',
+         'detail': 'Source and previous decisions remain available. Recovery does not erase the run history.'},
+        {'label': 'Verification records', 'status': 'retained' if recorded_checks else 'not_recorded',
+         'detail': 'Saved checks are kept. Their candidate binding is validated before they are reused.' if recorded_checks else 'No verification results have been recorded for this run yet.'},
+    ]
+    if (run.get('event_observations') or {}).get('receipt_hash'):
+        saved.append({'label': 'Your observations', 'status': 'retained',
+                      'detail': 'Recorded observations stay in history. A changed version requires an explicit new observation.'})
+    if disposition.get('findings') or (run.get('qa_recovery') or {}).get('available'):
+        saved.append({'label': 'QA findings', 'status': 'retained',
+                      'detail': 'The original findings remain visible, including any explicitly reviewed limitation.'})
+    next_step = _step('current-action', guidance.get('action') or presentation.get('next_action') or 'Review this run',
+                      guidance.get('target') or 'activity', guidance.get('happened') or run.get('reason') or 'Review the latest saved state.',
+                      guidance.get('consequence') or 'Review the next step before continuing.')
+    result = {'visible': status in {'blocked', 'closed', 'retired', 'accepted'} or bool(disposition.get('available')),
+              'state': status or 'unknown', 'headline': guidance.get('state') or presentation.get('status_label') or 'Review this run',
+              'why': guidance.get('happened') or run.get('reason') or run.get('summary') or 'The current progress is saved.',
+              'saved': saved, 'next': next_step, 'alternatives': [], 'delivery': delivery}
+    current_activity = (run.get('activity') or {}).get('current') or {}
+    if (current_activity.get('live') and current_activity.get('role') == 'host_verification'
+            and guidance.get('owner') == 'You' and guidance.get('target') == 'host'):
+        # A guided helper may be live precisely because it is waiting for the
+        # user's native step. Keep that actionable host guidance ahead of logs.
+        result['visible'] = True
+        return result
+    active = ((run.get('activity') or {}).get('current') or {}).get('live') or status in {'running', 'executing'}
+    if active:
+        current = (run.get('activity') or {}).get('current') or {}
+        result['visible'] = True
+        if current.get('provider_wait'):
+            result.update(state='waiting_for_ai', headline='Waiting for AI capacity',
+                          why='The selected AI reported capacity pressure and is retrying the same role request. No new tool work has been observed since the notice.')
+        else:
+            result.update(state='working', headline=current.get('label') or result['headline'])
+        result['next'] = _step('follow-work', 'View activity', 'activity',
+                               'The current request is still active; no new decision is required yet.',
+                               'Opens live activity only. This starts no AI request and changes no allowance or run state.')
+        return result
+    planning = run.get('planning_retry') or {}
+    if planning.get('available'):
+        result.update(visible=True, state='planning_retry', headline='Planning stopped before a proposal was ready', why=planning['reason'])
+        result['next'] = _step('planning-retry', 'Review a fresh planning request', 'planning-retry',
+                               'The previous call failed without changing source. Its output has not been adopted.', planning['effect'])
+        return result
+    if status in {'closed', 'retired'}:
+        result.update(state='closed_unaccepted', headline='Stopped without acceptance',
+                      why='This run is closed. Its candidate, findings, observations and closure reason remain historical.')
+        result['next'] = _step('followup', 'Open follow-up task' if closure.get('followup') else 'Review follow-up work',
+                               'closure', 'Continuing requires separately reviewed work.',
+                               'A follow-up does not reopen or accept this closed run.')
+        return result
+    browser = run.get('browser_verification') or {}
+    host = run.get('verification_task') or {}
+    qa_recovery = run.get('qa_recovery') or {}
+    needs = run.get('verification_needs') or {}
+    generic_browser_needed = (status == 'blocked' and run.get('phase') == 'qa'
+        and bool(needs.get('missing')) and browser.get('available')
+        and not (run.get('quiz_verification') or {}).get('supported')
+        and not (run.get('guided_verification') or {}).get('supported')
+        and not (run.get('guided_verification') or {}).get('enabled')
+        and not any(word in str(host.get('mode') or host.get('interaction_mode') or '').lower() for word in ('native', 'guided'))
+        and not qa_recovery.get('failed_criteria') and qa_recovery.get('stage') not in {'repair', 'capacity'}
+        and not host.get('can_continue') and not host.get('can_record') and host.get('status') != 'recorded')
+    if generic_browser_needed:
+        action = None
+        if browser.get('can_review') or browser.get('can_rebind'):
+            action = ('Review browser verification',
+                      'A supported browser plan is ready to review for this application.',
+                      'Reviewing and running the proposed browser checks uses no AI call. A passing receipt supplies evidence for the separate QA decision; it does not accept the candidate.')
+        elif browser.get('can_prepare'):
+            action = ('Prepare browser verification',
+                      'A browser plan has not been prepared for the missing observations.',
+                      'Preparing a plan uses one approved planning step. You then review and run the actual browser check without an AI call; continuing to QA remains separate.')
+        elif browser.get('can_review_failure'):
+            action = ('Review the observed browser failure',
+                      'The recorded browser check needs an explicit recovery decision.',
+                      'Review the actual failure and any proposed next check. No failed assertion is waived by opening this review.')
+        if action:
+            label, why, effect = action
+            result.update(visible=True, state='browser_evidence', headline='Collect the missing browser observations', why=why)
+            result['next'] = _step('browser-evidence', label, 'browser', why, effect)
+            if closure.get('can_close') or closure.get('can_retire'):
+                result['alternatives'].append(_step('stop', 'Stop and retain this work', 'closure',
+                    'You can stop instead of collecting more evidence.',
+                    'Records closure without acceptance and preserves the existing source and evidence.'))
+            return result
+    if disposition.get('available') and disposition.get('status') in {'capacity', 'review', 'review_ready', 'awaiting_qa'}:
+        result['visible'] = True
+        stage = disposition['status']
+        if stage == 'capacity' and (disposition.get('can_prepare_capacity') or disposition.get('can_approve_capacity')):
+            result.update(state='qa_allowance', headline='One independent QA check needs review',
+                          why='The software criteria have passing evidence. Reviewing the remaining low findings requires one fresh independent QA check, and none is left in the current allowance.')
+            result['next'] = _step('qa-disposition-capacity', 'Review the QA allowance', 'qa-disposition',
+                                   'The next check has no remaining approved allowance.',
+                                   'Review exactly one extra QA step. Repair rounds, findings and acceptance stay unchanged.')
+        elif stage in {'review', 'review_ready'}:
+            result.update(state='low_findings_review', headline='Review the remaining low findings',
+                          why='All software criteria have passing evidence. Low findings remain present and need an explicit decision before QA can check the candidate again.')
+            result['next'] = _step('qa-disposition', 'Review known limitations', 'qa-disposition',
+                                   'Each finding needs its own technical reason and your exact review.',
+                                   'Recording a limitation keeps it visible and enables fresh independent QA. It does not fix the issue or accept the candidate.')
+        elif stage == 'awaiting_qa':
+            result.update(state='qa_ready', headline='Ready for independent QA',
+                          why='The exact known limitations are recorded for this unchanged candidate. Independent QA has not yet confirmed the resulting candidate.')
+            result['next'] = _step('continue-qa', 'Continue to QA', 'review',
+                                   'The reviewed decision is saved; no prerequisite explanation is needed.',
+                                   'Runs one independent QA check using the approved allowance. Candidate acceptance remains separate.',
+                                   'resume' in run.get('actions', []))
+        else:
+            result.update(state='exhausted', headline='This run needs a follow-up decision',
+                          why=disposition.get('reason') or 'No further QA step is available within the absolute allowance.')
+            result['next'] = _step('close-unaccepted', 'Review how to stop this run', 'closure',
+                                   'The current run cannot spend another AI step.',
+                                   'Close without acceptance and retain the evidence for separately reviewed follow-up work.',
+                                   closure.get('can_close') or closure.get('can_retire'))
+        if (run.get('selected_low_repair') or {}).get('available') or (run.get('qa_recovery') or {}).get('can_repair'):
+            result['alternatives'].append(_step('repair', 'Review a repair instead', 'qa-recovery',
+                                                'Choose this if the remaining issue should be changed rather than deferred.',
+                                                'Repair needs its own scope, allowance, verification and independent QA.'))
+    elif closure.get('exhausted') or closure.get('absolute_ceiling'):
+        result.update(visible=True, state='exhausted', headline='The run has reached its allowance',
+                      why=closure.get('reason') or 'No further automated work is approved for the current run.')
+        result['next'] = _step('run-limit', 'Review the stopped run', 'closure',
+                               'A failed or exhausted run is not an accepted candidate.',
+                               'Review any permitted allowance or close without acceptance and save follow-up work.')
+    if status == 'blocked' and (closure.get('can_close') or closure.get('can_retire')) and result['next']['target'] != 'closure':
+        result['alternatives'].append(_step('stop', 'Stop and retain this work', 'closure',
+                                            'You can stop instead of continuing this run.',
+                                            'Records an honest closure without acceptance; source and evidence remain available.'))
+    return result
+
+
+def apply_recovery(run):
+    """Keep the existing guidance card and the API's final projection consistent."""
+    result = recovery_view(run)
+    run['recovery'] = result
+    if result['visible'] and result['next']['enabled']:
+        presentation = run.setdefault('presentation', {})
+        presentation.update(status_label=result['headline'], current_activity=result['why'], next_action=result['next']['label'])
+        presentation.setdefault('guidance', {}).update(state=result['headline'], happened=result['why'],
+            action=result['next']['label'], target=result['next']['target'], consequence=result['next']['effect'])
+    return result

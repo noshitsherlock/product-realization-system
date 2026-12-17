@@ -27,6 +27,29 @@ class HandoffTests(unittest.TestCase):
         w=Coordinator(self.target,name,FixtureExecutor(self.target));s=w.create('Synthetic useful feature',[[sys.executable,'-c','pass']]);s=w.approve(w.scope_digest(s),'synthetic actor');w.accept(s['expected_fingerprint'],'synthetic actor');return AcceptedHandoff(w)
     def review(self,h): return h.review('Save accepted version','Reviewed Author','reviewed@example.test')
     def perform(self,h,r): return h.commit(r['review_hash'],r['candidate'],'synthetic actor')
+    def test_project_ledger_unborn_exact_candidate_offers_review_without_writes(self):
+        from delivery.project_delivery import ProjectDelivery
+        h=self.accept();before=h.work.state_path.read_bytes()
+        ledger=ProjectDelivery(self.target);local=ledger._local();value=ledger.view();row=value['items'][0]
+        self.assertIsNone(value['local']['head']);self.assertIsNone(value['local']['clean'])
+        self.assertTrue(local['manifest']);self.assertEqual(local['fingerprint'],h.work.load()['expected_fingerprint'])
+        self.assertFalse(row['is_historical']);self.assertEqual(row['next_action']['target'],'local')
+        self.assertIsNone(row['commit']);self.assertEqual(h.work.state_path.read_bytes(),before)
+        self.assertFalse((self.target/'.git/index').exists());self.assertFalse(h.receipt_path.exists())
+    def test_project_ledger_unborn_source_drift_stays_historical(self):
+        from delivery.project_delivery import ProjectDelivery
+        h=self.accept();before=h.work.state_path.read_bytes()
+        (self.target/'README.md').write_text('Changed after acceptance\n')
+        row=ProjectDelivery(self.target).view()['items'][0]
+        self.assertTrue(row['is_historical']);self.assertEqual(row['next_action']['label'],'Inspect accepted version history')
+        self.assertEqual(h.work.state_path.read_bytes(),before)
+    def test_project_ledger_unborn_staged_index_stays_blocked(self):
+        from delivery.project_delivery import ProjectDelivery
+        h=self.accept();self.git('add','README.md');before=(self.target/'.git/index').read_bytes()
+        value=ProjectDelivery(self.target).view();row=value['items'][0]
+        self.assertTrue(row['is_historical']);self.assertEqual(row['next_action']['label'],'Inspect accepted version history')
+        self.assertIn('staging index',value['local']['reason'])
+        self.assertEqual((self.target/'.git/index').read_bytes(),before)
     def test_unborn_commit_has_exact_tree_clean_index_and_immutable_acceptance(self):
         h=self.accept();before=h.work.state_path.read_bytes();files={x.name:x.read_bytes() for x in self.target.iterdir() if x.is_file()};r=self.review(h)
         self.assertIn('README.md',{x['path'] for x in r['changes']});self.assertIsNone(r['parent'])

@@ -25,6 +25,8 @@ from delivery.project_delivery import ProjectDelivery
 from delivery.pr_readiness import PRReadiness
 from delivery.qa_corrections import QACorrections
 from delivery.qa_recovery import QARecovery
+from delivery.qa_dispositions import QADispositions
+from delivery.planning_retry import PlanningRetry
 from delivery.pr_feedback import PRFeedback
 from delivery.pr_fix_handoff import PRFixHandoff
 from delivery.dependency_updates import DependencyUpdates
@@ -584,7 +586,7 @@ class Dashboard:
         if state["status"] == "blocked":
             records = state.get('extensions', [])
             if (records and records[-1]['approval'] is None
-                    and records[-1]['proposal'].get('next_action', {}).get('action') == 'qa_recovery'):
+                    and records[-1]['proposal'].get('next_action', {}).get('action') in {'qa_recovery', 'qa_disposition'}):
                 proposal = records[-1]['proposal']
                 fresh = (proposal.get('checkpoint') == Coordinator._extension_checkpoint(state)
                          and bool(state.get('events')) and state['events'][-1].get('event') == 'extension.proposed')
@@ -1247,11 +1249,97 @@ class Dashboard:
             presentation['guidance'].update(action='Resolve QA blockers', target='qa-recovery', owner='You',
                 state=recovery_label, happened='The saved QA review separates source findings, machine checks and event observations.',
                 consequence='Reviews use no AI. Capacity approval, source repair, local verification and independent QA remain separate actions.')
+        result['qa_disposition'] = QADispositions(coordinator).view()
+        result['planning_retry'] = PlanningRetry(coordinator).view()
+        if result['planning_retry']['available']:
+            result['actions'].append('retry-planning')
+        from delivery.recovery import apply_recovery
+        apply_recovery(result)
         return result
 
     def job(self) -> dict | None:
         with self._lock:
             return self._job.copy() if self._job else None
+
+    def submit_planning_retry(self, project_id, run_id, body):
+        if (set(body) != {'action', 'candidate', 'attempt', 'review_hash', 'actor'}
+                or type(body.get('attempt')) is not int
+                or any(not isinstance(body.get(key), str) or not body[key].strip() or len(body[key].encode()) > 4000
+                       for key in ('candidate', 'review_hash', 'actor'))):
+            raise WorkError('Review the exact candidate, failed planning attempt, review hash and named operator.')
+        coordinator = self.coordinator(project_id, run_id, execute=True)
+        view = PlanningRetry(coordinator).view()
+        if (not view['available'] or body['candidate'] != view['candidate']
+                or body['attempt'] != view['attempt'] or body['review_hash'] != view['review_hash']):
+            raise WorkError(view.get('reason') or 'This planning retry is no longer available. Review it again.')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': body['action'], 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_planning_retry, coordinator, body.copy(), job['id'])
+        return job
+
+    def _perform_planning_retry(self, coordinator, body, job_id):
+        try:
+            PlanningRetry(coordinator).request(body['candidate'], body['attempt'], body['review_hash'], body['actor'])
+            error = None
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as exc:
+            error = str(exc) if isinstance(exc, WorkError) else 'The planning retry could not be completed safely.'
+        except Exception:
+            error = 'Unexpected planning retry error. Inspect the saved attempt before requesting another call.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
+    def submit_qa_disposition(self, project_id, run_id, body):
+        action = body.get('action')
+        fields = {'prepare-qa-disposition': {'action', 'candidate', 'reasons'},
+                  'approve-qa-disposition': {'action', 'candidate', 'review_hash', 'actor'},
+                  'prepare-qa-disposition-capacity': {'action', 'candidate', 'qa_hash'}}
+        if action not in fields or set(body) != fields[action]:
+            raise WorkError('Unknown finding-review action or unsupported fields.')
+        for key, value in body.items():
+            if key == 'reasons':
+                if (not isinstance(value, dict) or not 1 <= len(value) <= 10
+                        or any(not isinstance(k, str) or not isinstance(v, str) or not v.strip()
+                               or len(v) > 2000 or '\0' in v for k, v in value.items())):
+                    raise WorkError('Supply one bounded technical reason for every exact low finding.')
+            elif not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000:
+                raise WorkError('Finding-review fields must be bounded nonempty strings.')
+        coordinator = self.coordinator(project_id, run_id)
+        view = QADispositions(coordinator).view()
+        allowed = {'prepare-qa-disposition': 'can_prepare', 'approve-qa-disposition': 'can_approve',
+                   'prepare-qa-disposition-capacity': 'can_prepare_capacity'}
+        if not view[allowed[action]] or body['candidate'] != view['candidate']:
+            raise WorkError(view.get('reason') or 'Finding review is not available for this candidate.')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_qa_disposition, coordinator, body.copy(), job['id'])
+        return job
+
+    def _perform_qa_disposition(self, coordinator, body, job_id):
+        try:
+            review = QADispositions(coordinator)
+            if body['action'] == 'prepare-qa-disposition':
+                review.review(body['reasons'], candidate=body['candidate'])
+            elif body['action'] == 'prepare-qa-disposition-capacity':
+                review.prepare_capacity(body['qa_hash'], body['candidate'])
+            else:
+                review.approve(body['review_hash'], body['candidate'], body['actor'])
+            error = None
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as exc:
+            error = str(exc) if isinstance(exc, WorkError) else 'The finding review could not be completed safely.'
+        except Exception:
+            error = 'Unexpected finding-review error; saved approvals were not replayed.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit_selected_low(self, project_id, run_id, body):
         action = body.get('action')
@@ -1424,6 +1512,10 @@ class Dashboard:
             return self.submit_software_completion(project_id, run_id, body)
         if body.get('action') == 'refresh-project-checks':
             return self.submit_project_checks(project_id, run_id, body)
+        if body.get('action') == 'retry-planning':
+            return self.submit_planning_retry(project_id, run_id, body)
+        if body.get('action') in {'prepare-qa-disposition', 'approve-qa-disposition', 'prepare-qa-disposition-capacity'}:
+            return self.submit_qa_disposition(project_id, run_id, body)
         if body.get('action') in {'prepare-selected-low-review', 'prepare-selected-low-capacity', 'request-selected-low-repair'}:
             return self.submit_selected_low(project_id, run_id, body)
         if body.get('action') in {'save-test-draft', 'finish-testing'}:
@@ -1897,6 +1989,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             "/review_preview.js": ("review_preview.js", "text/javascript"),
             "/review_preview.css": ("review_preview.css", "text/css"),
             "/qa_recovery.js": ("qa_recovery.js", "text/javascript"),
+            "/qa_disposition.js": ("qa_disposition.js", "text/javascript"),
+            "/planning_retry.js": ("planning_retry.js", "text/javascript"),
+            "/recovery.css": ("recovery.css", "text/css"),
                   "/qa_recovery.css": ("qa_recovery.css", "text/css"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),
                   "/run_closure.js": ("run_closure.js", "text/javascript"),

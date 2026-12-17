@@ -16,6 +16,41 @@ from delivery.run_activity import OUTPUT_BYTES, TAIL_BYTES, project_activity
 
 
 class ActivityTests(unittest.TestCase):
+    def capacity_notice(self):
+        return {'type': 'error', 'message': 'Reconnecting... 2/5 (Selected model is at capacity. Please try a different model.)'}
+
+    def test_live_capacity_notice_is_sanitized_waiting_without_mutation(self):
+        self.write({'type': 'thread.started', 'thread_id': 'synthetic'}, {'type': 'turn.started'}, self.capacity_notice())
+        before_state = json.dumps(self.state, sort_keys=True); before_log = self.log.read_bytes()
+        view = project_activity(self.root, self.state, live=True)
+        self.assertEqual(view['current']['status'], 'waiting')
+        self.assertEqual(view['current']['label'], 'Waiting for AI capacity')
+        self.assertEqual(view['current']['provider_wait'], {'reason': 'capacity', 'retrying': True})
+        self.assertTrue(view['current']['live']); self.assertEqual(self.state['status'], 'running')
+        self.assertNotIn('Reconnecting...', json.dumps(view))
+        self.assertEqual(before_state, json.dumps(self.state, sort_keys=True)); self.assertEqual(before_log, self.log.read_bytes())
+
+    def test_capacity_wait_clears_on_current_tool_progress_without_exposing_arguments(self):
+        secret = 'never-project-tool-secret-or-reasoning'
+        self.write(self.capacity_notice(), {'type': 'item.started', 'item': {'id': 'tool-current', 'type': 'tool_call', 'tool': 'exec', 'arguments': {'private': secret}}})
+        view = project_activity(self.root, self.state, live=True)
+        self.assertIsNone(view['current']['provider_wait']); self.assertEqual(view['current']['status'], 'running')
+        self.assertNotIn(secret, json.dumps(view)); self.assertTrue(any(item['label'] == 'Agent used a tool' for item in view['items']))
+        self.write(self.capacity_notice(), {'type': 'item.started', 'item': {'id': 'reasoning-current', 'type': 'reasoning', 'text': secret}})
+        view = project_activity(self.root, self.state, live=True)
+        self.assertIsNone(view['current']['provider_wait']); self.assertNotIn(secret, json.dumps(view))
+
+    def test_saved_capacity_or_unknown_errors_do_not_claim_active_wait(self):
+        self.write(self.capacity_notice())
+        view = project_activity(self.root, self.state, live=False)
+        self.assertIsNone(view['current']['provider_wait']); self.assertFalse(view['current']['live'])
+        self.assertEqual(view['items'][-1]['status'], 'recorded')
+        self.write(self.capacity_notice(), {'type': 'turn.completed', 'usage': {}})
+        view = project_activity(self.root, self.state, live=True); self.assertIsNone(view['current']['provider_wait'])
+        self.write({'type': 'error', 'message': 'unknown private error token=do-not-project'})
+        view = project_activity(self.root, self.state, live=True)
+        self.assertIsNone(view['current']['provider_wait']); self.assertNotIn('do-not-project', json.dumps(view))
+
     def test_revision_planning_does_not_inherit_the_previous_completed_stage(self):
         self.state['events'].extend([
             {'event': 'scope.requested'}, {'event': 'scope.revision_requested'},

@@ -153,7 +153,7 @@ If **Review handoff report** appears, inspect the latest engineer report, explai
 For a supported Python, React/Vite or Next.js web app, QA may stop because keyboard or layout behavior has not been observed. That is a request for evidence, not proof the app failed.
 
 1. Choose **Prepare browser check**. This explicitly requests one role call from the approved run limit; only positive proof that it never started avoids a charge.
-2. Review the proposed cases, exact criterion mappings, uncovered/manual reasons, candidate and local effects. New generated plans use a structural limit of 12 cases × 8 steps, at most 96 total actions. Enter a reviewer name and choose **Run reviewed browser check**. A rejected reply shows its specific safe validation error; invalid output that consumed a model call is not a free retry.
+2. Review the proposed cases, exact criterion mappings, uncovered/manual reasons, candidate and local effects. New generated plans use a structural limit of 12 cases, 12 steps per case, and a separately enforced 96 total actions. Enter a reviewer name and choose **Run reviewed browser check**. A rejected reply shows its specific safe validation error; invalid output that consumed a model call is not a free retry.
 3. Wait for the worker to finish. The trusted runner tests isolated app copies at desktop and 320px widths, records assertions/screenshots/layout/focus measurements, and stops its owned processes. It does not use your real saved app data or call a model during execution.
 4. After matching evidence passes, choose **Continue to QA** when the evidence gate allows it. This requests the next approved QA role call. If the same candidate and substantive observations have already left QA blocked, another receipt ID/timestamp or repeated “passed” summary does not justify another call. Read the missing coverage and obtain genuinely new observations or review a suitable new plan first.
 
@@ -208,6 +208,8 @@ Back in the factory, review the exact handoff and choose **Record acceptance** w
 For another setup, use the generated project's README. Rust CLI uses `cargo run --locked --offline -- --help`. JavaScript starters have manual `npm run build`, `npm test` and `npm run dev` commands. Their reviewed serving interface is `python3 .git/delivery-starter/recipe.py serve --port 0` after a successful build; it prints the actual loopback port. Node API uses HTTP checks rather than browser layout checks. These commands start your app separately from the factory; stop previews with Ctrl-C. See [the profile guide](project-profiles.md#run-and-check-the-generated-project).
 
 After recording acceptance, the task's **Try and save the accepted version** panel offers **Start preview** for supported web/API profiles. This runs a temporary isolated copy; data entered there is discarded on stop. Choose **Stop preview**, enter your commit message and author details, and **Review changes**. Inspect the complete accepted delta against HEAD, then explicitly **Create local commit**. Existing staging must be clean; the factory does not reset it. Local commits do not push or deploy. See [the accepted-version handoff](accepted-handoff.md) for CLI commands, unsupported profiles and interruption guidance.
+
+From the project view, reach that panel through **Delivery & GitHub → accepted version row → Review accepted task and local save**. It supports the first commit in a new repository. Reopening a saved review restores its reviewed message and author; changing those fields requires reviewing again before confirmation.
 
 ### Optionally propose the saved version on GitHub
 
@@ -331,8 +333,10 @@ If the browser verifier was already installed but a manually launched dashboard 
 | Save changes before planning | Save the current task edits, wait for the save acknowledgement, then choose Plan task. |
 | Runtime preflight fails or the selected execution route conflicts | Follow the specific no-model runtime/profile guidance. Keep the run's selected route; do not switch providers implicitly or relax confinement. Legacy unpinned runs require an explicit selection. |
 | Browser plan exceeds the action limit or is invalid | Read the specific count/schema/action error. Review a new bounded plan only as an explicit further role call; the factory does not silently trim cases or give free model repair rounds. |
-| QA says the same evidence still leaves criteria uncovered | Do not keep rerunning the same plan or typing a success summary. Review the named omissions and obtain a genuinely relevant observation, supported configured verification or new reviewed plan. Missing capabilities need separately scoped work. |
-| Blocked/interrupted run | Read its recorded next action. No restart resets limits or replays work. Ask the coordinating operator to inspect uncertain execution before using recovery. |
+| QA says the same evidence still leaves criteria uncovered | Review the named omissions and obtain a relevant observation, supported configured verification or new reviewed plan. Newly captured, verified observations can enable independent assessment of partial assertions; repeating equivalent facts cannot. Missing capabilities need separately scoped work. |
+| Blocked/interrupted run | Read why it stopped, what is retained and the recommended review in the run's status panel. Use that review or **Other ways forward**. No restart resets limits or replays uncertain work. |
+| Planning failed before a proposal was saved | If offered, choose **Review a fresh planning request**. Review the unchanged source and failed attempt, then explicitly authorize one fresh request from the remaining allowance. |
+| Waiting for AI capacity | Follow **View activity**. The same role request is waiting; clicking again does not help and no extra request is started automatically. |
 | Engineer handoff needs review | Read the report and distinguish real implementation blockers from pending host/native/QA verification. Provide a correction reason before Request corrected handoff; it uses approved capacity and cannot turn an unobserved check into a pass. |
 | QA needs evidence but the page also reports exhausted calls | Review verification setup first. Inspect exact blocked criteria and whether a suitable eligible helper exists; viewing/downloading the operator request starts no verifier or model. More capacity and closure remain separate secondary decisions. |
 | Native Copy PID preparation says prepared but verification remains blocked | Offline compilation/pure guards are not native paste or screenshot evidence. The exact Copy PID recipe is now separately approved and registered. Refresh, choose Review configured verification, review the effects, and explicitly choose Run verification when ready. Registration starts no native work; the real task and QA budget remain paused. |
@@ -373,3 +377,21 @@ Other eligible Python web candidates retain their existing review-preview contro
 For the supported Jul-quiz Python profile, the task overview shows **Software completion & event readiness**. **Review software acceptance change** shows the exact criterion amendment before approval. It moves only the intended-display observation into **Before the event: Pending**; current technical and real-phone proof and independent QA still protect software acceptance.
 
 After acceptance, open **Checks & history** to inspect saved results or explicitly review and run a fixed technical/display retest. Opening the view runs nothing. New results name their version/environment and preserve earlier QA/acceptance. The app-testing view includes **Return to Checks & history**, so an event retest has a visible route back to its observation/review form. See the [complete walkthrough](software-completion-event-readiness.md), including supported-profile and hosted-build boundaries.
+
+
+## When QA stops the task
+
+Start with the task's status panel: **Why work stopped**, **What is kept**, then **What happens next**. Use the recommended button to open its review. Navigation itself starts no AI work. Read the decision and its effect before approving. You should not need a downloaded JSON file or terminal command to review a supported LOW finding.
+
+If the next action is a known-limitation review, read every listed finding and explain why it can be reviewed for this exact version. Prepare the decision, review the saved reasons and record it with your name. If you edit a reason, prepare an updated review first. Only the eligible LOW findings are covered; another independent QA step still needs to run. The review does not accept the app. A separate exact one-step allowance decision may appear if QA capacity is exhausted; it adds no repair round and starts nothing automatically.
+
+For a real defect, use the reviewed repair route instead. For missing checks or observations, use the evidence review and repeat only what the current version requires. If work cannot continue within its approved limits, use **Other ways forward** to review closure without acceptance. A closed run retains its source/evidence/history and can seed a follow-up; it is not shown as completed successfully.
+
+After QA passes, review candidate acceptance separately from the local commit, GitHub push and deployment. The dashboard reports each recorded result; it does not infer a deployment from a URL or treat an old accepted version as acceptance of changed source.
+
+
+### Planning did not finish
+
+When no proposal was recorded and source is unchanged, open **Review a fresh planning request**. Review the failed attempt and cost, enter your name, confirm the exact retry, then choose **Retry planning · 1 AI step**. This starts a new request within the existing allowance; it does not reuse an unverified old output. If source changed, work is still in flight, or capacity is exhausted, this retry is unavailable. Use the other reviewed routes shown by the factory.
+
+For browser observations in a normal web project, use its **Browser verification** plan/review controls. Jul-quiz phone/projector observations belong to that event-specific verification recipe and should not be requested for an unrelated counter or other ordinary web app.

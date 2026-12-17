@@ -47,7 +47,8 @@ function buildQARecovery() {
 function recoveryActor(refs) {refs.actor.required=true;if(!refs.actor.reportValidity()){refs.actor.focus();return false;}return true;}
 function renderQARecovery(refs, run) {
   if(typeof renderReviewPreview === "function")renderReviewPreview(refs.preview,run);
-  const value=run.qa_recovery; refs.panel.hidden=!value?.available;if(refs.panel.hidden){
+  const genericBrowser = !run.quiz_verification?.supported && run.browser_verification?.available && (run.recovery?.next?.target === "browser" || run.qa_recovery?.stage === "verification");
+  const value = genericBrowser ? {...run.qa_recovery, available:false} : run.qa_recovery; refs.panel.hidden=!value?.available;if(refs.panel.hidden){
     const owner=state.refs;const anchor=owner.scopeRevision.panel;
     const restoringScope=[owner.scope,owner.criteria].some(reference=>reference.parentElement===refs.scopeDetails);
     for(const reference of [owner.scope,owner.criteria])if(reference.parentElement===refs.scopeDetails)owner.review.insertBefore(reference,anchor);
@@ -103,6 +104,7 @@ function renderQARecovery(refs, run) {
   for(const component of [state.refs?.reason,state.refs?.extension,state.refs?.reliability])if(component)component.hidden=true;
   if(state.refs?.form&&!limitReview)state.refs.form.hidden=true;
   for(const component of [state.refs?.browserCheck,state.refs?.activityBrowserCheck])if(component)component.panel.hidden=true;
+  if (!run.quiz_verification?.supported) { refs.manual.hidden = true; refs.machine.hidden = true; }
 }
 async function qaRecoveryAction(refs, body) {
   if(refs.pending||state.job?.status==="running")return;

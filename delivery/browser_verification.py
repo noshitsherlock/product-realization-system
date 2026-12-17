@@ -53,7 +53,7 @@ LEGACY_PLAN_SCHEMA = {'type': 'object', 'additionalProperties': False,
             'properties': {'id': {'type': 'string', 'pattern': '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}$'},
                 'title': {'type': 'string', 'minLength': 1, 'maxLength': 300},
                 'steps': {'type': 'array', 'minItems': 1, 'maxItems': MAX_ACTIONS, 'items': STEP_SCHEMA}}}}}}
-# New generation has a structural 12 x 8 bound. Stored version-one plans
+# Version two introduced a structural 12 x 8 bound. Stored version-one plans
 # retain their original schema, payload and review identity.
 PLAN_SCHEMA = copy.deepcopy(LEGACY_PLAN_SCHEMA)
 PLAN_SCHEMA['properties']['schema_version']['const'] = 2
@@ -71,6 +71,9 @@ PLAN_SCHEMA['properties']['coverage'] = {'type': 'array', 'maxItems': 64, 'items
 VERSION_TWO_PLAN_SCHEMA = copy.deepcopy(PLAN_SCHEMA)
 ACTIONS = ACTIONS + CLOCK_ACTIONS
 PLAN_SCHEMA['properties']['schema_version']['const'] = 3
+# Current version-three plans permit 12 steps per case so complete same-page
+# sequences fit. validate_plan still enforces the unchanged aggregate 96-step cap.
+PLAN_SCHEMA['properties']['cases']['items']['properties']['steps']['maxItems'] = 12
 PLAN_SCHEMA['properties']['cases']['items']['properties']['steps']['items']['properties']['action']['enum'] += CLOCK_ACTIONS
 PLAN_SCHEMA['properties']['cases']['items']['properties']['steps']['items']['properties']['count']['anyOf'][1]['maximum'] = MAX_CASE_CLOCK_MS
 
@@ -298,6 +301,29 @@ class BrowserVerification:
             raise WorkError('Browser plan belongs to another project or run.')
         return record
 
+
+
+    def _preserve_current_plan(self):
+        if not self.path.exists() and not self.path.is_symlink():
+            return
+        raw = _json(self.path)
+        if raw.get('status') != 'review':
+            return
+        record = self._record()
+        history = self.directory / 'history'
+        _directory(history, create=True)
+        destination = history / (digest(record) + '.json')
+        if destination.exists() or destination.is_symlink():
+            if _json(destination) != record:
+                raise WorkError('The immutable browser-plan history changed. Inspect it before requesting a new plan.')
+            return
+        data = _read(self.path)
+        if json.loads(data) != record:
+            raise WorkError('Browser plan changed while preserving its history. Review it again.')
+        with destination.open('xb') as stream:
+            destination.chmod(0o600)
+            stream.write(data)
+
     def _eligible_state(self, state):
         if not self.eligible() or state['status'] != 'blocked' or state.get('blocked_kind') not in {'prerequisite', 'execution_readiness'} or state.get('inflight') or state.get('phase') != 'qa':
             raise WorkError('Browser planning is available only for a supported local-web candidate waiting at QA.')
@@ -440,12 +466,14 @@ class BrowserVerification:
                 state['execution_readiness']['action'] = 'browser_plan'
                 self.work.save(state, 'browser.preflight_blocked')
                 raise WorkError(state['reason'])
+            self._preserve_current_plan()
             number = self.work.next_attempt_number(state)
             relative = f'attempts/{number:02d}-browser-plan'
             attempt = {'number': number, 'role': 'product_lead', 'purpose': 'browser_plan', 'directory': relative,
                        'started_at': now(), 'source_before': state['expected_fingerprint']}
             prompt = ('Prepare browser evidence for the approved local web app. The trusted runtime handles the selected starter and verifies at desktop1440px and narrow320px. Use only a bounded DECLARATIVE plan; '
-                      'HARD LIMIT: schema_version 3; 12 cases maximum, 8 steps per case maximum, 96 total steps maximum. '
+                      'HARD LIMIT: schema_version 3; 12 cases maximum, 12 steps per case maximum, 96 total steps maximum. '
+                      'When a criterion describes a dependent interaction sequence, execute the entire sequence and its intermediate assertions in one case on the same page. Do not claim a compound sequence fully covered by splitting it across fresh pages. '
                       'Coverage must list each exact approved criterion once with known case_ids and/or a not_covered_reason: case_ids with an empty reason means fully covered; case_ids plus a reason means partially covered and the reason names the uncovered part; no case_ids requires a reason. Unknown/manual evidence is never a pass. '
                       'never edit files, run commands, call tools, request secrets or invent passing observations. '
                       'HARD LIMIT: at most 96 steps total across all cases (sum of every case.steps length). Prefer fewer, sharper cases over exhaustive coverage. Plans with more than 96 steps are rejected. '
@@ -503,7 +531,8 @@ class BrowserVerification:
                 plan = None
             if plan:
                 binding = {'target': str(self.work.target), 'run_id': self.work.run_id,
-                           'candidate': state['expected_fingerprint'], 'definition_digest': state['definition_digest'], 'plan': plan}
+                           'candidate': state['expected_fingerprint'], 'definition_digest': state['definition_digest'],
+                           'plan': plan}
                 atomic_json(self.path, {'status': 'review', 'binding': binding, 'plan_hash': digest(binding), 'created_at': now()})
             else:
                 atomic_json(self.path, {'status': 'failed', 'candidate': state['expected_fingerprint'], 'error': error})

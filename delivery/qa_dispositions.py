@@ -45,7 +45,7 @@ class QADispositions:
             raise WorkError('Unsafe QA metadata.')
         return json.loads(_read(path))
 
-    def _basis(self, state):
+    def _basis(self, state, *, require_capacity=True):
         if (state['status'] != 'blocked' or state['phase'] not in {'qa', 'engineer'}
                 or state.get('blocked_kind') != 'prerequisite' or state.get('inflight')
                 or state.get('qa_disposition')):
@@ -83,7 +83,7 @@ class QADispositions:
         if ([c.get('argv') for c in checks] != state['definition']['checks'] or any(c.get('returncode') != 0
                 or c.get('candidate') != candidate or c.get('guest_started') is not True for c in checks)):
             raise WorkError('Every frozen host check must pass on the current candidate.')
-        if len(attempts) >= self.work.effective_limits(state)['max_invocations']:
+        if require_capacity and len(attempts) >= self.work.effective_limits(state)['max_invocations']:
             raise WorkError('Independent QA needs an approved remaining AI step. This review cannot increase capacity.')
         from delivery.host_verification import HostVerification
         host = HostVerification(self.work)
@@ -95,10 +95,12 @@ class QADispositions:
                 'attempts_at_review': len(attempts), 'checks_digest': digest(checks),
                 'host_receipt': state.get('host_verification_receipt')}
 
-    def review(self, reasons):
+    def review(self, reasons, *, candidate=None):
         with self.work.locked():
             state = self.work.load()
             basis = self._basis(state)
+            if candidate is not None and candidate != basis['candidate']:
+                raise WorkError('Source candidate changed; prepare a new exact finding review.')
             expected = {digest(f) for f in basis['qa_report']['findings']}
             if (not isinstance(reasons, dict) or set(reasons) != expected
                     or any(not isinstance(v, str) or not v.strip() or len(v) > 2000 or '\0' in v for v in reasons.values())):
@@ -163,3 +165,114 @@ class QADispositions:
         return (all(f.get('severity') == 'low' for f in findings)
                 and {digest(f) for f in findings} == {digest(item['finding']) for item in context['findings']}
                 and len(findings) == len(context['findings']))
+
+
+    def _capacity_basis(self, state):
+        basis = self._basis(state, require_capacity=False)
+        limits = self.work.effective_limits(state)
+        used = len(state['attempts'])
+        if used < limits['max_invocations']:
+            raise WorkError('A remaining independent QA step is already approved.')
+        if used >= 20 or limits['max_invocations'] >= 20:
+            raise WorkError('The absolute AI-step ceiling is reached. Close this run honestly or prepare a separately reviewed follow-up.')
+        return basis, limits
+
+    def capacity_pending(self, state):
+        basis, _ = self._capacity_basis(state)
+        records = state.get('extensions', [])
+        if not records or records[-1]['approval'] is not None:
+            raise WorkError('No pending finding-review capacity proposal exists.')
+        expected = {'action': 'qa_disposition', 'phase': 'qa',
+                    'qa_hash': digest(basis['qa_report']), 'candidate': basis['candidate']}
+        if records[-1]['proposal'].get('next_action') != expected:
+            raise WorkError('Finding review or candidate changed; prepare a new exact capacity review.')
+        return expected
+
+    def prepare_capacity(self, qa_hash, candidate):
+        with self.work.locked():
+            state = self.work.load()
+            basis, current = self._capacity_basis(state)
+            if candidate != basis['candidate'] or qa_hash != digest(basis['qa_report']):
+                raise WorkError('QA findings or candidate changed. Review the current result first.')
+            records = state.get('extensions', [])
+            if records and records[-1]['approval'] is None:
+                raise WorkError('Review the existing pending allowance; it will not be overwritten.')
+            used = len(state['attempts'])
+            proposed = {'max_invocations': used + 1, 'fix_limit': current['fix_limit']}
+            self.work._validate_extension_limits(current, proposed)
+            pending = {'action': 'qa_disposition', 'phase': 'qa', 'qa_hash': qa_hash, 'candidate': candidate}
+            reason = (f'Reserve exactly one independent QA step after a separate review of the unchanged low findings. '
+                      f'{used} AI steps used; review {used + 1} cumulative steps (one remaining). '
+                      'Repair rounds stay unchanged. This approves capacity only: no finding is deferred, no QA runs, '
+                      'and no candidate is accepted by this allowance approval.')
+            proposal = {'number': len(records) + 1, 'target': str(self.work.target), 'run_id': self.work.run_id,
+                        'definition_digest': state['definition_digest'], 'proposal_digest': digest(state['proposal']),
+                        'scope_approval': state['approval'], 'candidate': candidate,
+                        'used': {'max_invocations': used, 'fix_limit': state['fix_rounds']},
+                        'current_limits': current, 'proposed_limits': proposed, 'reason': reason,
+                        'blocked_reason': state['reason'], 'next_action': pending,
+                        'checkpoint': self.work._extension_checkpoint(state), 'events_digest': digest(state['events'])}
+            stem = self.work.directory / 'extensions' / f"{proposal['number']:02d}"
+            _directory(stem.parent, create=True)
+            if any(path.exists() or path.is_symlink() for path in (stem.with_suffix('.json'), stem.with_suffix('.md'))):
+                raise WorkError('Allowance review history already exists; it cannot be overwritten.')
+            atomic_json(stem.with_suffix('.json'), {'extension_hash': digest(proposal), 'proposal': proposal})
+            with stem.with_suffix('.md').open('x') as stream:
+                stream.write(self.work._extension_markdown(proposal))
+            state.setdefault('extensions', []).append({'proposal': proposal, 'approval': None})
+            self.work.save(state, 'extension.proposed', {'number': proposal['number'], 'extension_hash': digest(proposal)})
+        return self.view()
+
+    def view(self):
+        result = {'available': False, 'status': 'unavailable', 'reason': None,
+                  'candidate': None, 'qa_hash': None, 'findings': [], 'review': None,
+                  'can_prepare': False, 'can_approve': False, 'capacity': None,
+                  'can_prepare_capacity': False, 'can_approve_capacity': False, 'extension_hash': None}
+        try:
+            state = self.work.load()
+            existing = self.context(state)
+            if existing:
+                limits = self.work.effective_limits(state)
+                original_qa = self._saved()['binding']['qa_attempt']
+                latest_qa = max((a['number'] for a in state.get('attempts', [])
+                                 if a.get('role') == 'qa' and a.get('status') == 'completed'), default=0)
+                waiting = state['phase'] == 'qa' and latest_qa <= original_qa
+                result.update(available=True, status='awaiting_qa' if waiting else 'recorded', candidate=state['expected_fingerprint'],
+                              reason='The exact low findings were recorded as known limitations. Independent QA must still run; this is not acceptance.',
+                              findings=existing['findings'], capacity={'used': len(state['attempts']), 'total': limits['max_invocations'],
+                              'remaining': max(0, limits['max_invocations'] - len(state['attempts']))})
+                return result
+            basis = self._basis(state, require_capacity=False)
+            limits = self.work.effective_limits(state)
+            used = len(state['attempts']); remaining = max(0, limits['max_invocations'] - used)
+            result.update(available=True, status='review' if remaining else 'capacity', candidate=basis['candidate'],
+                          qa_hash=digest(basis['qa_report']),
+                          findings=[{'hash': digest(f), 'finding': f} for f in basis['qa_report']['findings']],
+                          can_prepare=remaining > 0,
+                          capacity={'used': used, 'total': limits['max_invocations'], 'remaining': remaining,
+                                    'minimum_for_review': 1, 'proposed_total': min(20, used + 1),
+                                    'fix_rounds_used': state['fix_rounds'], 'fix_rounds_total': limits['fix_limit']},
+                          reason='All required criteria have passing evidence. Review each remaining low finding explicitly; the issue remains present and fresh independent QA is still required.')
+            if not remaining:
+                self._capacity_basis(state)
+                result['can_prepare_capacity'] = True
+                records = state.get('extensions', [])
+                if records and records[-1]['approval'] is None:
+                    self.capacity_pending(state)
+                    self.work._assert_extension_artifacts(records[-1])
+                    self.work._eligible_extension(state)
+                    proposal = records[-1]['proposal']
+                    fresh = (proposal['checkpoint'] == self.work._extension_checkpoint(state)
+                             and proposal['events_digest'] == digest(state['events'][:-1])
+                             and state['events'][-1].get('event') == 'extension.proposed')
+                    result.update(can_prepare_capacity=False, can_approve_capacity=fresh,
+                                  extension_hash=self.work.extension_digest(state))
+            elif (self.directory / 'review.json').exists() or (self.directory / 'review.json').is_symlink():
+                saved = self._saved()
+                if all(saved['binding'].get(k) == v for k, v in basis.items()):
+                    result.update(status='review_ready', can_approve=True,
+                                  review={'review_hash': saved['hash'], 'candidate': basis['candidate'],
+                                          'reasons': saved['binding']['reasons'], 'findings': result['findings']})
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as error:
+            result['reason'] = str(error)
+        return result

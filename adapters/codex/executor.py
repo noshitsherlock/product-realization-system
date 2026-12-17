@@ -12,6 +12,7 @@ traffic while allowing local socket fixtures.
 from __future__ import annotations
 
 import json
+import re
 import os
 from pathlib import Path
 import signal
@@ -107,10 +108,19 @@ def _stop(process: subprocess.Popen, grace_seconds: float = 2.0) -> None:
     process.wait(timeout=grace_seconds)
 
 
-def _read_protocol(path: Path) -> tuple[str | None, bool, bool]:
+def _read_protocol(path: Path, report_path: Path | None = None) -> tuple[str | None, bool, bool]:
+    """Require a successful final turn; narrowly classify recovered CLI notices.
+
+    Codex 0.178 can emit an error-typed reconnect progress notice and then
+    successfully finish the same turn. Such a notice is not terminal failure,
+    but it is accepted only with one completed turn and a matching final report.
+    Unknown errors and any terminal failure remain failures.
+    """
     thread_id = None
-    completed = False
-    failed = False
+    completed = failed = False
+    reconnect = False
+    turns_started = completions = threads_started = 0
+    final_agent_text = None
     with path.open(encoding="utf-8") as source:
         for line in source:
             if not line.strip():
@@ -118,16 +128,46 @@ def _read_protocol(path: Path) -> tuple[str | None, bool, bool]:
             event = json.loads(line)
             if not isinstance(event, dict):
                 raise ValueError("JSONL event is not an object")
-            if event.get("type") == "thread.started":
+            kind = event.get('type')
+            if completed:
+                failed = True  # A completion followed by more events is ambiguous.
+            if kind == "thread.started":
                 identifier = event.get("thread_id")
                 if not isinstance(identifier, str) or not identifier:
                     raise ValueError("missing thread identifier")
                 if thread_id is not None and thread_id != identifier:
                     raise ValueError("multiple thread identifiers")
                 thread_id = identifier
-            elif event.get("type") == "turn.completed":
+                threads_started += 1
+            elif kind == 'turn.started':
+                turns_started += 1
+            elif kind == 'item.completed':
+                item = event.get('item') or {}
+                if isinstance(item, dict) and item.get('type') == 'agent_message':
+                    final_agent_text = item.get('text')
+            elif kind == "turn.completed":
+                completions += 1
                 completed = True
-            elif event.get("type") in {"turn.failed", "error"}:
+            elif kind == 'error':
+                message = event.get('message')
+                if (not completed and isinstance(message, str)
+                        and re.fullmatch(r'Reconnecting\.\.\. [1-5]/5 \([^\r\n\x00]{1,2000}\)', message)):
+                    reconnect = True
+                    final_agent_text = None  # The successful message must follow the notice.
+                else:
+                    failed = True
+            elif kind == 'turn.failed':
+                failed = True
+    if completions > 1:
+        failed = True
+    if reconnect:
+        if threads_started != 1 or turns_started != 1 or completions != 1 or report_path is None:
+            failed = True
+        else:
+            try:
+                if not isinstance(final_agent_text, str) or json.loads(final_agent_text) != json.loads(report_path.read_text()):
+                    failed = True
+            except (OSError, ValueError, UnicodeError):
                 failed = True
     return thread_id, completed, failed
 
@@ -188,7 +228,7 @@ class CodexExecutor:
         # The managed proxy is essential: enabled=true without it permits general
         # networking. An empty allowlist denies proxy egress; local binding only
         # opens loopback at the OS boundary. Never retry with broader permissions.
-        network = ('enabled=true,allow_local_binding=true,allowed_domains=[]'
+        network = ('enabled=true,allow_local_binding=true,domains={}'
                    if network_mode == "loopback" else 'enabled=false')
         profile = ('permissions.delivery-checks={extends=":workspace",network={' + network + '},'
                    'filesystem={' + filesystem + '}}')
@@ -297,7 +337,7 @@ class CodexExecutor:
         protocol_error = False
         completed = failed = False
         try:
-            thread_id, completed, failed = _read_protocol(stdout_path)
+            thread_id, completed, failed = _read_protocol(stdout_path, report_path)
         except (ValueError, OSError, UnicodeError):
             protocol_error = True
         if timed_out:

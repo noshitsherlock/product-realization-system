@@ -302,7 +302,7 @@ def sandbox(argv, workspace, marker, protected):
         filesystem[str(workspace / 'node_modules')] = 'read'
     table = ','.join(json.dumps(path) + '=' + json.dumps(mode) for path, mode in sorted(filesystem.items()))
     profile = ('permissions.delivery-checks={extends=":workspace",network={enabled=true,'
-               'allow_local_binding=true,allowed_domains=[]},filesystem={' + table + '}}')
+               'allow_local_binding=true,domains={}},filesystem={' + table + '}}')
     for index, value in enumerate(command):
         if value.startswith('permissions.delivery-checks='):
             command[index] = profile

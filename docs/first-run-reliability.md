@@ -19,7 +19,7 @@ Finite role/fix limits, exact approvals, source-integrity checks and the absolut
 
 ## Review a browser plan
 
-Choose **Prepare browser check** only when you want a further bounded planning call. New generated plans use schema version 3 with at most **12 cases × 8 steps**, so they cannot structurally exceed 96 actions. Existing valid reviewed version-1 and version-2 plans remain readable with their original hashes and total-action bound. Validation errors identify the actual problem safely, including the observed action count and limit for an oversized plan. Cases are never silently trimmed; an invalid reply that consumed a model call stays charged.
+Choose **Prepare browser check** only when you want a further bounded planning call. New generated plans use schema version 3 with at most **12 cases × 12 steps, with a separate 96-action total bound**, with the validator separately enforcing the 96-action total. Existing valid reviewed version-1 and version-2 plans remain readable with their original hashes and total-action bound. Validation errors identify the actual problem safely, including the observed action count and limit for an oversized plan. Cases are never silently trimmed; an invalid reply that consumed a model call stays charged.
 
 Review each exact approved criterion's case mapping or explicit unsupported/manual/not-covered reason. A mapping is proposed coverage, not observed proof. A successful browser run means its planned assertions passed, not that every acceptance criterion was verified. Legacy records without coverage declarations have unknown coverage rather than inferred success.
 
@@ -47,7 +47,7 @@ Clock/clipboard observations and honest not-accepted closure are addressed by th
 >
 > Local prompt/source preparation now happens before call reservation. A confirmed failure before process/model dispatch is recorded separately without consuming a role call; ambiguous failures remain charged and require inspection. We do not infer a refund merely because a PID or attempt directory is missing.
 >
-> New browser plans are structurally limited to 12 cases with eight steps each, making the 96-step limit enforceable. Validation errors show the actual cause and oversized step count. Plans declare which exact criteria their cases cover and explicitly list omissions. Nothing is silently trimmed or treated as a passed test.
+> New browser plans are limited to 12 cases with twelve steps each and a separately enforced 96-action overall bound. Validation errors show the actual cause and oversized step count. Plans declare which exact criteria their cases cover and explicitly list omissions. Nothing is silently trimmed or treated as a passed test.
 >
 > QA receives bounded, integrity-checked browser observations. A new receipt or timestamp containing the same evidence cannot trigger another QA call after a blocker. The dashboard shows missing coverage and runtime retry actions so the next step is clearer.
 >
@@ -56,3 +56,8 @@ Clock/clipboard observations and honest not-accepted closure are addressed by th
 > The public sandbox remains deny-by-default. We did not merge or assess your unseen local sandbox patch, replay your private pman state, waive unverified password-manager security behavior or increase budgets. Timer/clipboard and other missing browser capabilities remain follow-up work. This does not reopen the original exhausted 20-call run or automatically accept it. For retesting, update to the latest main and use a separate reviewed run with the intended AI route, keeping the original project/evidence intact.
 
 When reporting a new failure, share the safe error, failed action, selected provider/model route and relevant OS/Python/CLI versions. Keep keys, private launch links, product data, raw prompts/logs and private Git operator state out of a public report. Record another machine's actual result separately from local fixtures or no-model runtime probes.
+
+
+### Dependent interaction sequences
+
+A criterion describing a sequence must keep the entire dependent interaction and all intermediate assertions in one case/page. Splitting it across fresh pages does not prove the combined sequence. Current version-3 plans allow 12 steps per case while retaining 12 cases and 96 actions in total; the total is validated independently. Existing reviewed programs with eight-step cases and their valid receipts remain unchanged. Preparing a replacement preserves the previous review record in protected history; it does not edit the earlier program or its evidence.

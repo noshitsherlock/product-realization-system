@@ -28,6 +28,47 @@ PLAN = {'schema_version': 3, 'coverage': [{'criterion': CRITERION, 'case_ids': [
 
 
 class BrowserPlanTests(unittest.TestCase):
+    def test_long_same_page_sequence_redistributes_but_does_not_expand_total_budget(self):
+        from delivery.browser_verification import PLAN_SCHEMA, VERSION_TWO_PLAN_SCHEMA, MAX_ACTIONS
+        self.assertEqual(PLAN_SCHEMA['properties']['cases']['maxItems'], 12)
+        self.assertEqual(PLAN_SCHEMA['properties']['cases']['items']['properties']['steps']['maxItems'], 12)
+        self.assertEqual(VERSION_TWO_PLAN_SCHEMA['properties']['cases']['items']['properties']['steps']['maxItems'], 8)
+        self.assertEqual(MAX_ACTIONS, 96)
+        inc = {'by': 'role', 'role': 'button', 'name': 'Increment'}
+        reset = {'by': 'role', 'role': 'button', 'name': 'Reset'}
+        count = {'by': 'role', 'role': 'status', 'name': 'Count'}
+        steps = [step('visit', path='/'), step('click', target=inc), step('click', target=inc), step('click', target=inc),
+                 step('assert_text', target=count, value='3'), step('click', target=reset), step('assert_text', target=count, value='0'),
+                 step('click', target=reset), step('assert_text', target=count, value='0'), step('click', target=inc), step('assert_text', target=count, value='1')]
+        self.assertEqual(len(steps), 11)
+        plan = copy.deepcopy(PLAN); plan['cases'][0]['steps'] = steps
+        self.assertEqual(validate_plan(plan, generating=True), plan)
+        # Ten actions also fit, while retaining both observed reset results.
+        plan['cases'][0]['steps'] = steps[:4] + steps[5:]
+        self.assertEqual(len(plan['cases'][0]['steps']), 10)
+        self.assertEqual(validate_plan(plan, generating=True), plan)
+        plan['cases'][0]['steps'] = steps + [step('assert_text', target=count, value='1')] * 2
+        with self.assertRaises(WorkError): validate_plan(plan, generating=True)
+        plan = copy.deepcopy(PLAN); plan['cases'] = []
+        for number, length in enumerate([12] * 7 + [11, 2]):
+            plan['cases'].append({'id': f'case-{number}', 'title': 'Bounded fixture',
+                'steps': [step('visit', path='/')] + [step('assert_visible', target=inc)] * (length - 1)})
+        plan['coverage'][0]['case_ids'] = [case['id'] for case in plan['cases']]
+        self.assertEqual(sum(len(case['steps']) for case in plan['cases']), 97)
+        with self.assertRaises(WorkError): validate_plan(plan, generating=True)
+
+    def test_fresh_plan_keeps_previous_review_immutable_and_states_bounds(self):
+        first = self.prepare(); old = self.browser.path.read_bytes()
+        second = self.prepare()
+        archived = list((self.browser.directory / 'history').glob('*.json'))
+        self.assertEqual(len(archived), 1); self.assertEqual(archived[0].read_bytes(), old)
+        self.assertEqual(json.loads(old)['plan_hash'], first['plan_hash'])
+        self.assertTrue(second['can_review'])
+        prompt = self.executor.prompts[-1][1]
+        self.assertIn('12 steps per case maximum, 96 total steps maximum', prompt)
+        self.assertIn('entire sequence and its intermediate assertions in one case on the same page', prompt)
+        self.assertIn('Do not claim a compound sequence fully covered by splitting it across fresh pages', prompt)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

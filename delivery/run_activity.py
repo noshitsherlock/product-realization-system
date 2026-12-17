@@ -108,7 +108,23 @@ def _role_items(root, attempt):
             event = json.loads(line)
         except (UnicodeDecodeError, ValueError):
             continue
-        if not isinstance(event, dict) or not isinstance(event.get("type"), str) or event["type"] not in {"item.started", "item.updated", "item.completed"}:
+        if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+            continue
+        waiting_id = f"attempt-{attempt.get('number', 0)}:provider-capacity"
+        if event['type'] == 'error':
+            message = event.get('message')
+            if (isinstance(message, str) and re.fullmatch(
+                    r'Reconnecting\.\.\. [1-5]/5 \(Selected model is at capacity\. Please try a different model\.\)', message)):
+                records[waiting_id] = {'id': waiting_id, 'kind': 'provider_wait',
+                    'label': 'Waiting for AI capacity', 'status': 'waiting',
+                    'output': 'The selected AI reports capacity pressure and is retrying. No new tool work has been observed since that notice.'}
+            else:
+                records.pop(waiting_id, None)
+            continue
+        if event['type'] in {'turn.completed', 'turn.failed'}:
+            records.pop(waiting_id, None)
+            continue
+        if event['type'] not in {"item.started", "item.updated", "item.completed"}:
             continue
         item = event.get("item")
         if not isinstance(item, dict):
@@ -116,6 +132,9 @@ def _role_items(root, attempt):
         kind = item.get("type")
         if not isinstance(kind, str):
             continue
+        # Any new typed item is actual provider progress, even if its private
+        # reasoning/tool payload must not be shown in the public activity view.
+        records.pop(waiting_id, None)
         identifier = item.get("id")
         if not isinstance(identifier, str) or not identifier or len(identifier) > 160:
             identifier = str(index)
@@ -139,9 +158,9 @@ def _role_items(root, attempt):
             if not _text(text):
                 continue
             entry = {"id": identity, "kind": "message", "label": "Agent update", "status": "recorded", "output": _text(text)}
-        elif kind in {"mcp_tool_call", "web_search", "file_change"}:
+        elif kind in {"mcp_tool_call", "web_search", "file_change", "tool_call"}:
             # Tool arguments/results and patch contents can contain prompts or private context.
-            labels = {"mcp_tool_call": "Agent used a tool", "web_search": "Agent searched", "file_change": "Agent changed files"}
+            labels = {"mcp_tool_call": "Agent used a tool", "web_search": "Agent searched", "file_change": "Agent changed files", "tool_call": "Agent used a tool"}
             entry = {"id": identity, "kind": "tool", "label": labels[kind], "status": status}
         else:
             continue  # reasoning, prompts and unknown future event types are never projected
@@ -226,6 +245,17 @@ def project_activity(root: Path, state: dict, *, live=False):
     if attempts:
         items, cut = _role_items(root, attempts[-1])
         truncated |= cut
+    provider_wait = None
+    if status == 'running' and live and inflight and attempts and inflight.get('directory') == attempts[-1].get('directory'):
+        if any(item.get('kind') == 'provider_wait' for item in items):
+            label = 'Waiting for AI capacity'
+            current_status = 'waiting'
+            provider_wait = {'reason': 'capacity', 'retrying': True}
+    if not provider_wait:
+        for item in items:
+            if item.get('kind') == 'provider_wait':
+                item.update(label='AI capacity notice', status='recorded',
+                            output='The selected AI reported capacity pressure during this saved attempt.')
     checks = state.get("check_results") or []
     check = inflight if inflight.get("role") == "checks" else (checks[-1] if checks else None)
     if check:
@@ -261,6 +291,8 @@ def project_activity(root: Path, state: dict, *, live=False):
     truncated |= len(items) > ITEM_LIMIT
     items = items[-ITEM_LIMIT:]
     notice = "New commands and output appear as they are recorded. Quiet periods can occur while the agent is working."
+    if provider_wait:
+        notice = 'The selected AI is retrying after reporting capacity pressure. No new tool work has been observed since that notice. The same role request remains active; opening activity starts no new request.'
     if status == "awaiting_scope":
         notice = "Review the scope below to continue. Engineering waits for your approval."
     elif status == "awaiting_acceptance":
@@ -269,6 +301,6 @@ def project_activity(root: Path, state: dict, *, live=False):
         notice = "Saved activity is shown. This dashboard cannot confirm an active worker; inspect the run before recovery."
     if truncated:
         notice += " Recent activity is limited; full evidence remains in local Git metadata."
-    return {"current": {"label": label, "status": current_status, "started_at": started, "role": role, "live": bool(live and status == "running")},
+    return {"current": {"label": label, "status": current_status, "started_at": started, "role": role, "live": bool(live and status == "running"), "provider_wait": provider_wait},
             "stages": _stages(state, live), "events": events, "items": items,
             "updated_at": state.get("updated_at"), "truncated": bool(truncated), "notice": notice}

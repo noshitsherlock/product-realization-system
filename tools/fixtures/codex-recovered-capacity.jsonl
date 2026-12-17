@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"synthetic-recovered-thread"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 2/5 (Selected model is at capacity. Please try a different model.)"}
+{"type":"item.started","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.completed","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"{\"status\":\"ready\",\"summary\":\"fixture report\"}"}}
+{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}

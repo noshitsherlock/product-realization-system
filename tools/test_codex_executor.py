@@ -21,7 +21,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from adapters.codex.executor import CodexExecutor
+from adapters.codex.executor import CodexExecutor, _read_protocol
 from delivery.execution.port import ExecutionRequest
 from delivery.execution.settings import ExecutionSettings, SettingsError, load_settings
 
@@ -63,6 +63,27 @@ SCHEMA = {
 
 
 class CodexExecutorTests(unittest.TestCase):
+    def test_recovered_capacity_notice_requires_unique_final_turn_and_exact_report(self):
+        events = [json.loads(line) for line in (ROOT / 'tools/fixtures/codex-recovered-capacity.jsonl').read_text().splitlines()]
+        final = {'status': 'ready', 'summary': 'fixture report'}
+        cases = {'recovered': (events, final, True),
+                 'unknown_error': ([*events[:3], {'type': 'error', 'message': 'Unrecoverable service error'}, *events[3:]], final, False),
+                 'terminal_failure': ([*events[:-1], {'type': 'turn.failed', 'error': {'message': 'failed'}}, events[-1]], final, False),
+                 'missing_completion': (events[:-1], final, False),
+                 'duplicate_completion': ([*events, events[-1]], final, False),
+                 'reconnect_after_completion': ([*events, events[2]], final, False),
+                 'report_mismatch': (events, {'status': 'ready', 'summary': 'different'}, False),
+                 'missing_final_message': ([*events[:5], events[-1]], final, False),
+                 'message_before_notice': ([*events[:2], events[-2], *events[2:5], events[-1]], final, False),
+                 'unknown_reconnect_shape': ([*events[:2], {'type': 'error', 'message': 'Reconnecting... service failed'}, *events[3:]], final, False)}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); report = root / 'report.json'; stream = root / 'stdout.jsonl'
+            for name, (items, payload, success) in cases.items():
+                with self.subTest(case=name):
+                    report.write_text(json.dumps(payload)); stream.write_text(''.join(json.dumps(item) + '\n' for item in items))
+                    _, completed, failed = _read_protocol(stream, report)
+                    self.assertEqual(completed and not failed, success)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name).resolve()
@@ -397,7 +418,8 @@ class CheckCommandTests(unittest.TestCase):
         network = profile["network"]
         self.assertTrue(network["enabled"])
         self.assertTrue(network["allow_local_binding"])
-        self.assertEqual(network["allowed_domains"], [])
+        self.assertEqual(network["domains"], {})
+        self.assertNotIn("allowed_domains", network)
         self.assertEqual(profile["filesystem"][str(self.target / ".git")], "read")
         default = self.executor.check_command(["python", "--version"], self.target, self.marker)
         self.assertNotIn("network_proxy", default)

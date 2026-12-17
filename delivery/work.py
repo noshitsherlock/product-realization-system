@@ -305,6 +305,13 @@ class Coordinator:
 
     def _eligible_extension(self, state: dict) -> dict:
         records = state.get('extensions', [])
+        if (state.get('status') == 'blocked' and state.get('phase') in {'qa', 'engineer'}
+                and state.get('blocked_kind') == 'prerequisite' and not state.get('inflight')
+                and records and records[-1]['approval'] is None
+                and records[-1]['proposal'].get('next_action', {}).get('action') == 'qa_disposition'):
+            from delivery.qa_dispositions import QADispositions
+            return QADispositions(self).capacity_pending(state)
+        records = state.get('extensions', [])
         if (state.get('status') == 'blocked' and state.get('phase') == 'qa'
                 and state.get('blocked_kind') == 'prerequisite' and not state.get('inflight')
                 and records and records[-1]['approval'] is None
@@ -391,6 +398,9 @@ class Coordinator:
                 state["fix_rounds"] += 1
                 state["phase"] = "engineer"
             state.update(status="ready", reason=None, blocked_kind=None, limit_pending=None)
+            if pending['action'] == 'qa_disposition':
+                state.update(status='blocked', blocked_kind='prerequisite', phase='qa',
+                             reason='One independent QA step is approved. Review the exact low findings next; no finding was deferred and QA has not run.')
             if pending['action'] == 'qa_recovery':
                 state.update(status='blocked', blocked_kind='prerequisite', phase='qa',
                              reason='Capacity approved. Review the source findings and explicitly start repair; no model or verification was replayed.')
@@ -1058,7 +1068,7 @@ class Coordinator:
         task = {
             "product_lead": "Return a concrete brief, scope, implementation plan and unique observable acceptance criteria. Read the existing project. Do not edit sources. Current task is PLANNING ONLY: status=ready means a proposal is ready for HUMAN SCOPE REVIEW, not that implementation or live validation passed. Put later requirements (private feed access, signed device, live comparison) in execution_prerequisites. Those are not blockers to planning. The coordinator itself pauses for scope approval; do not mark lack of that future approval as a planning blocker. Use status=blocked/blockers only when you cannot produce the scope proposal at all. Do not widen the request.",
             "engineer": "Implement only the approved scope in this target. Preserve unrelated work. Do not commit, push, merge, deploy, create accounts or use credentials. Use status=blocked with blockers only when implementation itself cannot proceed because necessary access, a dependency or a scope decision is missing. When the scoped implementation is complete, return status=implemented and blockers=[]. List unobserved evidence separately in verification_pending, with kind frozen_checks, host_verification or independent_qa and a concrete detail. The coordinator runs the exact frozen checks after your implemented handoff, then enforces the configured host verification and independent QA gates. Not having run those later checks is not an implementation blocker. Pending verification is never passing evidence or a waiver; preserve every approved acceptance criterion, including native behavior. Never combine status=implemented with nonempty blockers. A fixture is not a live integration. Use prior QA/check results for targeted fixes.",
-            "qa": "Independently review the actual candidate against EVERY approved acceptance criterion, using the observed host-check logs and source. Do not edit the target. Return exact criterion strings, pass/fail/blocked and concrete evidence. Return accept only when all criteria are satisfied, no blockers remain, and every finding is either absent or exactly included in the candidate-bound reviewed_low_findings decision. Preserve each still-observed deferred finding verbatim in findings and mention its limitation in the summary; never hide it or claim its security, performance or accessibility concern was fixed. New or more severe findings remain blocking. A reviewed deferral does not waive criteria or evidence, authorize source edits or increase capacity. Never infer live service access from fixtures or from the engineer's claim.",
+            "qa": "Independently review the actual candidate against EVERY approved acceptance criterion, using the observed host-check logs and source. When verified browser observations and screenshots are supplied, assess them directly; launching another browser inside the role sandbox is not required. Partial planned assertions are not a pass: independently evaluate the captured facts for every exact criterion and return blocked if the evidence is insufficient. Do not edit the target. Return exact criterion strings, pass/fail/blocked and concrete evidence. Return accept only when all criteria are satisfied, no blockers remain, and every finding is either absent or exactly included in the candidate-bound reviewed_low_findings decision. Preserve each still-observed deferred finding verbatim in findings and mention its limitation in the summary; never hide it or claim its security, performance or accessibility concern was fixed. New or more severe findings remain blocking. A reviewed deferral does not waive criteria or evidence, authorize source edits or increase capacity. Never infer live service access from fixtures or from the engineer's claim.",
         }[role]
         if role == 'product_lead' and state.get('scope_revisions'):
             revision = state['scope_revisions'][-1]['request']

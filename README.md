@@ -204,7 +204,7 @@ See [usage and boundaries](docs/local-dashboard.md), [task planning](docs/projec
 
 ## First-run reliability
 
-First-run reliability work adds selected-runtime no-model preflight, credential-free execution-route binding for new runs, specific browser-plan errors and an evidence-aware QA retry gate. New generated browser plans use 12 cases × 8 steps, map exact criteria to observed cases and list omissions; legacy reviewed plans keep their identities. A repeated passing receipt alone cannot establish new coverage. Only positively confirmed not-started work avoids a charged role call; ambiguous execution remains charged. Implementation and final QA status are tracked in [first-run reliability](docs/first-run-reliability.md).
+First-run reliability work adds selected-runtime no-model preflight, credential-free execution-route binding for new runs, specific browser-plan errors and an evidence-aware QA retry gate. New generated browser plans use 12 cases × 12 steps, with a separate 96-action total bound, map exact criteria to observed cases and list omissions; legacy reviewed plans keep their identities. A repeated passing receipt alone cannot establish new coverage. Only positively confirmed not-started work avoids a charged role call; ambiguous execution remains charged. Implementation and final QA status are tracked in [first-run reliability](docs/first-run-reliability.md).
 
 ## Timed checks, clipboard checks and exhausted work
 
@@ -394,3 +394,19 @@ A separate operator review can defer exact **low** QA findings only on an unchan
 For Jul-quiz QA, use the four-stage **Test & verify** workspace: **Check version → Try the app → Record your test → Send to QA**. Notes autosave while testing; **Finish testing and save observations** captures the actual link/QR, stops the owned app and saves only confirmed tests. A phone test can be saved while the office display remains pending. If reopening invalidates saved check identities, **Re-run approved project checks** saves fresh sandboxed results without spending an AI step; prepare fresh technical verification next. See [the dashboard guide](docs/guided-test-verify.md).
 
 Other eligible Python web candidates retain their existing review-preview controls. Phone exposure always needs its own exact private-network review; no app readiness check substitutes for a real phone or projector observation. See [preview and network details](docs/dashboard-review-preview.md).
+
+
+### Recover a blocked run from the dashboard
+
+Open the task's current run. Its status panel explains why work stopped, which source/evidence/history is kept, and one recommended next action. The button opens the relevant review; it does not start AI work. **Other ways forward** exposes the alternative reviewed routes, including closing without acceptance when available.
+
+For eligible LOW-severity findings, **Review a known QA limitation** shows the exact findings for the current candidate. Write a technical reason for each finding, prepare the review, then explicitly record the exact decision with your name. Changed reasons must be prepared again. This does not pass failed acceptance criteria, waive higher-severity findings or accept the candidate. A fresh independent QA review is still required. If no QA step remains, prepare and separately approve the exact one-step allowance; repair rounds and the absolute ceiling remain enforced. Then explicitly continue to QA, without a generic prerequisite-explanation field.
+
+The delivery record distinguishes acceptance, a matching source commit, a verified push and deployment evidence. An absent factory deployment record means **not recorded**, even if an operator has deployed the product separately. Earlier accepted versions and observations remain historical when the candidate changes. See [the scope and acceptance conditions](docs/blocked-run-recovery-scope.md) and [validation evidence and limits](docs/blocked-run-recovery-validation.md). Closing a run without acceptance preserves its evidence and does not mark its criteria passed.
+
+To save an accepted version locally, open **Delivery & GitHub**, choose its accepted-version row, then **Review accepted task and local save**. Review the full changes, message and author before the separate **Create local commit** confirmation. A new project can make its first commit here; no baseline commit or GitHub repository is required.
+
+
+If planning itself fails before recording a proposal and the source is unchanged, **Review a fresh planning request** opens a candidate- and failed-attempt-bound retry. It requires your name and explicit confirmation, uses one existing AI step, and preserves the failed attempt. It cannot retry changed source, an in-flight role, another phase or an exhausted allowance. Runtime readiness runs again before the fresh request. The current Codex adapter recognises only narrowly defined recoverable CLI reconnect notices followed by a verified final completion; unknown errors and incomplete/failed streams remain failures.
+
+During actual provider-capacity waits, activity reports **Waiting for AI capacity** instead of active implementation. The view clears when real progress arrives. **View activity** is navigation and remains available while work runs; execution decisions remain guarded.

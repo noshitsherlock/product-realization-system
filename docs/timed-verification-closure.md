@@ -4,7 +4,7 @@ This follow-up extends [first-run reliability](first-run-reliability.md) with ob
 
 ## Review timed and clipboard browser cases
 
-Fresh generated plans use schema version **3**, retaining the structural **12 cases × 8 steps, at most 96 total actions**. Existing valid reviewed version-1 and version-2 plans retain their payloads, hashes and earlier capabilities; they are not silently upgraded. New capabilities require a new explicit plan review and candidate-bound execution. Preparation still requests a bounded model call; running a reviewed browser check is a protected host action with no model call.
+Fresh generated plans use schema version **3**, retaining the structural **12 cases, 12 steps per case, and a separately enforced 96 total actions**. Existing valid reviewed version-1 and version-2 plans retain their payloads, hashes and earlier capabilities; they are not silently upgraded. New capabilities require a new explicit plan review and candidate-bound execution. Preparation still requests a bounded model call; running a reviewed browser check is a protected host action with no model call.
 
 | Action | Reviewed effect and bounds |
 | --- | --- |
@@ -13,7 +13,7 @@ Fresh generated plans use schema version **3**, retaining the structural **12 ca
 | `clipboard_mode` | Once in the setup prefix, `value` `available`, `unavailable` or `denied`. Available supplies an isolated in-memory `readText`/`writeText` API; unavailable leaves that API absent; denied rejects with `NotAllowedError`. |
 | `assert_clipboard` | Compare the simulated clipboard's exact text, at most 2,000 characters, after an explicit clipboard mode. |
 
-Setup actions count toward the same eight-step case limit. The prefix runs before application scripts can capture the real API or schedule timers; late/duplicate setup or unsupported parameters are refused. Plans still use fixed semantic targets and assertions, not arbitrary scripts or selectors.
+Setup actions count toward the same twelve-step case limit. The prefix runs before application scripts can capture the real API or schedule timers; late/duplicate setup or unsupported parameters are refused. Plans still use fixed semantic targets and assertions, not arbitrary scripts or selectors.
 
 ### Understand virtual-time evidence
 

@@ -117,7 +117,11 @@ function renderAcceptedHandoff(refs, run) {
   setText(refs.intro, value.status === "historical" ? "This accepted result is preserved as history. The local project now has different source or Git history; use GitHub updates to inspect the current project." : "Acceptance is recorded. Try the app, review the complete source changes, then explicitly save a local Git commit.");
   const key = `${state.project}/${run.id}`;
   if (refs.key !== key) {
-    refs.key = key; const defaults = acceptedDrafts.get(key) || { message: run.title || "Save accepted version", author_name: value.identity?.name || "", author_email: value.identity?.email || "" };
+    refs.key = key; const defaults = acceptedDrafts.get(key) || {
+      message: value.review?.message ?? (run.title || "Save accepted version"),
+      author_name: value.review?.author?.name ?? value.identity?.name ?? "",
+      author_email: value.review?.author?.email ?? value.identity?.email ?? ""
+    };
     for (const [name, input] of Object.entries(refs.fields)) input.value = defaults[name] || "";
   }
   setText(refs.reason, value.reason || ""); refs.reason.hidden = !value.reason;

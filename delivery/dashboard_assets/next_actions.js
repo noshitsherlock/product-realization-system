@@ -8,6 +8,7 @@ function nextStepNavigationLabel(item) {
 }
 
 function guidanceNavigationLabel(guide, run) {
+  if (run?.recovery?.visible && run.recovery.next?.label) return run.recovery.next.label;
   if (typeof completionReviewNeeded === "function" && completionReviewNeeded(run)) return "Review software acceptance change";
   if (guide?.target === "checks-history") return "Open Checks & history";
   if(typeof guidedTestingVisible==="function"&&guidedTestingVisible(run)&&run.status!=="accepted")return guidedNavigationLabel(run);
@@ -37,6 +38,7 @@ function guidanceNavigationEffect(guide, run) {
   return "Opens the review section. This button starts no AI work.";
 }
 function guidanceDecisionEffect(guide, run) {
+  if (run?.recovery?.visible) return run.recovery.next?.effect || "";
   if (typeof completionReviewNeeded === "function" && completionReviewNeeded(run)) return "Then: review the exact AC-09 change before approving. Intended-display testing stays pending.";
   if (guide?.target === "qa-recovery") return "Review capacity, repair and evidence separately. Opening the recovery flow starts no AI work.";
   if (run?.qa_corrections?.can_request) return guide.consequence;
@@ -104,4 +106,40 @@ function qaRecoveryNextStep(run) {
   if(preview.can_start)return "preview";
   if(preview.status==="ready"&&preview.lan?.can_prepare&&!["ready","enabled"].includes(preview.lan?.status))return "phone";
   return event.can_record&&!event.ready?"event":"recovery";
+}
+
+function renderRecoveryBrief(refs, run) {
+  const value = run?.recovery;
+  refs.recovery.hidden = !value?.visible;
+  refs.action.disabled = value?.visible && value.next?.enabled === false;
+  if (!value?.visible) return;
+  setText(refs.whyLabel, run.status === "running" ? "What is happening" : run.status === "accepted" ? "Current result" : run.status === "closed_not_accepted" ? "Why this run closed" : run.status === "blocked" ? "Why work stopped" : "Why this needs attention");
+  setText(refs.why, value.why || "Review the next action before continuing.");
+  setText(refs.next, value.next?.reason || value.next?.effect || "Open the review below to see the available decision.");
+  const signature = JSON.stringify(value.saved || []);
+  if (refs.saved.dataset.signature !== signature) {
+    refs.saved.dataset.signature = signature; refs.saved.replaceChildren();
+    for (const item of value.saved || []) {
+      const row = node("li"), title = node("strong", "", item.label), detail = node("span", "", item.detail || "");
+      const status = node("span", "recovery-record-status", {current:"Current",retained:"Kept",historical:"Earlier version",missing:"Not recorded",not_recorded:"Not recorded",recorded:"Recorded"}[item.status] || String(item.status || "Kept").replaceAll("_", " "));
+      row.append(title, status, detail); refs.saved.append(row);
+    }
+  }
+  const choiceSignature = JSON.stringify(value.alternatives || []);
+  refs.alternatives.hidden = !(value.alternatives || []).length;
+  if (refs.choices.dataset.signature !== choiceSignature) {
+    refs.choices.dataset.signature = choiceSignature; refs.choices.replaceChildren();
+    for (const item of value.alternatives || []) {
+      const option = node("div"), button = node("button", "button button-quiet", item.label); button.type = "button"; button.disabled = item.enabled === false;
+      button.addEventListener("click", () => openRecoveryDestination(item.target));
+      option.append(button, node("p", "small muted", item.effect || item.reason || "Opens a review; starts no work.")); refs.choices.append(option);
+    }
+  }
+}
+function openRecoveryDestination(target) {
+  const refs = state.refs;
+  if (!refs) return;
+  const panel = {"planning-retry":refs.planningRetry?.panel,"qa-disposition":refs.qaDisposition?.panel,"closure":refs.closure?.panel,"qa-recovery":refs.qaRecovery?.panel,"checks-history":refs.checksHistory?.panel,"review":refs.form,"handoff":refs.acceptedHandoff?.panel,"evidence":refs.evidence?.panel,"host":refs.hostCheck?.panel,"browser":refs.browserCheck?.panel}[target];
+  if (panel && !panel.hidden) { if (target === "review" && refs.secondary) refs.secondary.open = true; revealSection(panel); }
+  else { followTaskGuidance(); }
 }

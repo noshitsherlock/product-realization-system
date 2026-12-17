@@ -2,6 +2,7 @@
 
 function browserPlanVisible(run) {
   const plan = run.browser_verification; const host = run.verification_task;
+  if (plan?.available && run.recovery?.visible && run.recovery.next?.target === "browser") return true;
   if (!plan?.available || run.status !== "blocked" || !["prerequisite", "execution_readiness"].includes(run.blocked_kind) || run.phase !== "qa") return false;
   if (!run.qa_evidence_gate && ["running", "reserved", "passed", "continued"].includes(host?.status) && plan.status !== "stale") return false;
   if (host?.can_run && plan.status === "missing") return false;
@@ -45,7 +46,8 @@ function renderBrowserVerification(refs, run) {
   if (refs.cases.dataset.signature !== signature) {
     refs.coverage.replaceChildren(node("h4", "", "What this plan covers"));
     const list = node("ul", "check-list");
-    if (!plan.coverage) list.append(node("li", "body-text", "Legacy plan: criterion coverage is unknown. A passing run proves only its listed steps."));
+    if (!plan.plan_hash) list.append(node("li", "body-text", "No browser plan has been prepared yet. Prepare a plan, then review its checks before running it."));
+    else if (!plan.coverage) list.append(node("li", "body-text", "Earlier plan: criterion coverage is unknown. A passing run proves only its listed steps."));
     else for (const item of plan.coverage) list.append(node("li", "body-text", `${item.criterion} — ${item.case_ids.length ? `Planned cases: ${item.case_ids.join(", ")}${item.not_covered_reason.trim() ? ` · Partly not covered: ${item.not_covered_reason}` : ""}` : `Not covered: ${item.not_covered_reason}`}`));
     refs.coverage.append(list);
     refs.cases.replaceChildren();

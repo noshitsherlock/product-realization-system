@@ -179,6 +179,10 @@ jobs:
         run: python tools/test_run_closure.py
       - name: First-run reliability preserves readiness, dispatch accounting and browser bounds
         run: python tools/test_first_run_reliability.py
+      - name: Partial browser evidence assessment guards
+        run: python tools/test_partial_browser_evidence.py
+      - name: Independent partial browser evidence gates
+        run: python tools/test_partial_browser_evidence_independent.py
 
       - name: Local agent executor validates structured output and enforces process limits
         run: python tools/test_codex_executor.py
@@ -247,6 +251,11 @@ jobs:
 
       - name: Reviewed low findings preserve exact evidence and separate QA
         run: python tools/test_qa_dispositions_independent.py
+
+      - name: Guard recovery guidance and one-QA-step review
+        run: python tools/test_recovery_backend.py
+      - name: Guard reviewed recovery through actual HTTP actions
+        run: python tools/test_blocked_run_recovery_independent.py
       - name: Project overviews derive progress and verification from observed evidence
         run: python tools/test_project_overview.py
       - name: Task discussions preserve read-only calls and explicit task saves
