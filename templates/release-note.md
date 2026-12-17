@@ -79,3 +79,18 @@ decision: approve-release
   outcomes stage reads this; a release note that ends at the deployment has handed nobody
   anything to check.
 -->
+
+
+## Application source and publication status
+
+Record application-source delivery separately from deployment and shared-system documentation:
+
+- Application repository URL (or explicitly no remote configured):
+- Branch and exact application commit:
+- Local worktree status:
+- Remote branch and observed commit, if publication was authorized:
+- Deployed artifact/version and relationship to that source commit:
+- Publication status: not authorized / local source only / committed locally / pushed and verified:
+- Private credentials, event data and backups excluded from the publication:
+
+A running deployment, a source ZIP under protected Git metadata, or a pushed framework-documentation commit does not establish that the application's source was committed or pushed. If those differ, state the gap directly. Do not initialize a repository or publish source without applicable user authorization.

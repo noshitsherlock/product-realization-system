@@ -350,3 +350,8 @@ The follow-up to the completed-event scoreboard adds a host-only named archive: 
 ### Jul-quiz: independent organizer spaces (2026-12-15)
 
 Product trigger: sharing the single host code would share the same event and rotate the existing organizer session. The bounded slice adds owner-created organizer spaces, each with its own code, participant URL, sessions and archive namespace, while retaining the legacy event and saved results. Its verification contract now lives in the hosted-deployment guide: root plus two child spaces, cross-credential read/write denials, scoped links/QRs, failure rollback and exact preservation of legacy event/archive/session state. Independent QA and deployment evidence remain with the private product slice. Code recovery/reissue, organizer deletion and generalized factory multi-tenant deployment automation remain follow-ups; documenting the contract does not implement those capabilities.
+
+
+### Jul-quiz: distinguish hosted delivery from source publication (2026-12-17)
+
+Product evidence: the application was deployed and its source archived under protected Git metadata, but the normal product repository had zero commits and no remote; only the shared-system documentation had been pushed. The publication slice imports the verified deployed source, protects local data/credentials with ignore rules, and independently checks a fresh staged tree before the user-authorized private repository push. The release-note template now requires the application repository, source commit, local status and observed remote commit separately from deployment and framework commits. This improves the manual handoff; automatic enforcement of source-publication status remains a follow-up.
