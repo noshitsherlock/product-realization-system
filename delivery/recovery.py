@@ -81,6 +81,28 @@ def recovery_view(run):
         result['next'] = _step('planning-retry', 'Review a fresh planning request', 'planning-retry',
                                'The previous call failed without changing source. Its output has not been adopted.', planning['effect'])
         return result
+    prerequisite = run.get('check_prerequisites') or {}
+    if prerequisite.get('available'):
+        restored = prerequisite.get('status') == 'restored'
+        active_action = prerequisite.get('active_action')
+        if active_action:
+            headline = {'prepare-check-prerequisites':'Preparing dependency review',
+                        'restore-check-prerequisites':'Downloading locked dependencies',
+                        'retry-prerequisite-checks':'Running approved checks'}.get(active_action, 'Dependency recovery is working')
+            result.update(visible=True, state='check_prerequisite_working', headline=headline,
+                          why='The requested operation is running. No AI step or repair round is being used; wait for its recorded result.')
+            result['next'] = _step('check-prerequisites', 'View dependency recovery progress', 'check-prerequisites',
+                                  result['why'], 'Opens progress only. It does not repeat the operation.')
+            return result
+        result.update(visible=True, state='check_prerequisite', headline='Dependencies downloaded · retry checks' if restored else 'A build dependency is missing',
+                      why=prerequisite.get('reason') or 'The offline checks could not find a locked dependency. Your code and previous work are saved.')
+        result['next'] = _step('check-prerequisites', 'Retry approved checks' if restored else 'Review missing dependencies',
+                              'check-prerequisites', result['why'],
+                              'Review the dependency download and retry the unchanged approved checks separately. This uses no AI step or repair round; QA remains separate.')
+        if closure.get('can_close') or closure.get('can_retire'):
+            result['alternatives'].append(_step('stop', 'Stop and retain this work', 'closure',
+                'You can stop instead of restoring the dependency cache.', 'Close without acceptance and retain the saved work and history.'))
+        return result
     if status in {'closed', 'retired'}:
         result.update(state='closed_unaccepted', headline='Stopped without acceptance',
                       why='This run is closed. Its candidate, findings, observations and closure reason remain historical.')

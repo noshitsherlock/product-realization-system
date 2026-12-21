@@ -1402,6 +1402,9 @@ class Coordinator:
                 self.save(state, "implementation.submitted")
             elif phase == "checks":
                 if not self._checks(state):
+                    from delivery.check_prerequisites import offline_cargo_failure
+                    if state['status'] != 'blocked' and offline_cargo_failure(self, state):
+                        return self._block(state, 'Approved offline checks need a locked dependency in the local Cargo cache. Review prerequisite recovery; no engineering repair or AI step was started for this check failure.', 'prerequisite')
                     if state["status"] == "blocked" or not self._retry(state, "Observed project checks failed."):
                         break
                 else:

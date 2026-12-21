@@ -1175,7 +1175,18 @@ class Dashboard:
                 consequence='Uses one approved fix round and the existing engineer/checks/QA path. Missing verification remains required; no scope, check or allowance changes.')
         elif 'request-qa-corrections' in actions:
             actions.remove('request-qa-corrections')
+        from delivery.check_prerequisites import CheckPrerequisites
+        result['check_prerequisites'] = CheckPrerequisites(coordinator).view()
+        current_job = self.job()
+        if (current_job and current_job.get('status') == 'running'
+                and current_job.get('project_id') == project_id and current_job.get('run_id') == run_id
+                and current_job.get('action') in {'prepare-check-prerequisites', 'restore-check-prerequisites', 'retry-prerequisite-checks'}):
+            result['check_prerequisites']['active_action'] = current_job['action']
         if summary:
+            if result['check_prerequisites'].get('available'):
+                from delivery.recovery import apply_recovery
+                apply_recovery(result)
+                presentation['summary'] = result['recovery']['why']
             if dependencies is not None:
                 result['dependency_update'] = {key: dependencies[key] for key in ('declared', 'scope_approved', 'recorded', 'error')}
             return result
@@ -1255,11 +1266,58 @@ class Dashboard:
             result['actions'].append('retry-planning')
         from delivery.recovery import apply_recovery
         apply_recovery(result)
+        if result['check_prerequisites'].get('available'):
+            presentation['summary'] = result['recovery']['why']
         return result
 
     def job(self) -> dict | None:
         with self._lock:
             return self._job.copy() if self._job else None
+
+    def submit_check_prerequisites(self, project_id, run_id, body):
+        action = body.get('action')
+        fields = {
+            'prepare-check-prerequisites': {'action', 'candidate'},
+            'restore-check-prerequisites': {'action', 'candidate', 'review_hash', 'actor', 'confirmed'},
+            'retry-prerequisite-checks': {'action', 'candidate', 'actor'},
+        }
+        if (action not in fields or set(body) != fields[action]
+                or any(not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000
+                       for key, value in body.items() if key != 'confirmed')
+                or ('confirmed' in body and body['confirmed'] is not True)):
+            raise WorkError('Review the exact dependency recovery and explicitly confirm its effects.')
+        if self._preview_busy(project_id):
+            raise WorkError('Stop the owned app before restoring dependencies or retrying project checks.')
+        coordinator = self.coordinator(project_id, run_id, execute=action == 'retry-prerequisite-checks')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_check_prerequisites, coordinator, body.copy(), job['id'])
+        return job
+
+    def _perform_check_prerequisites(self, coordinator, body, job_id):
+        error = None
+        try:
+            from delivery.check_prerequisites import CheckPrerequisites
+            service = CheckPrerequisites(coordinator)
+            if body['action'] == 'prepare-check-prerequisites':
+                service.review(body['candidate'])
+            elif body['action'] == 'restore-check-prerequisites':
+                service.restore(body['candidate'], body['review_hash'], body['actor'])
+            else:
+                result = service.retry(body['candidate'], body['actor'])
+                if not result['passed']:
+                    error = 'Project checks did not pass. Inspect the new results; no AI step or repair round was used.'
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'Dependency recovery stopped. Inspect its saved review and result.'
+        except Exception:
+            error = 'Dependency recovery stopped unexpectedly. Inspect its recorded operation before retrying.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit_planning_retry(self, project_id, run_id, body):
         if (set(body) != {'action', 'candidate', 'attempt', 'review_hash', 'actor'}
@@ -1508,6 +1566,8 @@ class Dashboard:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') in {'prepare-check-prerequisites', 'restore-check-prerequisites', 'retry-prerequisite-checks'}:
+            return self.submit_check_prerequisites(project_id, run_id, body)
         if body.get('action') in {'review-software-completion', 'approve-software-completion', 'review-checks-retest', 'run-checks-retest'}:
             return self.submit_software_completion(project_id, run_id, body)
         if body.get('action') == 'refresh-project-checks':
@@ -1991,6 +2051,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             "/qa_recovery.js": ("qa_recovery.js", "text/javascript"),
             "/qa_disposition.js": ("qa_disposition.js", "text/javascript"),
             "/planning_retry.js": ("planning_retry.js", "text/javascript"),
+            "/check_prerequisites.js": ("check_prerequisites.js", "text/javascript"),
             "/recovery.css": ("recovery.css", "text/css"),
                   "/qa_recovery.css": ("qa_recovery.css", "text/css"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),

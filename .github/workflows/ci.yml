@@ -183,6 +183,14 @@ jobs:
         run: python tools/test_partial_browser_evidence.py
       - name: Independent partial browser evidence gates
         run: python tools/test_partial_browser_evidence_independent.py
+      - name: Offline Cargo prerequisite recovery preserves AI and repair allowance
+        run: python tools/test_check_prerequisites.py
+      - name: Independent prerequisite recovery HTTP and authority guards
+        run: python tools/test_check_prerequisites_independent.py
+      - name: Locked Cargo cache adapter boundaries
+        run: python -m unittest adapters.cargo.test_cache
+      - name: Independent Cargo cache adapter command guards
+        run: python -m unittest adapters.cargo.test_cache_independent
 
       - name: Local agent executor validates structured output and enforces process limits
         run: python tools/test_codex_executor.py

@@ -52,8 +52,10 @@ function renderRunClosure(refs, run) {
   // Retiring: a stopped run with calls left (e.g. its source changed) that you no longer want.
   refs.retiring = Boolean(!closed && !value.limits.exhausted && value.limits.can_retire);
   const retired = closed && value.record.binding.trigger === "retired";
-  setText(refs.status, closed ? (retired ? "Retired" : "Closed without acceptance") : refs.retiring ? "Retire this run" : value.limits.absolute_ceiling ? "Hard limit reached" : "Approved calls used up");
-  setText(refs.help, closed ? "Not accepted. Evidence and history are kept." : refs.retiring ? "Stops this run for good. Nothing is accepted, no calls are used, and history is kept." : "Close it as not accepted, or request more calls."); refs.help.classList.add("small", "muted");
+  const prerequisite = Boolean(run.check_prerequisites?.available);
+  const repairLimit = run.budgets?.consumed?.max_invocations < run.budgets?.effective?.max_invocations;
+  setText(refs.status, closed ? (retired ? "Retired" : "Closed without acceptance") : prerequisite ? "Optional: stop and retain this work" : refs.retiring ? "Retire this run" : value.limits.absolute_ceiling ? "Hard limit reached" : repairLimit ? "Approved repair rounds used up" : "Approved calls used up");
+  setText(refs.help, closed ? "Not accepted. Evidence and history are kept." : prerequisite ? "Dependency recovery uses no AI step or repair round. You can instead choose to stop without acceptance and retain the saved work." : refs.retiring ? "Stops this run for good. Nothing is accepted, no calls are used, and history is kept." : repairLimit ? "Close without acceptance, or separately review the repair allowance." : "Close it as not accepted, or request more calls."); refs.help.classList.add("small", "muted");
   setText(refs.closeText, refs.retiring ? "Retire without accepting. This can't be undone." : "Close without accepting. Evidence and history are kept.");
   setText(refs.close, refs.retiring ? "Retire run" : "Close as not accepted");
   refs.close.classList.toggle("button-danger", refs.retiring);

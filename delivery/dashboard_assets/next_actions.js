@@ -139,7 +139,7 @@ function renderRecoveryBrief(refs, run) {
 function openRecoveryDestination(target) {
   const refs = state.refs;
   if (!refs) return;
-  const panel = {"planning-retry":refs.planningRetry?.panel,"qa-disposition":refs.qaDisposition?.panel,"closure":refs.closure?.panel,"qa-recovery":refs.qaRecovery?.panel,"checks-history":refs.checksHistory?.panel,"review":refs.form,"handoff":refs.acceptedHandoff?.panel,"evidence":refs.evidence?.panel,"host":refs.hostCheck?.panel,"browser":refs.browserCheck?.panel}[target];
+  const panel = {"check-prerequisites":refs.checkPrerequisites?.panel,"planning-retry":refs.planningRetry?.panel,"qa-disposition":refs.qaDisposition?.panel,"closure":refs.closure?.panel,"qa-recovery":refs.qaRecovery?.panel,"checks-history":refs.checksHistory?.panel,"review":refs.form,"handoff":refs.acceptedHandoff?.panel,"evidence":refs.evidence?.panel,"host":refs.hostCheck?.panel,"browser":refs.browserCheck?.panel}[target];
   if (panel && !panel.hidden) { if (target === "review" && refs.secondary) refs.secondary.open = true; revealSection(panel); }
   else { followTaskGuidance(); }
 }
