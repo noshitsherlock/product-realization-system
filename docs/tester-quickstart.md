@@ -389,6 +389,12 @@ If the next action is a known-limitation review, read every listed finding and e
 
 For a real defect, use the reviewed repair route instead. For missing checks or observations, use the evidence review and repeat only what the current version requires. If work cannot continue within its approved limits, use **Other ways forward** to review closure without acceptance. A closed run retains its source/evidence/history and can seed a follow-up; it is not shown as completed successfully.
 
+For the reviewed NoShitSherlock remembered-filter task, follow **Review source repair** first. Its exact review preserves the original ten criteria and permits only the GUI, preference module and focused README changes. The separate allowance review is six cumulative AI steps and two repair rounds; four steps and one repair were already consumed. Approving it starts nothing and refunds nothing. **Request reviewed source repair** uses the one engineer repair, runs the same frozen checks and pauses before QA.
+
+After those checks pass, choose **Prepare automatic verification review**, inspect the candidate/baseline/helper identities and local effects, then **Register reviewed verification**. Registration starts no test. Choose **Run verification** in the configured verification panel and follow its working status; repeat/conflicting actions stay disabled. This run spends no AI step or repair round. It drives actual production egui controls against isolated preference storage and a controlled inventory in wide and compact layouts, including app reconstruction and a baseline comparison. It is an equivalent desktop harness, not a physical macOS-window test, and it does not use your real preferences or live process inventory.
+
+Review the saved observations before separately choosing **Continue to QA** (a separate independent QA step). That is the remaining ordinary QA role step. Missing, failed, incomplete or stale evidence cannot become a pass through a text explanation, another generic Resume or a changed receipt timestamp. A passing verifier does not accept, commit, push or deploy the app. This fixed task-specific recipe is not a general desktop-testing platform; see [its exact scope and limits](gui-filter-automated-verification-scope.md).
+
 After QA passes, review candidate acceptance separately from the local commit, GitHub push and deployment. The dashboard reports each recorded result; it does not infer a deployment from a URL or treat an old accepted version as acceptance of changed source.
 
 

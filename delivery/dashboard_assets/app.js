@@ -88,6 +88,7 @@ function refreshActionFeedback() {
   const current = [...state.pendingMutations.values()].at(-1);
   if (state.refs?.review) state.refs.review.setAttribute("aria-busy", String(Boolean(active && ((current?.project === state.project && current?.run === state.run) || (state.job?.project_id === state.project && state.job?.run_id === state.run)))));
   if (state.refs?.checkPrerequisites?.panel?.isConnected && state.refs.checkPrerequisites.run && typeof renderCheckPrerequisites === "function") renderCheckPrerequisites(state.refs.checkPrerequisites, state.refs.checkPrerequisites.run);
+  if (state.refs?.guiFilterVerification?.panel?.isConnected && state.refs.guiFilterVerification.run && typeof renderGuiFilterVerification === "function") renderGuiFilterVerification(state.refs.guiFilterVerification, state.refs.guiFilterVerification.run);
   if (typeof taskChat !== "undefined" && taskChat.refs && typeof renderDiscussion === "function") renderDiscussion(taskChat.refs, taskChat.refs.discussion);
 }
 function beginMutation(path, body, button) {
@@ -213,6 +214,7 @@ function runPath(run = state.run, project = state.project) {
   return `/api/projects/${encodeURIComponent(project)}/runs/${encodeURIComponent(run)}`;
 }
 function statusLabel(run) {
+  if (run.gui_filter_verification?.supported) return run.recovery?.headline || run.presentation?.status_label || "GUI verification";
   if (run.check_prerequisites?.available) return run.recovery?.headline || "A build dependency is missing";
   if (run.qa_recovery?.available && run.event_observations?.can_record && !run.event_observations.ready) return "Event checks needed";
   if (run.qa_corrections?.can_request) return "QA source corrections needed";
@@ -433,6 +435,7 @@ function budgetText(run) {
   return Number.isFinite(used) && Number.isFinite(limit) ? { used, limit, text: `${used} of ${limit} AI steps used · ${Math.max(0, limit - used)} left` } : null;
 }
 function guidanceReason(guide, run) {
+  if (run?.gui_filter_verification?.supported) return run.recovery?.why || run.gui_filter_verification.reason;
   if (run?.check_prerequisites?.available) return run.recovery?.why || run.check_prerequisites.reason;
   if (run?.qa_corrections?.can_request) return guide.happened;
   if (run?.verification_needs && guide.target === "evidence") return String(guide.happened || "Review the missing evidence before continuing.");
@@ -496,6 +499,7 @@ function revealSection(element) {
 }
 function followTaskGuidance() {
   const run = state.detail; const target = run?.presentation?.guidance?.target; const refs = state.refs;
+  if (target === "gui-filter-verification" && refs?.guiFilterVerification && !refs.guiFilterVerification.panel.hidden) { revealSection(refs.guiFilterVerification.panel); return; }
   if (target === "check-prerequisites" && refs?.checkPrerequisites && !refs.checkPrerequisites.panel.hidden) { revealSection(refs.checkPrerequisites.panel); return; }
   if (target === "planning-retry" && refs?.planningRetry && !refs.planningRetry.panel.hidden) { revealSection(refs.planningRetry.panel); return; }
   if (target === "qa-disposition" && refs?.qaDisposition && !refs.qaDisposition.panel.hidden) { revealSection(refs.qaDisposition.panel); return; }
@@ -603,6 +607,7 @@ function buildDetail() {
   const qaDisposition = typeof buildQADisposition === "function" ? buildQADisposition() : { panel: Object.assign(node("div"), {hidden:true}) };
   const planningRetry = typeof buildPlanningRetry === "function" ? buildPlanningRetry() : { panel: Object.assign(node("div"), {hidden:true}) };
   const checkPrerequisites = typeof buildCheckPrerequisites === "function" ? buildCheckPrerequisites() : { panel: Object.assign(node("div"), {hidden:true}) };
+  const guiFilterVerification = typeof buildGuiFilterVerification === "function" ? buildGuiFilterVerification() : {panel:Object.assign(node("div"), {hidden:true})};
   const completion = buildSoftwareCompletion();
   const checksHistory = buildChecksHistory();
   const guided = typeof buildGuidedVerification === "function" ? buildGuidedVerification() : {panel:node("div")};
@@ -614,11 +619,11 @@ function buildDetail() {
   const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
   // Decision form sits right under the status area; reference material follows.
   const taskContext = node("details", "detail-section run-task-context"); taskContext.append(node("summary", "", "Task context and implementation plan"), problem, outcome, plan);
-  const review = node("div", "run-review"); review.append(completion.panel, checksHistory.panel, guided.panel, checkPrerequisites.panel, planningRetry.panel, qaDisposition.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
+  const review = node("div", "run-review"); review.append(completion.panel, checksHistory.panel, guided.panel, guiFilterVerification.panel, checkPrerequisites.panel, planningRetry.panel, qaDisposition.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
 
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { completion, checksHistory, guided, qaRecovery, qaDisposition, planningRetry, checkPrerequisites, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
+  state.refs = { completion, checksHistory, guided, qaRecovery, qaDisposition, planningRetry, checkPrerequisites, guiFilterVerification, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -722,7 +727,7 @@ function renderDetail(run) {
   if (typeof renderScopeRevision === "function") renderScopeRevision(refs.scopeRevision, run);
   if (typeof renderVerificationNeeds === "function") renderVerificationNeeds(refs.evidence, run);
   const sourceCorrections = Boolean(run.qa_corrections?.can_request);
-  const secondaryRecovery = Boolean(run.verification_needs || run.check_prerequisites?.available);
+  const secondaryRecovery = Boolean(run.verification_needs || run.check_prerequisites?.available || run.gui_filter_verification?.supported);
   refs.secondary.hidden = !secondaryRecovery || sourceCorrections;
   // Keep optional capacity/closure visible as a disclosure, not a competing first decision.
   if (secondaryRecovery && !sourceCorrections) {
@@ -804,6 +809,7 @@ function renderDetail(run) {
   if (typeof renderQADisposition === "function" && refs.qaDisposition.form) renderQADisposition(refs.qaDisposition, run);
   if (typeof renderPlanningRetry === "function" && refs.planningRetry.form) renderPlanningRetry(refs.planningRetry, run);
   if (typeof renderCheckPrerequisites === "function" && refs.checkPrerequisites.form) renderCheckPrerequisites(refs.checkPrerequisites, run);
+  if (typeof renderGuiFilterVerification === "function" && refs.guiFilterVerification.form) renderGuiFilterVerification(refs.guiFilterVerification, run);
   renderSoftwareCompletion(refs.completion,run);
   renderChecksHistory(refs.checksHistory,run);
   const guidedVisible=typeof guidedTestingVisible==="function"&&guidedTestingVisible(run);
@@ -815,7 +821,8 @@ function renderDetail(run) {
     if(typeof renderQARecovery==="function")renderQARecovery(refs.qaRecovery,run);
   }
   // The authoritative review must not compete with the generic prerequisite form.
-  if (run.recovery?.visible && ["qa-disposition", "planning-retry", "check-prerequisites"].includes(run.recovery.next?.target)) {
+if ((run.recovery?.visible && ["qa-disposition", "planning-retry", "check-prerequisites", "gui-filter-verification"].includes(run.recovery.next?.target))
+ || (run.gui_filter_verification?.supported && ["blocked", "ready", "running"].includes(run.status))) {
     refs.form.hidden = true;
     refs.qaRecovery.panel.hidden = true;
     refs.reason.hidden = true;

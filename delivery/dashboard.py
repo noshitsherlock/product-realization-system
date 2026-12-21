@@ -586,7 +586,7 @@ class Dashboard:
         if state["status"] == "blocked":
             records = state.get('extensions', [])
             if (records and records[-1]['approval'] is None
-                    and records[-1]['proposal'].get('next_action', {}).get('action') in {'qa_recovery', 'qa_disposition'}):
+                    and records[-1]['proposal'].get('next_action', {}).get('action') in {'qa_recovery', 'qa_disposition', 'gui_filter_repair'}):
                 proposal = records[-1]['proposal']
                 fresh = (proposal.get('checkpoint') == Coordinator._extension_checkpoint(state)
                          and bool(state.get('events')) and state['events'][-1].get('event') == 'extension.proposed')
@@ -1177,13 +1177,15 @@ class Dashboard:
             actions.remove('request-qa-corrections')
         from delivery.check_prerequisites import CheckPrerequisites
         result['check_prerequisites'] = CheckPrerequisites(coordinator).view()
+        from delivery.gui_filter_verification import GuiFilterVerification
+        result['gui_filter_verification'] = GuiFilterVerification(coordinator).view()
         current_job = self.job()
         if (current_job and current_job.get('status') == 'running'
                 and current_job.get('project_id') == project_id and current_job.get('run_id') == run_id
                 and current_job.get('action') in {'prepare-check-prerequisites', 'restore-check-prerequisites', 'retry-prerequisite-checks'}):
             result['check_prerequisites']['active_action'] = current_job['action']
         if summary:
-            if result['check_prerequisites'].get('available'):
+            if result['check_prerequisites'].get('available') or result['gui_filter_verification'].get('supported'):
                 from delivery.recovery import apply_recovery
                 apply_recovery(result)
                 presentation['summary'] = result['recovery']['why']
@@ -1266,13 +1268,60 @@ class Dashboard:
             result['actions'].append('retry-planning')
         from delivery.recovery import apply_recovery
         apply_recovery(result)
-        if result['check_prerequisites'].get('available'):
+        if result['check_prerequisites'].get('available') or result['gui_filter_verification'].get('supported'):
             presentation['summary'] = result['recovery']['why']
         return result
 
     def job(self) -> dict | None:
         with self._lock:
             return self._job.copy() if self._job else None
+
+    def submit_gui_filter_verification(self, project_id, run_id, body):
+        action = body.get('action')
+        fields = {
+            'prepare-gui-filter-capacity': {'action', 'candidate', 'contract_hash'},
+            'request-gui-filter-repair': {'action', 'candidate', 'contract_hash', 'actor'},
+            'prepare-gui-filter-verification': {'action', 'candidate'},
+            'register-gui-filter-verification': {'action', 'candidate', 'review_hash', 'actor', 'confirmed'},
+        }
+        if (action not in fields or set(body) != fields[action]
+                or any(not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000
+                       for key, value in body.items() if key != 'confirmed')
+                or ('confirmed' in body and body['confirmed'] is not True)):
+            raise WorkError('Review the exact GUI-filter repair or verification and its named operator.')
+        if self._preview_busy(project_id):
+            raise WorkError('Stop the owned app preview before source repair or isolated verification.')
+        coordinator = self.coordinator(project_id, run_id, execute=action == 'request-gui-filter-repair')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for its result.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_gui_filter_verification, coordinator, body.copy(), job['id'])
+        return job
+
+    def _perform_gui_filter_verification(self, coordinator, body, job_id):
+        error = None
+        try:
+            from delivery.gui_filter_verification import GuiFilterVerification
+            service = GuiFilterVerification(coordinator)
+            action, candidate = body['action'], body['candidate']
+            if action == 'prepare-gui-filter-capacity':
+                service.prepare_capacity(candidate, body['contract_hash'])
+            elif action == 'request-gui-filter-repair':
+                service.request_repair(candidate, body['contract_hash'], body['actor'])
+            elif action == 'prepare-gui-filter-verification':
+                service.prepare_verification(candidate)
+            else:
+                service.register_verification(candidate, body['review_hash'], body['actor'])
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'The native GUI review changed. Inspect the current candidate before continuing.'
+        except Exception:
+            error = 'The native GUI action stopped unexpectedly. Inspect its saved review; it will not replay automatically.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit_check_prerequisites(self, project_id, run_id, body):
         action = body.get('action')
@@ -1566,6 +1615,8 @@ class Dashboard:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') in {'prepare-gui-filter-capacity', 'request-gui-filter-repair', 'prepare-gui-filter-verification', 'register-gui-filter-verification'}:
+            return self.submit_gui_filter_verification(project_id, run_id, body)
         if body.get('action') in {'prepare-check-prerequisites', 'restore-check-prerequisites', 'retry-prerequisite-checks'}:
             return self.submit_check_prerequisites(project_id, run_id, body)
         if body.get('action') in {'review-software-completion', 'approve-software-completion', 'review-checks-retest', 'run-checks-retest'}:
@@ -2052,6 +2103,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             "/qa_disposition.js": ("qa_disposition.js", "text/javascript"),
             "/planning_retry.js": ("planning_retry.js", "text/javascript"),
             "/check_prerequisites.js": ("check_prerequisites.js", "text/javascript"),
+            "/gui_filter_verification.js": ("gui_filter_verification.js", "text/javascript"),
             "/recovery.css": ("recovery.css", "text/css"),
                   "/qa_recovery.css": ("qa_recovery.css", "text/css"),
                   "/verification_needs.js": ("verification_needs.js", "text/javascript"),

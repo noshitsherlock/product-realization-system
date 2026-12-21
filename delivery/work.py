@@ -305,6 +305,12 @@ class Coordinator:
 
     def _eligible_extension(self, state: dict) -> dict:
         records = state.get('extensions', [])
+        if (state.get('status') == 'blocked' and state.get('phase') == 'qa'
+                and state.get('blocked_kind') == 'prerequisite' and not state.get('inflight')
+                and records and records[-1]['approval'] is None
+                and records[-1]['proposal'].get('next_action', {}).get('action') == 'gui_filter_repair'):
+            from delivery.gui_filter_verification import GuiFilterVerification
+            return GuiFilterVerification(self).capacity_pending(state)
         if (state.get('status') == 'blocked' and state.get('phase') in {'qa', 'engineer'}
                 and state.get('blocked_kind') == 'prerequisite' and not state.get('inflight')
                 and records and records[-1]['approval'] is None
@@ -404,6 +410,9 @@ class Coordinator:
             if pending['action'] == 'qa_recovery':
                 state.update(status='blocked', blocked_kind='prerequisite', phase='qa',
                              reason='Capacity approved. Review the source findings and explicitly start repair; no model or verification was replayed.')
+            if pending['action'] == 'gui_filter_repair':
+                state.update(status='blocked', blocked_kind='prerequisite', phase='qa',
+                             reason='The exact six-step/two-repair allowance is approved. Review and explicitly start the native-filter source repair; no repair round, model, verification or QA has started from this approval.')
             if pending['action'] == 'browser_plan':
                 state.update(status='blocked', blocked_kind='prerequisite',
                              reason='Capacity approved. Prepare the browser check explicitly; no model or verification was replayed.')
@@ -816,6 +825,11 @@ class Coordinator:
                 self.save(state, "run.interrupted")
                 return state
             self._assert_source(state)
+            if state.get('phase') == 'qa' and not state.get('gui_filter_verification_active'):
+                from delivery.gui_filter_verification import GuiFilterVerification
+                native_review_gate = GuiFilterVerification(self).prepared_gate(state)
+                if native_review_gate:
+                    raise WorkError(native_review_gate)
             if state["status"] == "blocked":
                 if state.get('blocked_kind') == 'execution_readiness':
                     state.update(status='ready', reason=None, blocked_kind=None)
@@ -1013,6 +1027,10 @@ class Coordinator:
             from delivery.selected_low_repairs import SelectedLowRepairs
             selected = SelectedLowRepairs(self).context(state)
             context['explicit_selected_low_repair'] = selected
+        if role in {'engineer', 'qa'} and state.get('gui_filter_verification_active'):
+            from delivery.gui_filter_verification import GuiFilterVerification
+            context['reviewed_gui_filter_verification'] = GuiFilterVerification(self).context(state)
+            context['reviewed_gui_filter_verification_instruction'] = ('Use only the exact reviewed repair paths and fixed native test contract. Frozen checks and candidate-bound controlled GUI observations are separate mandatory evidence. The coordinator pauses after source repair and frozen checks; do not claim independent QA, native verification or acceptance from implementation or test-source inspection.')
         if role == 'engineer':
             from delivery.quiz_verification import QuizVerification
             if QuizVerification(self).view().get('supported'):
@@ -1159,6 +1177,13 @@ class Coordinator:
 
     def _execute_role(self, state: dict, role: str) -> dict | None:
         self._assert_pr_feedback()
+        if state.get('gui_filter_verification_active'):
+            from delivery.gui_filter_verification import GuiFilterVerification
+            try:
+                GuiFilterVerification(self).authorize_role(state, role)
+            except (WorkError, OSError, ValueError, TypeError, KeyError) as error:
+                self._block(state, str(error), 'prerequisite')
+                return None
         if len(state["attempts"]) >= self.effective_limits(state)["max_invocations"]:
             state["limit_pending"] = {"action": "role", "role": role, "phase": state["phase"]}
             self._block(state, "Agent invocation limit reached; no further call was made.", "limit")
@@ -1398,6 +1423,13 @@ class Coordinator:
                     if not any(item.strip() for item in report['blockers']):
                         return self._block(state, 'Engineer reported blocked without an implementation prerequisite. Review the saved report before requesting a corrected engineer call; later verification belongs in verification_pending.', 'handoff')
                     return self._block(state, "Engineer requires: " + "; ".join(report["blockers"]))
+                if state.get('gui_filter_verification_active'):
+                    from delivery.gui_filter_verification import GuiFilterVerification
+                    try:
+                        boundary = GuiFilterVerification(self).verify_repair_result(state)
+                    except (WorkError, OSError, ValueError, TypeError, KeyError) as error:
+                        return self._block(state, str(error), 'integrity')
+                    self.save(state, 'gui_filter.repair_source_checked', boundary)
                 state.update(status="ready", phase="checks", inflight=None)
                 self.save(state, "implementation.submitted")
             elif phase == "checks":
@@ -1411,6 +1443,14 @@ class Coordinator:
                     state.update(status="ready", phase="qa", inflight=None)
                     self.save(state, "checks.passed", {"candidate": state["expected_fingerprint"]})
             elif phase == "qa":
+                from delivery.gui_filter_verification import GuiFilterVerification
+                prepared_native_gate = GuiFilterVerification(self).prepared_gate(state)
+                if prepared_native_gate:
+                    return self._block(state, prepared_native_gate, 'prerequisite')
+                if state.get('gui_filter_verification_active'):
+                    native_gate = GuiFilterVerification(self).gate(state)
+                    if native_gate:
+                        return self._block(state, native_gate, 'prerequisite')
                 if state.get('selected_low_pause_after_engineer'):
                     from delivery.selected_low_repairs import SelectedLowRepairs
                     try:

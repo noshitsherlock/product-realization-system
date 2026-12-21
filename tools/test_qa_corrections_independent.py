@@ -146,7 +146,7 @@ class QACorrectionsIndependentTests(unittest.TestCase):
 
     def test_invalid_or_nonactionable_reports_cannot_open_a_correction_route(self):
         variants = []
-        report = copy.deepcopy(MIXED_QA); report['verdict'] = 'blocked'; variants.append(('blocked verdict', report))
+        report = copy.deepcopy(MIXED_QA); report['verdict'] = 'blocked'; report['findings'] = []; variants.append(('blocked evidence without actionable source findings', report))
         report = copy.deepcopy(MIXED_QA); report['acceptance'][0]['verdict'] = 'blocked'; report['findings'][0]['severity'] = 'low'; variants.append(('evidence-only low finding without failed criterion', report))
         report = copy.deepcopy(MIXED_QA); report['findings'] = []; variants.append(('no source finding', report))
         report = copy.deepcopy(MIXED_QA); report['findings'][0]['path'] = '../../outside.py'; variants.append(('escaped path', report))
@@ -162,6 +162,27 @@ class QACorrectionsIndependentTests(unittest.TestCase):
                 before = self.snapshot(case)
                 self.assertFalse(correction.view()['can_request'], label)
                 self.assertEqual(self.snapshot(case), before)
+
+    def test_numeric_line_ranges_are_annotations_without_weakening_path_guards(self):
+        report=copy.deepcopy(MIXED_QA)
+        report['findings']=[dict(report['findings'][0],path=name) for name in
+            ['feature.txt:41-43','feature.txt:70-76','feature.txt:41','feature.txt:41:3']]
+        case=self.build(report);view=QACorrections(case.work).view()
+        self.assertTrue(view['can_request'],view);self.assertEqual(len(view['findings']),4)
+        for path in ('../../outside.py:41-43','.git/config:70-76','/tmp/outside.py:1-3',
+                     'feature.txt:41-forty','feature.txt:41-43:9'):
+            with self.subTest(path=path):
+                unsafe=copy.deepcopy(MIXED_QA);unsafe['findings'][0]['path']=path
+                owned=self.build(unsafe);before=self.snapshot(owned)
+                self.assertFalse(QACorrections(owned.work).view()['can_request'])
+                self.assertEqual(self.snapshot(owned),before)
+        class LinkedSource(fixtures.CoordinatorTests):
+            def setUp(self):
+                super().setUp();(self.target/'source-link.txt').symlink_to('feature.txt')
+        linked=copy.deepcopy(MIXED_QA);linked['findings'][0]['path']='source-link.txt:41-43'
+        owned=self.build(linked,fixture=LinkedSource);before=self.snapshot(owned)
+        self.assertFalse(QACorrections(owned.work).view()['can_request'])
+        self.assertEqual(self.snapshot(owned),before)
 
     def test_exhausted_fix_or_role_capacity_is_never_increased(self):
         for limits in ({'fix_limit': 0}, {'max_invocations': 4}):

@@ -168,7 +168,8 @@ def snapshot(work, state):
         recipe = host._recipe()
         # Read only the spec frozen into the verified runtime recipe. A newer
         # unexecuted planner reply must never supply coverage for an old receipt.
-        if 'spec.json' in recipe['definition']['files']:
+        if (recipe['definition'].get('id') == 'local-web-browser-v1'
+                and 'spec.json' in recipe['definition']['files']):
             from delivery.browser_verification import validate_plan
             spec = host._read_json(host.directory / 'bundles' / recipe['recipe_hash'] / 'spec.json')
             if (spec.get('candidate') != state['expected_fingerprint'] or spec.get('definition_digest') != state['definition_digest']

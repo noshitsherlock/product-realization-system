@@ -256,6 +256,12 @@ jobs:
 
       - name: Mixed QA source corrections retain exact evidence and capacity gates
         run: python tools/test_qa_corrections_independent.py
+      - name: GUI filter repair preserves exact scope and finite capacity
+        run: python tools/test_gui_filter_repair.py
+      - name: Independent GUI filter verification authority and separate QA
+        run: python tools/test_gui_filter_verification_independent.py
+      - name: Independent trusted GUI filter driver boundaries
+        run: python tools/test_gui_filter_driver_independent.py
 
       - name: Reviewed low findings preserve exact evidence and separate QA
         run: python tools/test_qa_dispositions_independent.py

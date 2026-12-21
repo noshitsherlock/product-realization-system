@@ -23,8 +23,9 @@ class QACorrections:
                        for item in report.get('findings', []) if isinstance(item, dict))
         return (state.get('status') == 'blocked' and state.get('phase') == 'qa'
                 and state.get('blocked_kind') == 'prerequisite' and not state.get('inflight')
-                and report.get('verdict') == 'changes_requested'
-                and (failed or material) and bool(report.get('findings')))
+                and (report.get('verdict') == 'changes_requested' and (failed or material)
+                     or report.get('verdict') == 'blocked' and material)
+                and bool(report.get('findings')))
 
     @staticmethod
     def _selected_low_applicable(state):
@@ -45,7 +46,7 @@ class QACorrections:
 
     def _review(self, state, *, require_capacity=True, selected_low=False):
         if not self.applicable(state) and not (selected_low and self._selected_low_applicable(state)):
-            raise WorkError('Current QA must request changes with an observed failed criterion or material source findings before requesting corrections.')
+            raise WorkError('Current QA must request changes with an observed failed criterion, or record material source findings, before requesting corrections. Missing evidence alone cannot request a code fix.')
         self.work._assert_source(state)
         approval = state.get('approval') or {}
         # Scope approval binds the pre-engineering source. Its reviewed identity
@@ -117,7 +118,7 @@ class QACorrections:
             name = finding.get('path')
             if not isinstance(name, str):
                 continue
-            name = re.sub(r':\d+(?::\d+)?$', '', name)
+            name = re.sub(r':\d+(?:-\d+|:\d+)?$', '', name)
             relative = Path(name)
             if (not name or relative.is_absolute() or any(part in {'..', '.git'} for part in relative.parts)
                     or any((self.work.target / part).is_symlink() for part in [relative, *relative.parents])):
@@ -148,21 +149,31 @@ class QACorrections:
             if not self.applicable(state):
                 return result
             result.update(self._review(state, require_capacity=False))
+            from delivery.gui_filter_verification import GuiFilterVerification
+            if GuiFilterVerification(self.work).prepared():
+                result['reason'] = 'Use the exact prepared native-filter repair review; generic source corrections cannot bypass its verification pause.'
+                return result
             reason = self._capacity_reason(state)
             result.update(can_request=reason is None, reason=reason)
         except (WorkError, OSError, ValueError, TypeError, KeyError) as error:
             result['reason'] = str(error)
         return result
 
-    def request(self, qa_hash, candidate, actor):
+    def request(self, qa_hash, candidate, actor, *, verification_contract=None):
         if (not isinstance(actor, str) or not actor.strip() or len(actor.encode()) > 200
                 or any(ord(char) < 32 or ord(char) == 127 for char in actor)):
             raise WorkError('Name the operator requesting these exact QA source corrections.')
         with self.work.locked():
             state = self.work.load()
+            from delivery.gui_filter_verification import GuiFilterVerification
+            native = GuiFilterVerification(self.work)
+            if verification_contract is None and native.prepared():
+                raise WorkError('A task-specific native-filter repair is prepared. Review and request that exact contract; generic source corrections cannot bypass its verification pause.')
             review = self._review(state)
             if qa_hash != review['qa_hash'] or candidate != review['candidate']:
                 raise WorkError('QA findings or source changed. Review the current exact correction request.')
+            if verification_contract is not None:
+                state['gui_filter_verification_active'] = native.repair_context(state, verification_contract)
             self.work._assert_pr_feedback()
             self.work.save(state, 'qa.corrections_requested', {
                 'qa_hash': qa_hash, 'candidate': candidate, 'actor': actor.strip(),

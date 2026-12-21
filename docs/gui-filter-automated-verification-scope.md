@@ -1,8 +1,11 @@
-# Proposal: one-click verification for remembered GUI filters
+# Remembered GUI filters: reviewed repair and automated verification
 
-Date: 2026-12-21. Status: **proposal only; this expanded next slice is not yet approved**. No product repair, capacity increase, verifier registration, native execution or model call is authorized by preparing this document.
+Date: 2026-12-21. Status: **approved by the user in conversation**, including delegated routine gated decisions. This scope authorizes the bounded implementation; the coordinator still prepares exact candidate-bound repair/capacity and verifier reviews. The coordinating assistant must review their concrete bytes before acting as **Codex delegated operator**, without attributing those test/operator decisions to the user personally. No model call, registration or verification starts merely from this document or its status change.
 
-## Actual checkpoint
+
+Implementation and actual local delivery are complete. Final independent QA accepted all ten original criteria; the delegated operator recorded local acceptance. See [validation and practical limits](gui-filter-automated-verification-validation.md). The starting checkpoint below is retained as history.
+
+## Starting checkpoint (historical)
 
 The NoShitSherlock task **Remember my last-used GUI filters** (`task-463175cb77bdf9e1ac5f6a86-r1`) has completed independent QA attempt four of five. Its source candidate remains `ccab7fbb95ea5c7577ade7b3e092b2272c1c51d93323ef317fcb4a652f3712bd`. All three frozen host checks passed: 47 tests passed and one fixture was ignored. This is not a feature acceptance: QA passed four of ten criteria and blocked six.
 
@@ -77,6 +80,6 @@ The controlled inventory must contain valid entries that distinguish scope, runt
 
 ## Limits
 
-This is a task-specific, reviewed automation slice, not a generalized native testing platform or a promise to verify every desktop app with one button. Preserve CLI and stopping logic. No live process termination, real preference overwrite, uncontrolled OS inventory, source adoption, criteria amendment, automatic capacity increase, commit, push or deployment is included. The user must review the concrete generated product/capacity decisions and exact verifier effects before those respective operations start.
+This is a task-specific, reviewed automation slice, not a generalized native testing platform or a promise to verify every desktop app with one button. Preserve CLI and stopping logic. No live process termination, real preference overwrite, uncontrolled OS inventory, source adoption, criteria amendment, automatic capacity increase, commit, push or deployment is included. The coordinating assistant must review the concrete generated product/capacity decisions and exact verifier effects before those respective operations start, then record delegated routine decisions as Codex delegated operator under the user's explicit delegation.
 
 If the source-repair and verifier implementation cannot remain small and reviewable together, complete phase B as a separate frozen correction, retain QA's evidence blockers, and bring phase C back as its own exact scope. Do not widen a running engineer call or consume another model slot to hide the split.

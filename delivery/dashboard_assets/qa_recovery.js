@@ -48,7 +48,8 @@ function recoveryActor(refs) {refs.actor.required=true;if(!refs.actor.reportVali
 function renderQARecovery(refs, run) {
   if(typeof renderReviewPreview === "function")renderReviewPreview(refs.preview,run);
   const genericBrowser = !run.quiz_verification?.supported && run.browser_verification?.available && (run.recovery?.next?.target === "browser" || run.qa_recovery?.stage === "verification");
-  const value = genericBrowser ? {...run.qa_recovery, available:false} : run.qa_recovery; refs.panel.hidden=!value?.available;if(refs.panel.hidden){
+const dedicatedNative = Boolean(run.gui_filter_verification?.supported);
+const value = genericBrowser || dedicatedNative ? {...run.qa_recovery, available:false} : run.qa_recovery; refs.panel.hidden=!value?.available;if(refs.panel.hidden){
     const owner=state.refs;const anchor=owner.scopeRevision.panel;
     const restoringScope=[owner.scope,owner.criteria].some(reference=>reference.parentElement===refs.scopeDetails);
     for(const reference of [owner.scope,owner.criteria])if(reference.parentElement===refs.scopeDetails)owner.review.insertBefore(reference,anchor);

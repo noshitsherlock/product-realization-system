@@ -75,6 +75,32 @@ def recovery_view(run):
                                'The current request is still active; no new decision is required yet.',
                                'Opens live activity only. This starts no AI request and changes no allowance or run state.')
         return result
+    native = run.get('gui_filter_verification') or {}
+    if native.get('supported') and status not in {'accepted', 'awaiting_acceptance', 'closed_not_accepted', 'closed', 'retired'}:
+        host = run.get('verification_task') or {}
+        stage = native.get('status')
+        headline, label, target = 'Review the GUI source repair', 'Review source repair', 'gui-filter-verification'
+        why = native.get('reason') or 'QA recorded source findings and missing GUI observations. Repair and verification are separate reviewed steps.'
+        if stage in {'capacity_needed', 'capacity_review'}:
+            headline, label = 'Review one repair and final QA', 'Review the exact repair allowance'
+        elif stage == 'repair_running':
+            headline, label, target = 'Repairing source and running checks', 'View activity', 'activity'
+        elif stage == 'repair_blocked':
+            headline, label = 'The source repair needs attention', 'Inspect the repair result'
+        elif stage in {'verification', 'verification_review'}:
+            headline, label = 'Prepare automatic GUI verification', 'Review automatic verification'
+        elif stage == 'registered':
+            target = 'host'
+            if host.get('can_continue'):
+                headline, label = 'Automatic verification passed', 'Review results and send to QA'
+                why = 'The exact current candidate has a passing automatic GUI observation report. Independent QA remains a separate decision.'
+            else:
+                headline, label = 'Ready for automatic GUI verification', 'Run verification'
+                why = 'The reviewed helper uses isolated preferences and a controlled inventory. No manual app interaction is needed.'
+        result.update(visible=True, state='gui_filter_verification', headline=headline, why=why)
+        result['next'] = _step('gui-filter-verification', label, target, why,
+            'Opens the exact review. Source repair, verification, independent QA and acceptance each keep their own guarded action.')
+        return result
     planning = run.get('planning_retry') or {}
     if planning.get('available'):
         result.update(visible=True, state='planning_retry', headline='Planning stopped before a proposal was ready', why=planning['reason'])
