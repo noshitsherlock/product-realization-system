@@ -397,3 +397,20 @@
 .checks-history > div > details { margin-block: 12px; }
 
 .checks-history select { min-height: 44px; padding: 10px 12px; color: inherit; background: var(--surface, #fff); border: 1px solid var(--border, #d9d7d0); border-radius: 6px; font: inherit; }
+
+/* A shared activity signal for the request/acknowledged-job boundary. */
+.button[data-working="true"]::before,
+.recovery-status[data-working="true"]::before,
+#job-notice[data-working="true"]::before {
+  content:""; display:inline-block; box-sizing:border-box; width:14px; height:14px;
+  flex:0 0 14px; border:2px solid currentColor; border-right-color:transparent;
+  border-radius:50%; vertical-align:-2px; animation:handoff-working 800ms linear infinite;
+}
+.recovery-status[data-working="true"]::before { margin-inline-end:8px; }
+#job-notice[data-working="true"] { position:relative; padding-inline-start:44px; }
+#job-notice[data-working="true"]::before { position:absolute; inset-inline-start:16px; top:16px; }
+.button[data-working="true"] { opacity:1; cursor:progress; }
+@media(prefers-reduced-motion:reduce) {
+  .button[data-working="true"]::before, .recovery-status[data-working="true"]::before,
+  #job-notice[data-working="true"]::before { animation:none; }
+}

@@ -4,6 +4,13 @@ const journeyDisclosureMemory = new Map();
 
 const $ = (id) => document.getElementById(id);
 const state = { projects: [], project: null, runs: [], run: null, detail: null, job: null, lastJob: null, busy: false, polling: false, formKey: null, fields: new Map(), refs: null, view: "project", viewRevision: 0, factory: null, intakes: [], intake: null, intakeId: null, intakeMode: "edit", intakeRefs: null, intakeRequest: false, intakeMemory: new Map(), tasks: [], unlinkedRuns: [], profile: null, selection: "run", taskId: null, taskRefs: null, taskMemory: new Map(), taskRequest: false, overview: null, workspaceTabs: new Map() };
+state.pendingMutations = new Map(); state.mutationEpoch = 0;
+// Existing action owners retain their busy flag; pending HTTP requests cannot
+// be unlocked by another owner's finally block or an older polling response.
+let explicitBusy = false;
+Object.defineProperty(state, "busy", { enumerable:true, get:() => explicitBusy || state.pendingMutations.size > 0, set:value => { explicitBusy = Boolean(value); } });
+const pendingControlStates = new Map();
+let gestureButton = null, lastRequestButton = null;
 const fragment = new URLSearchParams(location.hash.slice(1));
 state.verificationActors = new Map();
 state.verificationErrors = new Map();
@@ -22,6 +29,73 @@ function node(tag, className, text) {
   return element;
 }
 function setText(element, value) { const next = String(value ?? ""); if (element.textContent !== next) element.textContent = next; }
+function mutationInFlight() { return state.pendingMutations.size > 0 || state.job?.status === "running"; }
+function pendingActionForRun(run) { return [...state.pendingMutations.values()].find(record => record.project === state.project && record.run === run?.id)?.action || null; }
+function mutationControl(button) { return Boolean(button?.matches(".form-submit, .task-sync") || button?.closest("form, .run-review, .accepted-handoff")); }
+function rememberGesture(button) {
+  gestureButton = button;
+  queueMicrotask(() => { if (gestureButton === button) gestureButton = null; });
+}
+document.addEventListener("click", event => {
+  const button = event.target?.closest?.("button, input[type=submit]");
+  if (!button) return;
+  if (mutationInFlight() && mutationControl(button)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+  rememberGesture(button);
+}, true);
+document.addEventListener("submit", event => {
+  if (mutationInFlight()) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+  if (event.submitter) rememberGesture(event.submitter);
+}, true);
+function actionButtonLabel(action, pending) {
+  const labels = {
+    "prepare-check-prerequisites":["Requesting review…", "Preparing review…"],
+    "restore-check-prerequisites":["Starting download…", "Downloading…"],
+    "retry-prerequisite-checks":["Requesting checks…", "Running checks…"]
+  };
+  return labels[action]?.[pending ? 0 : 1] || (pending ? "Sending request…" : "Working…");
+}
+function actionRequestLabel(action) {
+  return ({"prepare-check-prerequisites":"Requesting the dependency review…", "restore-check-prerequisites":"Requesting dependency download…", "retry-prerequisite-checks":"Requesting approved checks…", resume:"Requesting continuation…", approve:"Requesting the approved work…"})[action] || "Sending your request…";
+}
+function reserveActionButton(button) {
+  if (!button) return;
+  if (!pendingControlStates.has(button)) pendingControlStates.set(button, {disabled:button.disabled, label:null, minWidth:button.style.minInlineSize});
+  const saved = pendingControlStates.get(button);
+  if (saved.label === null) { saved.label = button.textContent; button.style.minInlineSize = `min(100%, ${button.offsetWidth}px)`; }
+}
+function refreshActionFeedback() {
+  const active = mutationInFlight();
+  if (!active) {
+    for (const [button, saved] of pendingControlStates) {
+      if (button.isConnected) { button.disabled = saved.disabled; if (saved.label !== null) { setText(button, saved.label); button.style.minInlineSize = saved.minWidth; } button.removeAttribute("data-working"); button.removeAttribute("aria-busy"); }
+    }
+    pendingControlStates.clear(); lastRequestButton = null;
+  } else {
+    for (const button of document.querySelectorAll("form button, form input[type=submit], .run-review button, .accepted-handoff button, .form-submit, .task-sync")) {
+      if (!pendingControlStates.has(button)) pendingControlStates.set(button, {disabled:button.disabled, label:null, minWidth:button.style.minInlineSize});
+      button.disabled = true;
+    }
+    const pending = [...state.pendingMutations.values()].at(-1);
+    const record = pending || (lastRequestButton?.jobId === state.job?.id ? lastRequestButton : null), button = record?.button;
+    if (button?.isConnected) {
+      if (!pendingControlStates.has(button)) pendingControlStates.set(button, {disabled:button.disabled, label:null, minWidth:button.style.minInlineSize});
+      const saved = pendingControlStates.get(button);
+      if (saved.label === null) { saved.label = button.textContent; button.style.minInlineSize = `min(100%, ${button.offsetWidth}px)`; }
+      setText(button, actionButtonLabel(record.action, Boolean(pending)));
+      button.dataset.working = "true"; button.setAttribute("aria-busy", "true"); button.disabled = true;
+    }
+  }
+  const current = [...state.pendingMutations.values()].at(-1);
+  if (state.refs?.review) state.refs.review.setAttribute("aria-busy", String(Boolean(active && ((current?.project === state.project && current?.run === state.run) || (state.job?.project_id === state.project && state.job?.run_id === state.run)))));
+  if (state.refs?.checkPrerequisites?.panel?.isConnected && state.refs.checkPrerequisites.run && typeof renderCheckPrerequisites === "function") renderCheckPrerequisites(state.refs.checkPrerequisites, state.refs.checkPrerequisites.run);
+  if (typeof taskChat !== "undefined" && taskChat.refs && typeof renderDiscussion === "function") renderDiscussion(taskChat.refs, taskChat.refs.discussion);
+}
+function beginMutation(path, body, button) {
+  const parts = path.split("/"), id = ++state.mutationEpoch;
+  const record = {id, action:body?.action || "save", project:parts[2] === "projects" ? parts[3] : state.project,
+    run:parts[4] === "runs" ? parts[5] : null, intake:parts[2] === "intakes" ? parts[3] : null, button:button || gestureButton};
+  state.pendingMutations.set(id, record); refreshActionFeedback(); refreshJobNotice(); return record;
+}
 function setNotice(id, message, kind = "") {
   if (id === "job-notice") {
     state.jobNoticeMessage = { id: state.job?.id, message, kind };
@@ -35,6 +109,15 @@ function setNotice(id, message, kind = "") {
 const dismissedJobNotices = new Set();
 function renderJobNotice(message, kind = "") {
   const element = $("job-notice"), job = state.job;
+  const pending = [...state.pendingMutations.values()].at(-1);
+  if (pending) {
+    element.hidden = false; element.className = "notice job-notice"; element.dataset.working = "true"; element.setAttribute("aria-busy", "true");
+    const project = state.projects.find(item => item.id === pending.project)?.label || "Factory";
+    setText($("job-notice-context"), `${project} · Sending request`);
+    setText($("job-notice-text"), `${actionRequestLabel(pending.action)} Waiting for the factory to acknowledge it. No additional click is needed.`);
+    $("dismiss-job-notice").hidden = true; $("open-job-notice").hidden = !pending.run;
+    setText($("open-job-notice"), "View task"); return;
+  }
   const task = state.tasks.find(item => item.id === state.taskId);
   const noticeSelection = state.selection === "delivery" ? state.deliveryRunId ? "run" : "project" : state.selection;
   const context = jobNoticeContext(job, { view: state.view, projectId: state.project, selection: noticeSelection,
@@ -42,6 +125,7 @@ function renderJobNotice(message, kind = "") {
   const key = job ? jobNoticeIdentity(job) : "";
   const text = message || (context.active ? "The factory is working. Open its saved work to follow progress." : "");
   element.hidden = !context.visible || !text || (!context.active && dismissedJobNotices.has(key));
+  element.dataset.working = String(Boolean(context.active && !element.hidden)); element.setAttribute("aria-busy", String(Boolean(context.active && !element.hidden)));
   if (element.hidden) return;
   const project = state.projects.find(item => item.id === job.project_id)?.label || "Project";
   const title = state.project === job.project_id ? state.tasks.find(item => item.run_ids?.includes(job.run_id))?.fields.title
@@ -63,6 +147,8 @@ function refreshJobNotice() {
   renderJobNotice(matches ? saved.message : "", matches ? saved.kind : "");
 }
 async function openJobNotice() {
+  const pending = [...state.pendingMutations.values()].at(-1);
+  if (pending?.run) { if (state.project !== pending.project) await selectProject(pending.project); await selectRun(pending.run); return; }
   const job = state.job;
   if (!job) return;
   if (job.intake_id) { await openIntake(job.intake_id); return; }
@@ -70,17 +156,23 @@ async function openJobNotice() {
   if (job.discussion_id) await openDiscussion(job.discussion_id);
   else if (job.run_id) await selectRun(job.run_id);
 }
-async function api(path, body) {
+async function api(path, body, feedback = {}) {
   const options = { headers: { "X-Delivery-Token": token }, cache: "no-store" };
   if (body !== undefined) {
     options.method = "POST";
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(path, options);
-  const data = await response.json();
-  if (!response.ok) { const error = new Error(data.error || "This request could not finish. Refresh and try again."); error.status = response.status; throw error; }
-  return data;
+  const pending = body !== undefined ? beginMutation(path, body, feedback.button) : null;
+  try {
+    const response = await fetch(path, options);
+    const data = await response.json();
+    if (!response.ok) { const error = new Error(data.error || "This request could not finish. Refresh and try again."); error.status = response.status; throw error; }
+    if (pending && data.job) { state.job = data.job; lastRequestButton = {...pending, jobId:data.job.id}; }
+    return data;
+  } finally {
+    if (pending) { state.pendingMutations.delete(pending.id); refreshActionFeedback(); refreshJobNotice(); }
+  }
 }
 function connectionFailure(failure) {
   const session = failure?.status === 401 || !token;
@@ -764,6 +856,7 @@ async function selectRun(id) {
 }
 function renderJob() {
   const job = state.job;
+  refreshActionFeedback();
   refreshJobNotice();
   if (typeof updateProjectDeliveryButtons === "function") updateProjectDeliveryButtons();
   if (!job) return;
@@ -838,9 +931,11 @@ function renderJob() {
 async function poll() {
   if (!token || state.polling) return;
   state.polling = true;
+  const mutationEpoch = state.mutationEpoch, mutationPending = state.pendingMutations.size > 0;
   const project = state.project; const revision = state.viewRevision;
   try {
     const [projects, ideas, job] = await Promise.all([api("/api/projects"), api("/api/intakes"), api("/api/job")]);
+    if (mutationPending || state.pendingMutations.size || mutationEpoch !== state.mutationEpoch) return;
     setProjects(projects.projects); state.intakes = ideas.intakes; state.job = job.job; intakeNav(); renderJob();
     if (revision !== state.viewRevision) return;
     if (state.view === "intake") {
@@ -850,7 +945,7 @@ async function poll() {
       }
     } else if (project && project === state.project) {
       const [runs, board] = await Promise.all([api(`/api/projects/${project}/runs`), api(`/api/projects/${project}/tasks`)]);
-      if (revision !== state.viewRevision || project !== state.project) return;
+      if (revision !== state.viewRevision || project !== state.project || state.pendingMutations.size || mutationEpoch !== state.mutationEpoch) return;
       state.runs = runs.runs; state.tasks = board.tasks; state.unlinkedRuns = board.unlinked_runs; state.profile = board.profile; state.overview = board.overview; renderQueue();
       if (state.selection === "project") renderProjectOverview();
       if (state.selection === "task" && state.taskId && !state.taskRequest) { const task = state.tasks.find((item) => item.id === state.taskId); if (task) renderTask(task); }
@@ -859,7 +954,7 @@ async function poll() {
       if (state.selection === "discussion") await pollDiscussion();
       if (state.selection === "run" && state.run && state.runs.some((item) => item.id === state.run)) {
         const id = state.run; const response = await api(runPath(id, project));
-        if (state.selection === "run" && state.run === id && state.project === project && state.view === "project") renderDetail(response.run);
+        if (state.selection === "run" && state.run === id && state.project === project && state.view === "project" && !state.pendingMutations.size && mutationEpoch === state.mutationEpoch) renderDetail(response.run);
       } else if (state.selection === "run" && state.refs?.review.hidden && state.job?.run_id === state.run && state.job?.status === "failed") {
         renderActivity({ current: { label: "Planning needs inspection", status: "blocked", live: false }, stages: [], events: [], items: [], notice: state.job.error || "Planning stopped before its first run state was saved. Reopen the task to inspect its saved planning request; it will not be replayed." });
       }
@@ -867,7 +962,7 @@ async function poll() {
     setText($("sync-state"), "Updated just now");
     setNotice("connection-notice", "");
   } catch (failure) { connectionFailure(failure); }
-  finally { state.polling = false; }
+  finally { state.polling = false; refreshActionFeedback(); }
 }
 async function start() {
   $("open-job-notice").addEventListener("click", openJobNotice);

@@ -144,7 +144,7 @@ function renderDiscussion(refs, discussion) {
   const running = discussion?.status === "running";
   const closed = ["interrupted", "saved"].includes(discussion?.status);
   const exhausted = discussion && discussion.calls_used >= discussion.call_limit;
-  const busy = taskChat.request || state.job?.status === "running";
+  const busy = state.busy || taskChat.request || state.job?.status === "running";
   setText(refs.progress, running ? discussion.progress || "The product lead is shaping a reply from your saved project context…" : discussion?.status_label || "Ready when you are. Choose a starting point or ask your own question.");
   setText(refs.budget, `${discussion?.calls_used || 0} of ${discussion?.call_limit || 12} replies requested · up to 3 minutes per reply`);
   refs.send.disabled = busy || closed || exhausted || !refs.available;
