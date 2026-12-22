@@ -105,6 +105,7 @@ def register_work_parser(subparsers, handler):
             command.add_argument("--receipt-hash", required=True)
         if action == "start":
             command.add_argument("--request-file", type=Path, required=True)
+            command.add_argument("--verification-planning", action="store_true", help="request an exact per-criterion verification plan before scope approval; existing scripts stay legacy unless selected")
             command.add_argument("--check", action="append", required=True, metavar='JSON_ARGV',
                                  help='operator-approved argv, e.g. ["python3", "-m", "unittest"] (repeatable)')
             command.add_argument("--check-network", choices=("none", "loopback"), default="none",
@@ -260,7 +261,8 @@ def handle_work(args, executor: ExecutionPort | None) -> int:
             checks = [json.loads(value) for value in args.check]
             state = coordinator.create(args.request_file.read_text(), checks, fix_limit=args.fix_limit,
                                        max_invocations=args.max_invocations, timeout_seconds=args.timeout_seconds,
-                                       check_network=getattr(args, "check_network", "none"))
+                                       check_network=getattr(args, "check_network", "none"),
+                                       verification_planning=getattr(args, "verification_planning", False))
         elif action == "status":
             state = coordinator.load()
         elif action == 'revise-scope':

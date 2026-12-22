@@ -425,7 +425,8 @@ class Coordinator:
         atomic_json(self.state_path, state)
 
     def create(self, request: str, checks: list[list[str]], *, fix_limit: int = 2,
-               max_invocations: int = 7, timeout_seconds: int = 900, check_network: str = "none") -> dict:
+               max_invocations: int = 7, timeout_seconds: int = 900, check_network: str = "none",
+               verification_planning: bool = False) -> dict:
         with self.locked():
             if self.directory.exists():
                 raise WorkError("Run already exists; use status or resume. Requests are never replaced in place.")
@@ -440,6 +441,8 @@ class Coordinator:
             definition = {"request": request, "checks": checks, "fix_limit": fix_limit,
                           "max_invocations": max_invocations, "timeout_seconds": timeout_seconds,
                           "check_network": check_network}
+            if verification_planning:
+                definition["verification_planning"] = 1
             from delivery.execution.readiness import execution_binding
             binding = execution_binding(self.executor)
             if binding is not None:
@@ -769,6 +772,11 @@ class Coordinator:
         lines = [f"# Proposed scope: {self.run_id}", "", f"Target: {self.target}", "", proposal["scope"],
                  "", "## Acceptance criteria", ""]
         lines.extend(f"- {item}" for item in proposal["acceptance_criteria"])
+        if definition.get('verification_planning') == 1:
+            lines += ['', '## Planned verification (not passing evidence)', '',
+                      'Manual/device observations are deferred until verification. Source review is static inspection only.',
+                      'The AI-call estimate is advisory and does not change the frozen bounds.', '',
+                      '```json', json.dumps(proposal.get('verification_plan'), indent=2, ensure_ascii=False), '```']
         if proposal.get('dependency_changes'):
             lines += ['', '## Declared dependency additions', '', 'Exact graph installation needs a separate review after scope approval. Suggested versions are advisory; package names, kinds and purposes stay bound to this scope.', '']
             lines.extend(f"- {item['name']} ({item['kind']}); suggested version: {item['version'] or 'select during dependency review'}; purpose: {item['reason']}" for item in proposal['dependency_changes'])
@@ -811,6 +819,8 @@ class Coordinator:
             self._assert_proposal_artifacts(state)
             if scope_hash != self.scope_digest(state) or not actor.strip():
                 raise WorkError("Approval must name the exact displayed scope hash and a nonempty human actor.")
+            from delivery.verification_planning import VerificationPlanning
+            VerificationPlanning(self).assert_approvable(state)
             state["approval"] = {"scope_hash": scope_hash, "proposal_digest": digest(state["proposal"]),
                                  "definition_digest": state["definition_digest"], "actor": actor, "at": now()}
             if state.get('scope_revision_id'):
@@ -1119,6 +1129,10 @@ class Coordinator:
                 'not_supported': ['server/OS clock changes or proof that every interval callback ran', 'native/system clipboard reads, writes or permissions',
                                   'arbitrary viewport widths', 'attribute, minimum-size and focused-element assertion actions'],
                 'policy': 'Preserve the user requirements. Mark unavailable runtime proof as a later execution prerequisite, not a passed check or weakened criterion.'}
+        if role == 'product_lead' and state['definition'].get('verification_planning') == 1:
+            from delivery.verification_planning import VerificationPlanning
+            context.pop('verification_capabilities', None)
+            context['verification_planning'] = VerificationPlanning(self).prompt_context(state)
         if role == 'product_lead' and self.dependency_profile():
             task += (" For this JavaScript starter, include dependency_changes (empty when unnecessary). "
                      "Declare at most four NEW npm packages with name, kind runtime/dev, purpose reason, and a suggested exact version if known (otherwise an empty version). "
@@ -1217,10 +1231,14 @@ class Coordinator:
             state['scope_revisions'][-1].update(status='running', attempt_number=number)
         state.update(status="running", inflight=attempt)
         self.save(state, "execution.started", {"role": role, "attempt": number})
+        lead_schema = LEAD_DEPENDENCY_SCHEMA if self.dependency_profile() else LEAD_SCHEMA
+        if role == 'product_lead' and state['definition'].get('verification_planning') == 1:
+            from delivery.verification_planning import schema
+            lead_schema = schema(lead_schema)
         try:
             result = self.executor.execute(ExecutionRequest(
                 role=role, prompt=prompt, target=self.target,
-                output_schema=(LEAD_DEPENDENCY_SCHEMA if role == 'product_lead' and self.dependency_profile() else ENGINEER_HANDOFF_SCHEMA if role == 'engineer' else SCHEMAS[role]), output_dir=self.directory / relative,
+                output_schema=(lead_schema if role == 'product_lead' else ENGINEER_HANDOFF_SCHEMA if role == 'engineer' else SCHEMAS[role]), output_dir=self.directory / relative,
                 timeout_seconds=state["definition"]["timeout_seconds"],
             ))
         except Exception as failure:
@@ -1247,6 +1265,9 @@ class Coordinator:
             return None
         try:
             schema = (LEAD_DEPENDENCY_SCHEMA if role == 'product_lead' and isinstance(result.report, dict) and 'dependency_changes' in result.report else ENGINEER_HANDOFF_SCHEMA if role == 'engineer' and isinstance(result.report, dict) and 'verification_pending' in result.report else SCHEMAS[role])
+            if role == 'product_lead' and state['definition'].get('verification_planning') == 1:
+                from delivery.verification_planning import schema as verification_schema
+                schema = verification_schema(schema)
             jsonschema.validate(result.report, schema)
         except jsonschema.ValidationError as exc:
             self._block(state, f"Invalid {role} structured output: {exc.message}", "execution")

@@ -128,6 +128,10 @@ That action creates a separate local project Git repository and asks the product
 
 ## 6. Review the scope and follow the build
 
+For a new dashboard run, first read the verification-planning review alongside the exact criteria. It proposes how each result will be observed and identifies manual/device work or prerequisites before you approve engineering. Unsupported or unmapped work needs an explicit decision; a declared method is not a passing receipt or a promise of complete automation.
+
+Read the remaining-call advisory too: used/current/remaining totals, minimum engineering/QA, likely verification follow-up and optional repair assumptions. A browser journey can still need engineering, initial QA, browser planning and another QA after approval. Checks/helper execution make no model call. The advice changes no limits and cannot guarantee completion. Older saved proposals/frozen reserved definitions remain valid under their original contract; their missing new plan does not create a new blocker. See [the early verification review](verification-aware-planning.md).
+
 If the proposal misunderstands the task, choose **Request changes** before approving. Enter your name and what should change, review the one-reply cost and remaining call allowance, then choose **Request revised scope**. The product lead returns another proposal; inspect its scope and criteria before approving it. Building does not start from a revision request. **Scope revision history** keeps the previous proposal and your feedback. With no planning calls left, the current proposal stays unchanged; use a separately reviewed task/run with planning capacity. See [scope revisions](scope-revisions.md) for CLI use, interruption handling and boundaries.
 
 Open the created project and its first feature. Read the exact scope, acceptance criteria, prerequisites, checks and limits. If they match your intent, enter your name and choose **Approve scope and run**.

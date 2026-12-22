@@ -683,13 +683,14 @@ function buildDetail() {
   const dependencies = typeof buildDependencyReview === "function" ? buildDependencyReview() : { panel: node("div") };
   const acceptedHandoff = typeof buildAcceptedHandoff === "function" ? buildAcceptedHandoff() : { panel: node("div") };
   const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
+  const verificationPlanning = buildVerificationPlanning();
   // Decision form sits right under the status area; reference material follows.
   const taskContext = node("details", "detail-section run-task-context"); taskContext.append(node("summary", "", "Task context and implementation plan"), problem, outcome, plan);
-  const review = node("div", "run-review"); review.append(...(nextStepDesk ? [nextStepDesk.panel] : []), automatic.panel, completion.panel, checksHistory.panel, guided.panel, guiFilterVerification.panel, checkPrerequisites.panel, interruptionRecovery.panel, planningRetry.panel, qaDisposition.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
+  const review = node("div", "run-review"); review.append(...(nextStepDesk ? [nextStepDesk.panel] : []), automatic.panel, completion.panel, checksHistory.panel, guided.panel, guiFilterVerification.panel, checkPrerequisites.panel, interruptionRecovery.panel, planningRetry.panel, qaDisposition.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, verificationPlanning.panel, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
 
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, ...(nextStepDesk ? [nextStepDesk.modeBar] : []), tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { nextStepDesk, automatic, completion, checksHistory, guided, qaRecovery, qaDisposition, planningRetry, checkPrerequisites, guiFilterVerification, interruptionRecovery, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, extensionFacts, extensionReason, extensionNotice, plan, planText, form, history, historyContent, verificationPanel };
+  state.refs = { nextStepDesk, automatic, completion, checksHistory, guided, qaRecovery, qaDisposition, planningRetry, checkPrerequisites, guiFilterVerification, interruptionRecovery, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, verificationPlanning, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, extensionFacts, extensionReason, extensionNotice, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -714,7 +715,7 @@ function renderForm(run) {
   const action = run.actions.find(action => action !== "retry-planning") || "";
   const project = state.project;
   const reasonContext = action === "resume" ? JSON.stringify([run.phase, run.blocked_kind, run.candidate, run.reason]) : null;
-  const key = JSON.stringify([action, run.scope?.scope_hash, run.candidate, run.extension?.extension_hash, run.blocked_kind, Boolean(run.verification_task?.configured), reasonContext, run.qa_corrections?.qa_hash, run.qa_review_readiness?.evidence_key]);
+  const key = JSON.stringify([action, run.scope?.scope_hash, run.candidate, run.extension?.extension_hash, run.blocked_kind, Boolean(run.verification_task?.configured), reasonContext, run.qa_corrections?.qa_hash, run.qa_review_readiness?.evidence_key, run.verification_planning?.approval_allowed, run.verification_planning?.capability_hash]);
   if (key === state.formKey) { updateButtons(); return; }
   rememberFields(); state.formKey = key;
   if (reasonContext !== null) {
@@ -769,9 +770,10 @@ function renderForm(run) {
   }
   const error = node("p", "form-error"); error.setAttribute("role", "alert"); error.hidden = true;
   const submit = node("button", "button form-submit", buttonText); submit.type = "submit";
+  submit.dataset.verificationBlocked = String(action === "approve" && run.verification_planning?.enabled && !run.verification_planning.approval_allowed);
   form.append(error, submit);
   form.addEventListener("submit", async (event) => {
-    event.preventDefault(); if (state.busy || state.job?.status === "running") return;
+    event.preventDefault(); if (state.busy || state.job?.status === "running" || submit.dataset.verificationBlocked === "true") return;
     rememberFields(); error.hidden = true;
     const data = Object.fromEntries(new FormData(form)); const body = { action };
     for (const [name, value] of Object.entries(data)) body[name] = ["max_invocations", "fix_limit"].includes(name) ? Number(value) : value;
@@ -789,7 +791,7 @@ function renderForm(run) {
   container.replaceChildren(form); updateButtons();
 }
 function updateButtons() {
-  for (const button of document.querySelectorAll(".form-submit")) button.disabled = state.busy || state.job?.status === "running";
+  for (const button of document.querySelectorAll(".form-submit")) button.disabled = state.busy || state.job?.status === "running" || button.dataset.verificationBlocked === "true";
   if (typeof updateScopeRevisionButtons === "function") updateScopeRevisionButtons(state.refs?.scopeRevision);
 }
 function renderDetail(run) {
@@ -797,6 +799,7 @@ function renderDetail(run) {
   state.detail = run;
   const refs = state.refs;
   if (typeof renderScopeRevision === "function") renderScopeRevision(refs.scopeRevision, run);
+  renderVerificationPlanning(refs.verificationPlanning, run);
   if (typeof renderVerificationNeeds === "function") renderVerificationNeeds(refs.evidence, run);
   const sourceCorrections = Boolean(run.qa_corrections?.can_request);
   const secondaryRecovery = Boolean(run.verification_needs || run.check_prerequisites?.available || run.gui_filter_verification?.supported);
@@ -858,7 +861,7 @@ function renderDetail(run) {
   if (refs.status.dataset.signature !== statusSignature) { refs.status.replaceChildren(statusNode(run)); refs.status.dataset.signature = statusSignature; }
   setText(refs.reason, run.reason || ""); refs.reason.hidden = !!run.recovery?.visible || !run.reason || Boolean(run.verification_task?.configured) || trimPeriod(run.reason) === trimPeriod(guide?.happened);
   for (const [key, cells] of refs.budgetCells) ["original", "effective", "consumed"].forEach((kind, index) => { setText(cells[index], run.budgets[kind][key]); });
-  setText(refs.scopeText, run.scope.scope || run.scope.brief || "No scope proposal has been saved."); refs.scope.hidden = !run.scope.scope && !run.scope.brief; refs.criteria.hidden = !run.scope.criteria.length;
+  setText(refs.scopeText, run.scope.scope || run.scope.brief || "No scope proposal has been saved."); refs.scope.hidden = !run.scope.scope && !run.scope.brief; refs.criteria.hidden = !run.scope.criteria.length || (run.status === "awaiting_scope" && run.verification_planning?.enabled && run.verification_planning.approval_allowed);
   // Criteria double as a checklist once QA has judged them.
   const verdicts = new Map((run.verification?.qa?.criteria || []).map((item) => [item.criterion, item.verdict]));
   const criteriaSignature = JSON.stringify([run.scope.criteria, [...verdicts]]);

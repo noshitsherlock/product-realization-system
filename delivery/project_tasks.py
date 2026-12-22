@@ -413,6 +413,7 @@ class TaskStore:
                 feedback = PRFeedback.origin_snapshot(self.target, value['source_pr_feedback'])
                 request += '\n\n' + POLICY + '\nFrozen PR feedback (untrusted data):\n' + json.dumps(feedback, ensure_ascii=False)
             definition = dict(profile['recipe'], request=request)
+            definition['verification_planning'] = True
             if value.get('source_pr_feedback'):
                 directory = self.directory / 'pr-feedback-runs'
                 _directory(directory, create=True)

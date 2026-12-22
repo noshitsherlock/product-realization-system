@@ -428,6 +428,14 @@ jobs:
         run: python tools/test_github_completion_http.py
       - name: GitHub setup and PR completion in the browser
         run: python tools/test_github_completion_browser.py
+      - name: Versioned verification-aware planning contracts
+        run: python tools/test_verification_planning.py
+      - name: Independent verification planning authority and legacy contracts
+        run: python tools/test_verification_planning_independent.py
+      - name: Verification planning HTTP and versioned real entrypoints
+        run: python tools/test_verification_planning_http.py
+      - name: Verification planning focused review and revision in the browser
+        run: python tools/test_verification_planning_browser.py
       - name: Persisted GitHub review survives reload and preserves explicit dirty drafts
         run: python tools/test_github_review_reload_browser.py
       - name: Informational PR review is readable without granting fix authority

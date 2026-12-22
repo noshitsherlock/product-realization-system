@@ -613,7 +613,7 @@ class FactoryStore:
                     checks = value["plan"]["checks"]
                 # Never retain the registry lock across an external role call.
                 work.executor = executor_factory(target)
-                state = work.create(request, checks, **LIMITS, check_network="loopback")
+                state = work.create(request, checks, **LIMITS, check_network="loopback", verification_planning=True)
                 with self.locked():
                     value = self._load(intake_id)
                     self._finish(value, state)

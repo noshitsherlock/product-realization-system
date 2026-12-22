@@ -60,14 +60,14 @@ function deskPlan(run, refs) {
     const a=refs.automatic;keep(a.steps,a.details,a.form,a.error);
     title='Review the approved steps, then start';instruction='Read the exact sequence and limits below. Enter your name, confirm these steps and choose Run approved steps automatically. It stops for any new decision.';
   } else if(run.status==='awaiting_scope') {
-    title='Review the plan, then approve the work';
-    instruction='Read the scope and acceptance criteria, then confirm the decision with your name below.';
+    title=run.verification_planning?.enabled&&!run.verification_planning.approval_allowed?'Change the verification plan before building':'Review the plan, then approve the work';
+    instruction=run.verification_planning?.enabled?'Review what will be built, how each criterion will be checked and what you will need. Approve only after resolving verification gaps.':'Read the scope and acceptance criteria, then confirm the decision with your name below.';
     const revision=refs.scopeRevision?.request;
     if(deskAvailable(revision,overview)&&revision.open){
       title='Request changes to this plan';
       instruction='Explain what should change below, then request a revised scope. This uses one approved planning reply; you will review the new plan before any building starts.';
     }
-    keep(refs.scope,refs.criteria,refs.form,revision);
+    keep(refs.scope,refs.criteria,refs.verificationPlanning?.panel,refs.form,revision);
   } else if(run.status==='awaiting_acceptance') {
     title='Review the result, then accept this version';
     instruction='Read the QA result, then confirm this version with your name below.';

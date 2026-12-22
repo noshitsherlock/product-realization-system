@@ -25,6 +25,7 @@ from delivery.project_delivery import ProjectDelivery
 from delivery.pr_readiness import PRReadiness
 from delivery.github_setup import GitHubSetup
 from delivery.pr_merge import PRMerge
+from delivery.verification_planning import VerificationPlanning
 from delivery.qa_corrections import QACorrections
 from delivery.qa_recovery import QARecovery
 from delivery.qa_dispositions import QADispositions
@@ -1319,6 +1320,15 @@ class Dashboard:
                 status='waiting', live=False, role='host_verification', started_at=None)
             result['activity']['notice'] = 'Use Record result; review QA capacity. Another QA call requires a separately approved capacity decision.'
         result['verification'] = verification(state, active)
+        result["verification_planning"] = VerificationPlanning(coordinator).view(state)
+        planning_review = result['verification_planning']
+        if state['status'] == 'awaiting_scope' and planning_review.get('enabled'):
+            presentation['guidance']['consequence'] = 'Scope approval includes the exact planned checks and any manual prerequisites. It records no test evidence, grants no new helper or access, and does not increase the AI allowance.'
+            if not planning_review['approval_allowed']:
+                presentation.update(next_action='Change verification plan', current_activity='The proposed checks have unresolved or unsupported coverage. Building waits for a revised plan.')
+                presentation['guidance'].update(state='Verification plan needs changes', owner='You', target='review',
+                    action='Change verification plan', happened=presentation['current_activity'])
+
         result.update(scope={"brief": proposal.get("brief", ""), "scope": proposal.get("scope", ""),
                              "plan": proposal.get("implementation_plan", ""), "criteria": proposal.get("acceptance_criteria", []),
                              "prerequisites": proposal.get("execution_prerequisites", []),
@@ -2296,6 +2306,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/pr_readiness.js": ("pr_readiness.js", "text/javascript"),
             "/github_setup.js": ("github_setup.js", "text/javascript"),
             "/pr_merge.js": ("pr_merge.js", "text/javascript"),
+            "/verification_planning.js": ("verification_planning.js", "text/javascript"),
+            "/verification_planning.css": ("verification_planning.css", "text/css"),
                       "/pr_feedback.js": ("pr_feedback.js", "text/javascript"),
                       "/journey.css": ("journey.css", "text/css"),
                       "/project_delivery.css": ("project_delivery.css", "text/css"),

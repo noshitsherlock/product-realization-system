@@ -72,6 +72,11 @@ class FixtureExecutor:
         if self.mutate_role == request.role:
             (self.target / "forbidden.txt").write_text("role changed source")
         report = copy.deepcopy(self.overrides.get(request.role, {"product_lead": LEAD, "engineer": ENGINEER, "qa": QA}[request.role]))
+        if request.role == "product_lead" and "verification_plan" in request.output_schema["properties"] and "verification_plan" not in report:
+            context = json.loads(request.prompt.split("PROJECT CONTEXT:\n", 1)[1].split("\n\nROLE GUIDANCE:", 1)[0])["verification_planning"]
+            report["verification_plan"] = {key: context[key] for key in ("schema_version", "candidate", "definition_digest", "capability_hash")}
+            report["verification_plan"]["criteria"] = [dict(criterion=criterion, method="source_review", assertion="Statically inspect: " + criterion,
+                prerequisites=[], check_indexes=[], capabilities=["source.static"]) for criterion in report["acceptance_criteria"]]
         report_path.write_text(json.dumps(report))
         return ExecutionResult("completed", report, 0, "fixture-thread", stdout, stderr, report_path)
 

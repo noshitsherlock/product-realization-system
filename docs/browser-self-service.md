@@ -18,7 +18,7 @@ When a current verified receipt supplies genuinely new evidence and the existing
 
 ## Plan bounds, coverage and repeated QA
 
-New generated plans use schema version 3 with at most **12 cases and 8 steps per case**, so the schema itself cannot request more than 96 actions. Existing valid reviewed version-1 and version-2 plans remain readable with their original hashes; their total-action limit remains 96. A specific validation failure is shown safely, including the observed step count and limit for an oversized plan. Cases are never silently dropped, and a model reply that actually consumed a role call remains charged even if its plan is invalid.
+New generated plans use schema version 3 with at most **12 cases, 12 steps per case and 96 steps in total**. The validator enforces the separate total bound; a 12-by-12 plan is not allowed to exceed 96 steps. Existing valid reviewed version-1 and version-2 plans remain readable with their original hashes. A specific validation failure is shown safely, including the observed step count and limit for an oversized plan. Cases are never silently dropped, and a model reply that actually consumed a role call remains charged even if its plan is invalid.
 
 The plan must map exact approved acceptance criteria to case IDs or explicitly state why they are not covered. Review these declarations before execution. Planned coverage is not observed proof, and a passing plan does not establish requirements that its steps never exercised. Legacy plans without declarations have unknown coverage rather than inferred success.
 

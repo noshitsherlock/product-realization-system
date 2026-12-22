@@ -1,0 +1,15 @@
+.verification-planning { min-inline-size: 0; }
+.verification-plan-status { font-weight: 600; max-inline-size: 70ch; }
+.verification-plan-rows { list-style: none; padding: 0; margin: 1.25rem 0 0; }
+.verification-plan-row { padding-block: 1.2rem; border-block-start: 1px solid var(--border, #d7dcd3); overflow-wrap: anywhere; }
+.verification-plan-row h4 { margin: 0 0 .45rem; line-height: 1.45; }
+.verification-plan-method { font-weight: 600; margin-block: .35rem .7rem; }
+.verification-plan-row[data-state="unresolved"] .verification-plan-method,
+.verification-plan-row[data-state="unsupported"] .verification-plan-method { color: var(--warning-text, #77500e); }
+.verification-plan-prereq { font-weight: 600; margin-block-end: .25rem; }
+.verification-plan-capacity { border-block-start: 1px solid var(--border, #d7dcd3); padding-block: 1.25rem; }
+.verification-plan-capacity h4 { margin-block: 0 .7rem; }
+.verification-plan-capacity details { margin-block-start: .8rem; }
+.verification-plan-issues { padding-inline-start: 1.3rem; }
+.verification-plan-issues:empty { display: none; }
+.verification-plan-row .check-list { margin-block: .35rem .8rem; }
