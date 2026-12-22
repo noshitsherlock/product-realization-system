@@ -348,7 +348,8 @@ class EvidenceReliabilityTests(unittest.TestCase):
             'candidate': state['expected_fingerprint'], 'definition_digest': state['definition_digest'],
             'plan': plan or plan_v2(), 'size': size}))
         self.recipe_sequence = getattr(self, 'recipe_sequence', 0) + 1
-        return self.host.register({'schema_version': 1, 'id': 'synthetic-evidence-v1',
+        return self.host.register({'schema_version': 1, 'id': 'local-web-browser-v1',
+            # Use the recognized spec envelope; observations remain explicitly synthetic.
             'title': 'Synthetic observations ' + str(getattr(self, 'recipe_sequence', 0)), 'description': 'Tests evidence handling only; no browser or model.',
             'effects': ['Local synthetic observation subprocess'],
             'checks': [{'id': 'case-1', 'title': 'Synthetic observation'}],

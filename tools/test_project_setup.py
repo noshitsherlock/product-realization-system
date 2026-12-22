@@ -29,6 +29,19 @@ FIELDS = {"name": "Fixture notes", "slug": "fixture-notes", "problem": "A synthe
 
 
 class ProjectSetupTests(unittest.TestCase):
+    def test_interrupted_bootstrap_view_follows_existing_run_without_replaying(self):
+        intake = self.create()
+        path = self.store.intakes / (intake['id'] + '.json')
+        value = json.loads(path.read_text()); value['status'] = 'planning'; path.write_text(json.dumps(value))
+        target = self.workspace / FIELDS['slug']
+        work = Coordinator(target, 'first-feature'); before = work.state_path.read_bytes(); intake_before = path.read_bytes()
+        calls = list(self.executors[target].calls)
+        shown = self.store.get(intake['id'])
+        self.assertEqual(shown['status'], 'awaiting_scope'); self.assertEqual(shown['setup_status'], 'planning')
+        self.assertFalse(shown['can_retry']); self.assertEqual(self.store.list()[0]['status'], 'awaiting_scope')
+        self.assertEqual(work.state_path.read_bytes(), before); self.assertEqual(path.read_bytes(), intake_before)
+        self.assertEqual(self.executors[target].calls, calls)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

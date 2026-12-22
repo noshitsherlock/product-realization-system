@@ -28,9 +28,9 @@ def _stable(value):
 def _bounded(value):
     # Reserve room for observations even when approved criterion text is long.
     sections, truncated = [], False
-    budgets = [('guided_preview_observations', 7000), ('coverage', 3500), ('observations', 6500), ('host_observations', 1800), ('user_reported_event_observations', 4800)]
+    budgets = [('native_activation_observations', 4800), ('guided_preview_observations', 7000), ('coverage', 3500), ('observations', 6500), ('host_observations', 1800), ('user_reported_event_observations', 4800)]
     if value.get('partial_browser_assessments'):
-        budgets = [('partial_browser_assessments', 7000), ('guided_preview_observations', 2000), ('coverage', 2500),
+        budgets = [('native_activation_observations', 4800), ('partial_browser_assessments', 7000), ('guided_preview_observations', 2000), ('coverage', 2500),
                    ('observations', 3500), ('host_observations', 1800), ('user_reported_event_observations', 4800)]
     for key, budget in budgets:
         data = json.dumps(value.get(key, []), ensure_ascii=False).encode()
@@ -147,14 +147,20 @@ def _new_partial_observations(state, evidence, previous, criterion, coverage):
     # A legacy checkpoint has no browser-specific identity. Permit its first
     # browser assessment only when its old identity provably represented no
     # observations, rather than treating changed timestamps as new proof.
-    empty = digest({'candidate': state['expected_fingerprint'], 'definition': state['definition_digest'],
+    empty_basis = {'candidate': state['expected_fingerprint'], 'definition': state['definition_digest'],
         'checks': [{'argv': item.get('argv'), 'returncode': item.get('returncode')} for item in state.get('check_results', [])],
-        'evidence': {'actions': [], 'observed': [], 'observations': []}})
+        'evidence': {'actions': [], 'observed': [], 'observations': []}}
+    if previous.get('source_evidence_fingerprint'):
+        empty_basis['source_evidence_fingerprint'] = previous['source_evidence_fingerprint']
+    empty = digest(empty_basis)
     return previous.get('by_criterion', {}).get(criterion) == empty
 
 
 def snapshot(work, state):
     """Return verified semantic identity and bounded QA context; perform no work."""
+    from delivery.source_baseline import context as source_context
+    source_changes = source_context(work, state)
+    source_fingerprint = source_changes.get('fingerprint') if source_changes.get('status') == 'verified' else None
     from delivery.host_verification import HostVerification, _read
 
     from delivery.software_completion import SoftwareCompletion
@@ -221,6 +227,13 @@ def snapshot(work, state):
                         'original_criterion': item.get('original_criterion') if item else None, 'amendment_hash': item.get('amendment_hash') if item else None})
 
     browser_proofs, browser_fingerprints, supplemental = _partial_browser_proof(state, plan, spec, recipe, receipt, directory, observed)
+    activations = [{'viewport': view['viewport'], 'case_id': case.get('id'), 'step': index,
+                    'observation': {key: value for key, value in step['observed'].items() if key != 'measurement'}}
+                   for view in observed for case in view.get('cases', [])
+                   for index, step in enumerate(case.get('steps', []))
+                   if step.get('action') == 'press' and isinstance(step.get('observed'), dict)
+                   and (step['observed'].get('key') in {'Enter', 'Space'} or step['observed'].get('click_count')
+                        or not step['observed'].get('complete'))]
 
     def content(ids, criterion=None):
         selected = set(ids)
@@ -243,12 +256,16 @@ def snapshot(work, state):
 
     base = {'candidate': state['expected_fingerprint'], 'definition': state['definition_digest'],
             'checks': [{'argv': item.get('argv'), 'returncode': item.get('returncode')} for item in state.get('check_results', [])]}
+    if source_fingerprint:
+        base['source_evidence_fingerprint'] = source_fingerprint
     by_criterion = {entry['criterion']: digest(dict(base, evidence=content(entry['case_ids'], entry['criterion']))) for entry in entries}
     key = digest(dict(base, evidence=content([])))
     return {'candidate': state['expected_fingerprint'], 'key': key, 'by_criterion': by_criterion,
+            'source_evidence_fingerprint': source_fingerprint,
             'coverage': entries, 'has_mapping': coverage is not None, 'has_host': bool(state.get('host_verification_receipt')),
             'browser_observation_fingerprints': browser_fingerprints, 'verified_browser_observations': browser_proofs,
             'context': _bounded({'coverage': entries, 'observations': observed, 'host_observations': observations,
+                'native_activation_observations': activations,
                 'user_reported_event_observations': human, 'guided_preview_observations': guided,
                 'partial_browser_assessments': supplemental if browser_proofs else None})}
 
@@ -265,9 +282,12 @@ def gate(state, evidence):
     if not previous or previous.get('candidate') != state['expected_fingerprint']:
         return None
     blocked = previous.get('blocked_criteria', [])
+    new_source = (bool(evidence.get('source_evidence_fingerprint'))
+                  and not previous.get('source_evidence_fingerprint'))
     coverage = {item['criterion']: item for item in evidence['coverage']}
     missing = [criterion for criterion in blocked if
                coverage.get(criterion, {}).get('status') != 'declared'
+               and not (new_source and re.search(r'\bsource review\b', criterion, re.IGNORECASE))
                and not _new_partial_observations(state, evidence, previous, criterion, coverage.get(criterion, {}))]
     if missing:
         return 'QA is still waiting for evidence. The reviewed browser plan does not cover: ' + '; '.join(missing)[:1500] + '. Prepare a plan with observable checks or resolve the missing evidence; another identical QA call will not run.'
@@ -282,4 +302,45 @@ def gate(state, evidence):
 
 def checkpoint(evidence, report):
     return {key: evidence[key] for key in ('candidate', 'key', 'by_criterion')} | {'blocked_criteria': blocked_criteria(report),
-        'browser_observation_fingerprints': evidence.get('browser_observation_fingerprints', {})}
+        'browser_observation_fingerprints': evidence.get('browser_observation_fingerprints', {}),
+        'source_evidence_fingerprint': evidence.get('source_evidence_fingerprint')}
+
+
+def review_readiness(work, state):
+    """Read-only routing hint from the same proof/gate used before QA dispatch.
+
+    It grants no allowance, approval, role dispatch or acceptance. A historical
+    QA summary alone cannot outweigh genuinely new current proof, nor can a
+    new timestamp make identical proof useful.
+    """
+    result = {'ready': False, 'reason': None, 'evidence_key': None}
+    pending = state.get('limit_pending') or {}
+    at_limit = (state.get('status') == 'blocked' and state.get('blocked_kind') == 'limit'
+                and pending == {'action':'role', 'role':'qa', 'phase':'qa'})
+    after_approval = state.get('status') == 'ready' and not state.get('blocked_kind')
+    if state.get('phase') != 'qa' or state.get('inflight') or not (at_limit or after_approval):
+        return result
+    try:
+        work._assert_approval(state)
+        if at_limit:
+            work._eligible_extension(state)
+        previous = state.get('qa_evidence_checkpoint') or {}
+        if previous.get('candidate') != state['expected_fingerprint']:
+            return result
+        evidence = snapshot(work, state)
+        if not evidence.get('has_host') or previous.get('key') == evidence['key']:
+            return result
+        message = gate(state, evidence)
+        if message:
+            return dict(result, reason=message)
+        from delivery.event_observations import EventObservations
+        if EventObservations(work).gate(state):
+            return dict(result, reason='Required human observations remain unresolved. More QA capacity cannot supply them.')
+        limits = work.effective_limits(state)
+        return dict(result, ready=True, candidate=state['expected_fingerprint'], evidence_key=evidence['key'],
+                    needs_allowance=at_limit,
+                    suggested_limits={'max_invocations': min(20, limits['max_invocations'] + 1), 'fix_limit': limits['fix_limit']},
+                    reason='The current candidate has verified new substantive observations since the previous QA review. Independent QA still needs to assess them.',
+                    suggested_reason='Review the new candidate-bound verification observations in one additional independent QA call. Keep the existing repair allowance, scope and criteria unchanged; this does not accept or publish the candidate.')
+    except (WorkError, OSError, ValueError, TypeError, KeyError) as error:
+        return dict(result, reason=str(error)[:1000])

@@ -427,3 +427,11 @@ A supported stopped task offers **Review automatic continuation**. Inspect the c
 ### One current task action
 
 Open a board card to use **Do this next**. The current instruction, required fields and actual action stay together; after a recorded result, the next step appears in that same workspace. Edited/incomplete briefs show Save, then a saved ready task shows Plan. Project-check setup uses **Completed version → Review these checks → Use these project checks** and returns to the task; adoption starts no AI work. **Full details**, Activity and evidence remain available. A remembered successful name is attribution only, never automatic consent. All existing scope, source, helper, allowance and acceptance gates remain in force. See [the focused task guide](docs/next-step-desk.md) and [scope](docs/next-step-desk-scope.md).
+
+### Interrupted dashboard work
+
+For a stopped coordinator request with unchanged source, open the task and follow **Review interrupted work → Recover saved state · no AI work**. The factory verifies that the old process and its group are gone; enter your name and explicit consent, with an optional note. Recovery preserves consumed attempts and limits, clears prior approval and starts no AI. Continue planning or approve the scope as the next separate action. Partial source changes and uncertain process evidence remain blocked for inspection. See [recovery and its limits](docs/interruption-recovery.md).
+
+New runs also save a protected initial source baseline so QA can independently compare the candidate’s changed files instead of trusting an engineer claim. Existing factory first runs can use a proven original approved setup snapshot; unproven legacy evidence stays unavailable. This source comparison is not browser proof or acceptance. See [source evidence and QA retry limits](docs/source-baseline.md).
+
+The [real Factory Tally rehearsal](docs/self-service-rehearsal.md) records the actual interrupted-provider run, recovered dashboard flow, browser/source/activation evidence, reusable repairs and the remaining exact QA allowance gate. It distinguishes live observations from synthetic regression fixtures and does not claim an accepted or published app.

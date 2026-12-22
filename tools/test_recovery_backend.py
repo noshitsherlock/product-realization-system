@@ -19,6 +19,56 @@ from delivery.work import WorkError, digest, source_fingerprint
 
 
 class RecoveryBackendTests(unittest.TestCase):
+    def test_verified_new_qa_evidence_exposes_exact_allowance_review_without_waiving_old_summary(self):
+        run = {'status':'blocked', 'phase':'qa', 'blocked_kind':'limit', 'actions':['extend'],
+               'verification_needs':{'missing':[{'criterion':'Historical missing observation'}]},
+               'presentation':{'guidance':{'target':'evidence','action':'Review setup'}},
+               'qa_review_readiness':{'ready':True,'reason':'Verified new observations need independent review.'}}
+        before = copy.deepcopy(run)
+        shown = apply_recovery(run)
+        self.assertEqual(shown['next']['target'],'review'); self.assertEqual(shown['next']['label'],'Prepare QA allowance review')
+        self.assertEqual(run['verification_needs'],before['verification_needs']); self.assertEqual(run['actions'],['extend'])
+        run['actions']=['approve-extension']; self.assertEqual(apply_recovery(run)['next']['label'],'Approve the exact QA allowance')
+        run.update(status='ready',blocked_kind=None,actions=['resume'])
+        self.assertEqual(apply_recovery(run)['next']['label'],'Continue to independent QA')
+        run['qa_review_readiness']['ready']=False
+        self.assertNotEqual(apply_recovery(run)['state'],'qa_ready')
+
+    def test_passed_browser_receipt_replaces_stale_missing_setup_guidance(self):
+        run = {'status': 'blocked', 'phase': 'qa', 'actions': ['resume'],
+               'presentation': {'guidance': {'target': 'evidence', 'action': 'Review verification setup'}},
+               'verification_needs': {'missing': [{'criterion': 'Observe browser behavior'}]},
+               'browser_verification': {'available': True, 'status': 'review'},
+               'verification_task': {'status': 'passed', 'can_continue': True},
+               'qa_recovery': {'stage': 'verification', 'failed_criteria': []}}
+        host_before = copy.deepcopy(run['verification_task'])
+        result = apply_recovery(run)
+        self.assertEqual(result['next']['target'], 'host')
+        self.assertEqual(result['next']['label'], 'Continue to QA')
+        self.assertEqual(run['presentation']['guidance']['target'], 'host')
+        self.assertEqual(run['verification_task'], host_before)
+        self.assertEqual(run['status'], 'blocked')
+        self.assertEqual(run['actions'], ['resume'])
+        run['budgets'] = {'consumed': {'max_invocations': 7}, 'effective': {'max_invocations': 7}}
+        exhausted = apply_recovery(run)
+        self.assertEqual(exhausted['next']['label'], 'Record result; review QA capacity')
+        self.assertIn('no extra AI call', exhausted['next']['effect'])
+        run['budgets']['effective']['max_invocations'] = 8
+        self.assertEqual(apply_recovery(run)['next']['label'], 'Continue to QA')
+
+    def test_unavailable_browser_receipt_or_separate_gate_does_not_offer_qa(self):
+        base = {'status': 'blocked', 'phase': 'qa',
+                'presentation': {'guidance': {'target': 'evidence'}},
+                'browser_verification': {'available': True},
+                'verification_task': {'status': 'passed', 'can_continue': True}}
+        for override in ({'verification_task': {'status': 'stale', 'can_continue': False}},
+                         {'quiz_verification': {'supported': True}},
+                         {'guided_verification': {'enabled': True}},
+                         {'qa_recovery': {'stage': 'repair', 'failed_criteria': ['Failed behavior']}}):
+            run = copy.deepcopy(base)
+            run.update(override)
+            self.assertNotEqual(apply_recovery(run)['state'], 'verification_ready')
+
     def build(self, maximum=7, qa=None):
         helper = contracts.QADispositionsIndependentTests()
         self.addCleanup(helper.doCleanups)
@@ -233,6 +283,42 @@ class RecoveryBackendTests(unittest.TestCase):
         run['status'] = 'closed'; result = apply_recovery(run)
         self.assertEqual(result['state'], 'closed_unaccepted'); self.assertEqual(result['next']['target'], 'closure')
         self.assertIn('historical', result['why'])
+
+
+class QAReviewReadinessTests(unittest.TestCase):
+    def build(self):
+        import test_first_run_reliability as fixtures
+        from delivery.work import Coordinator
+        original = Coordinator.create
+        def bounded(work, *args, **kwargs):
+            kwargs['max_invocations'] = 3
+            return original(work, *args, **kwargs)
+        fixture = fixtures.EvidenceReliabilityTests()
+        with mock.patch.object(Coordinator, 'create', bounded): fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.register(); observed=fixture.observe()
+        fixture.work.resume(verification_receipt=observed['host_verification_receipt'])
+        self.assertEqual(fixture.work.load()['blocked_kind'],'limit')
+        return fixture
+
+    def test_current_verified_novel_proof_gives_one_qa_suggestion_without_mutation(self):
+        from delivery.qa_evidence import review_readiness
+        case=self.build(); before=case.work.state_path.read_bytes(); calls=list(case.executor.calls)
+        value=review_readiness(case.work,case.work.load())
+        self.assertTrue(value['ready'],value); self.assertTrue(value['needs_allowance'])
+        self.assertEqual(value['suggested_limits'],{'max_invocations':4,'fix_limit':2})
+        self.assertEqual(case.work.state_path.read_bytes(),before); self.assertEqual(case.executor.calls,calls)
+
+    def test_identical_current_proof_missing_coverage_and_source_drift_do_not_route_to_capacity(self):
+        from delivery.qa_evidence import review_readiness,snapshot,checkpoint
+        case=self.build(); state=case.work.load(); evidence=snapshot(case.work,state)
+        repeated=copy.deepcopy(state); repeated['qa_evidence_checkpoint']=checkpoint(evidence,case.executor.overrides['qa'])
+        self.assertFalse(review_readiness(case.work,repeated)['ready'])
+        missing=copy.deepcopy(evidence); missing['coverage']=[dict(item,status='unknown') for item in evidence['coverage']]
+        with mock.patch('delivery.qa_evidence.snapshot',return_value=missing):
+            self.assertFalse(review_readiness(case.work,state)['ready'])
+        (case.target/'README.md').write_text('Unreviewed source drift')
+        self.assertFalse(review_readiness(case.work,state)['ready'])
 
 
 if __name__ == '__main__':

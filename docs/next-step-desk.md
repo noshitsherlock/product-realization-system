@@ -40,3 +40,5 @@ See [scope and acceptance conditions](next-step-desk-scope.md). Verification res
 If the proposed scope needs changing, open **Request changes** beside the approval path. Its feedback and existing change-request action appear in the same workspace; closing it returns to approval. Requesting a revision still uses its separately stated planning step and does not approve the scope.
 
 After acceptance, the focused view says the task is complete. **Back to board** returns to the queue. Optional app testing, commits and GitHub actions remain under **Full details**; completion does not make those required or execute them automatically.
+
+If the dashboard stopped during a coordinator request, the current step is **Review interrupted work**. The unchanged-source route verifies that the old process and group are stopped, then offers a named explicit recovery with an optional note. Recovery starts no AI and preserves consumed attempts; continuing planning or approving the existing scope is a separate next action. See [interruption recovery and inspection limits](interruption-recovery.md).

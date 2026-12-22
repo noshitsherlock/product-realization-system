@@ -41,7 +41,10 @@ function deskPlan(run, refs) {
   const observed=run.activity?.current;
   const live=Boolean(observed?.live&&['running','waiting'].includes(observed.status));
   let title='', instruction='', kind='action';
-  if (typeof guidedTestingVisible==='function'&&guidedTestingVisible(run)&&run.status!=='accepted') {
+  if (run.interruption_recovery?.available) {
+    whole(refs.interruptionRecovery);title=run.interruption_recovery.can_recover?'Recover this interrupted attempt':'Check the interrupted attempt';
+    instruction=run.interruption_recovery.can_recover?'The old process is stopped and source is unchanged. Read the verified facts and effects, then confirm below. A note is optional. Recovery starts no AI; the next planning or scope decision remains separate.':run.interruption_recovery.reason;
+  } else if (typeof guidedTestingVisible==='function'&&guidedTestingVisible(run)&&run.status!=='accepted') {
     whole(refs.guided); title=run.presentation?.guidance?.state||'Complete the current test step';
     instruction='Use the highlighted stage below. Its fields and action stay together; the next stage becomes available when its requirements are met.';
   } else if ((requested||running||live||run.status==='running')&&!hostInteraction) {
@@ -96,14 +99,14 @@ function deskPlan(run, refs) {
     keep(h.effects,h.help,h.details);
     // Cancellation remains available for an already active helper.
     if(host.can_cancel||progress.can_cancel)keep(...buttons.filter(button=>/cancel/i.test(button.textContent)));
-    if(host.can_continue){title='Send this verified version to QA';instruction='The configured verification passed. Choose Continue to QA for an independent review within the existing allowance. Saved observations remain available under Changes & verification.';}
+    if(host.can_continue){const exhausted=Number.isInteger(run.budgets?.consumed?.max_invocations)&&run.budgets.consumed.max_invocations>=run.budgets.effective.max_invocations;title=exhausted?'Record this result, then review one more QA step':'Send this verified version to QA';instruction=exhausted?'The verification passed, and all approved AI steps are used. Choose Record result; review QA capacity to save this evidence and open the separate allowance review. No extra AI work starts from that action.':'The configured verification passed. Choose Continue to QA for an independent review within the existing allowance. Saved observations remain available under Changes & verification.';}
     else if(host.can_run){title='Run the reviewed verification';instruction='Review the effects below, enter your name and choose Run verification. The results and next action will appear in this same place.';}
     else if(hostInteraction){title='Complete this verification step';instruction=progress.instructions||progress.instruction||'Follow the instruction below, then check this step. The next step will appear here.';}
     else if(host.can_record){title='Record the passing observations';instruction='Enter your name and record the evidence. QA stays paused until its separate requirements are satisfied.';}
     else{title='Inspect the verification result';instruction=host.error||'Read the recorded result below. No new verification or QA is started by viewing it.';}
     if((host.can_run||host.can_continue)&&run.automatic_continuation?.can_prepare){if(run.automatic_continuation.status==='paused')keep(refs.automatic?.reason);keep(refs.automatic?.prepare,refs.automatic?.error);}
   } else if(target==='browser'&&deskAvailable(refs.browserCheck?.panel,overview)) {
-    whole(refs.browserCheck);title=run.browser_verification?.can_prepare?'Prepare the browser verification plan':run.browser_verification?.can_review?'Review and run the browser checks':'Review the browser verification result';instruction='Use the current review and action below. Planning, running checks and independent QA keep their existing separate decisions.';
+    whole(refs.browserCheck);title=run.browser_verification?.can_review?'Review and run the browser checks':run.browser_verification?.can_prepare?'Prepare the browser verification plan':'Review the browser verification result';instruction='Use the current review and action below. Planning, running checks and independent QA keep their existing separate decisions.';
   } else if(target==='dependencies'||run.status==='awaiting_dependencies') {
     whole(refs.dependencies);title=run.dependency_update?.can_resume?'Continue with the reviewed packages':'Review the packages this task needs';instruction='Complete the version or installation review below. Preparation, installation and resuming work remain distinct actions, shown here in order.';
   } else if(target==='qa-recovery'&&deskAvailable(refs.qaRecovery?.panel,overview)) {
@@ -127,6 +130,8 @@ function deskPlan(run, refs) {
     title='Choose the next task from your board';instruction='Use Back to board above. This task starts no further work by itself.';kind='complete';
   } else if(deskAvailable(refs.form,overview)&&refs.form.querySelector('form')) {
     if(run.extension)keep(refs.extension);keep(refs.form);
+    if(run.qa_review_readiness?.ready){title=run.actions?.includes('approve-extension')?'Approve the exact QA allowance':run.actions?.includes('extend')?'Review allowance for one QA check':'Send the new observations to independent QA';instruction=run.actions?.includes('approve-extension')?'Read the exact proposed total and unchanged repair allowance, then approve with your name. Approval starts no AI; continuing to QA remains separate.':run.actions?.includes('extend')?'The current verification has genuinely new observations. Review the suggested one extra QA call and unchanged repair rounds, then prepare the exact review. Nothing is approved or run by preparing it.':'Choose Continue to independent QA to assess the recorded new observations within the approved allowance. Acceptance remains a separate decision.';return {nodes,kind,title,instruction,target,requested};}
+    if(run.status==='ready'&&run.phase==='lead'){title='Continue planning';instruction='The interrupted attempt remains charged. Choose Continue planning to start one fresh planning call; no work starts until you do.';return {nodes,kind,title,instruction,target,requested};}
     title=run.actions?.includes('approve-extension')?'Approve the reviewed work allowance':run.actions?.includes('extend')?'Prepare a bounded work allowance':run.qa_corrections?.can_request?'Request the recorded source correction':run.blocked_kind==='execution_readiness'?'Check the execution setup':run.blocked_kind==='handoff'?'Clarify the engineer handoff':'Continue the saved work';
     instruction=run.actions?.includes('approve-extension')?'Read the exact proposed allowance below, enter your name and approve. Approval itself starts no work.':run.actions?.includes('extend')?'Enter the proposed cumulative limits and why this additional work is needed, then prepare the review. No allowance changes until its separate approval.':run.blocked_kind==='prerequisite'?'Only describe a prerequisite that you have actually resolved. If you have not resolved it, use Full details to inspect the recorded blocker.':'Complete the required fields below, then use its action. The scope, evidence and existing allowance stay enforced.';
   } else if(deskAvailable(refs.reliability,overview)) {

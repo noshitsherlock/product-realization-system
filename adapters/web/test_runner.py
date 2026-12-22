@@ -78,6 +78,20 @@ def copy_dependencies(destination):
 
 
 class BrowserObservationTests(unittest.TestCase):
+    def test_activation_interval_is_bounded_and_excludes_document_nonce_and_absolute_sequence(self):
+        from adapters.web.runner import activation_delta
+        before = {'document_id': 'private-document', 'total': 4, 'limit': 128, 'events': []}
+        after = dict(before, total=5, events=[{'sequence': 5, 'type':'click', 'is_trusted':True, 'target':{'name':'Reset'}}])
+        observed = activation_delta(before, after, 'Enter')
+        self.assertTrue(observed['complete']); self.assertEqual(observed['click_count'], 1)
+        self.assertEqual(observed['trusted_click_count'], 1); self.assertEqual(observed['synthetic_click_count'], 0)
+        self.assertNotIn('document_id', observed); self.assertNotIn('sequence', observed['events'][0])
+        moved_before = dict(before, document_id='another-document', total=14)
+        moved_after = dict(after, document_id='another-document', total=15, events=[dict(after['events'][0],sequence=15)])
+        self.assertEqual(observed, activation_delta(moved_before,moved_after,'Enter'))
+        self.assertFalse(activation_delta(before,dict(after,document_id='navigated'),'Enter')['complete'])
+        self.assertFalse(activation_delta(before,dict(after,total=129),'Enter')['complete'])
+
     def test_missing_measurements_are_null_even_after_semantic_pass(self):
         from adapters.web.runner import case_evidence, observe_dom
         from unittest.mock import Mock
@@ -243,7 +257,7 @@ class NativeBrowserCapabilityFixtures(unittest.TestCase):
         if importlib.util.find_spec('playwright') is None or not (Path(sys.prefix) / 'delivery-browsers').is_dir():
             raise RuntimeError('Explicit native browser fixtures require the managed Playwright/Chromium toolkit.')
 
-    def run_fixture(self, steps, *, broken_lock=False, broken_dom=False, broken_clipboard=False, extra_steps=None, broken_copy=False, broken_unavailable=False):
+    def run_fixture(self, steps, *, broken_lock=False, broken_dom=False, broken_clipboard=False, extra_steps=None, broken_copy=False, broken_unavailable=False, html_override=None):
         import json
         import tempfile
         import threading
@@ -283,6 +297,8 @@ class NativeBrowserCapabilityFixtures(unittest.TestCase):
             html = html.replace("writeText('SECRET-VALUE')", "writeText('WRONG-FIXTURE-VALUE')")
         if broken_unavailable:
             html = html.replace("status.textContent='Unavailable'", "status.textContent=''")
+        if html_override is not None:
+            html = html_override
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(html.encode())
@@ -324,6 +340,31 @@ class NativeBrowserCapabilityFixtures(unittest.TestCase):
     @staticmethod
     def target(by, name, role=None):
         return dict(by=by, name=name, role=role)
+
+    def test_keyboard_activation_distinguishes_single_and_duplicate_reset_at_the_same_zero(self):
+        from adapters.web.runner import case_evidence
+        for duplicate in (False, True):
+            with self.subTest(duplicate=duplicate):
+                html = '''<!doctype html><meta charset=utf-8><output id=count>5</output><button id=reset>Reset</button><script>
+const reset=document.querySelector('button');const count=document.querySelector('output');
+reset.addEventListener('click',()=>{count.textContent='0';});
+DUPLICATE
+</script>'''.replace('DUPLICATE', "reset.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')reset.click();});" if duplicate else '')
+                steps = [self.step('press', target=self.target('role','Reset','button'),value='Enter'),
+                         self.step('assert_text',target=self.target('role','','status'),value='0'),
+                         self.step('press', target=self.target('role','Reset','button'),value='Space'),
+                         self.step('assert_text',target=self.target('role','','status'),value='0')]
+                code, case = self.run_fixture(steps,html_override=html)
+                self.assertEqual(code,0,case); self.assertEqual(case['status'],'passed')
+                activations = [item['observed'] for item in case['steps'] if item['action']=='press']
+                self.assertEqual(len(activations),2)
+                for observed in activations:
+                    self.assertTrue(observed['complete']); self.assertEqual(observed['click_count'],2 if duplicate else 1)
+                    self.assertEqual(observed['trusted_click_count'],1); self.assertEqual(observed['synthetic_click_count'],int(duplicate))
+                    self.assertTrue(all(event['target']['name']=='Reset' for event in observed['events']))
+                proof = case_evidence('fixture',[{'name':'narrow','metrics':{'fixture':case['metrics']}}],True)
+                self.assertIn('Enter:'+str(2 if duplicate else 1),proof)
+                self.assertIn('script='+str(int(duplicate)),proof)
 
     def test_five_minute_lock_and_sensitive_dom_clear_reject_each_broken_fixture(self):
         step, target = self.step, self.target

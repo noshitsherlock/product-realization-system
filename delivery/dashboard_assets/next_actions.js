@@ -54,6 +54,7 @@ function guidanceDecisionEffect(guide, run) {
 }
 function journeyRunKind(run) {
   if (!run) return "idle";
+  if (run.interruption_recovery?.available) return run.interruption_recovery.can_recover ? "you" : "blocked";
   if (run.status === "accepted") return "done";
   if (run.status === "closed_not_accepted") return "closed";
   if (run.activity?.current?.live && run.activity.current.status === "running") return "working";

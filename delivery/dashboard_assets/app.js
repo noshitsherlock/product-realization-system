@@ -191,7 +191,7 @@ async function openJobNotice() {
 const decisionActorEdited = new WeakSet(), decisionActorWatched = new WeakSet();
 function prefillDecisionActors(refs) {
   const fields=[refs?.form?.querySelector('input[name=actor]'),refs?.checkPrerequisites?.actor,refs?.guiFilterVerification?.actor,
-    refs?.scopeRevision?.actor,refs?.qaDisposition?.actor,refs?.qaRecovery?.actor,refs?.planningRetry?.actor,refs?.automatic?.actor,refs?.dependencies?.actor];
+    refs?.scopeRevision?.actor,refs?.qaDisposition?.actor,refs?.qaRecovery?.actor,refs?.planningRetry?.actor,refs?.interruptionRecovery?.actor,refs?.automatic?.actor,refs?.dependencies?.actor];
   for(const field of fields){
     if(!field?.matches?.('input'))continue;
     if(!decisionActorWatched.has(field)){field.addEventListener('input',()=>decisionActorEdited.add(field));decisionActorWatched.add(field);}
@@ -263,6 +263,7 @@ function runPath(run = state.run, project = state.project) {
   return `/api/projects/${encodeURIComponent(project)}/runs/${encodeURIComponent(run)}`;
 }
 function statusLabel(run) {
+  if (run.qa_review_readiness?.ready) return run.recovery?.headline || "New observations ready for independent QA";
   if (run.gui_filter_verification?.supported) return run.recovery?.headline || run.presentation?.status_label || "GUI verification";
   if (run.check_prerequisites?.available) return run.recovery?.headline || "A build dependency is missing";
   if (run.qa_recovery?.available && run.event_observations?.can_record && !run.event_observations.ready) return "Event checks needed";
@@ -489,6 +490,7 @@ function budgetText(run) {
   return Number.isFinite(used) && Number.isFinite(limit) ? { used, limit, text: `${used} of ${limit} AI steps used · ${Math.max(0, limit - used)} left` } : null;
 }
 function guidanceReason(guide, run) {
+  if (run?.qa_review_readiness?.ready) return run.recovery?.why || run.qa_review_readiness.reason;
   if (run?.gui_filter_verification?.supported) return run.recovery?.why || run.gui_filter_verification.reason;
   if (run?.check_prerequisites?.available) return run.recovery?.why || run.check_prerequisites.reason;
   if (run?.qa_corrections?.can_request) return guide.happened;
@@ -556,6 +558,7 @@ function followTaskGuidance() {
   const run = state.detail; const target = run?.presentation?.guidance?.target; const refs = state.refs;
   if (target === "gui-filter-verification" && refs?.guiFilterVerification && !refs.guiFilterVerification.panel.hidden) { revealSection(refs.guiFilterVerification.panel); return; }
   if (target === "check-prerequisites" && refs?.checkPrerequisites && !refs.checkPrerequisites.panel.hidden) { revealSection(refs.checkPrerequisites.panel); return; }
+  if (target === "interruption-recovery" && refs?.interruptionRecovery && !refs.interruptionRecovery.panel.hidden) { revealSection(refs.interruptionRecovery.panel); return; }
   if (target === "planning-retry" && refs?.planningRetry && !refs.planningRetry.panel.hidden) { revealSection(refs.planningRetry.panel); return; }
   if (target === "qa-disposition" && refs?.qaDisposition && !refs.qaDisposition.panel.hidden) { revealSection(refs.qaDisposition.panel); return; }
   if (!refs) return;
@@ -663,6 +666,7 @@ function buildDetail() {
   history.append(route, budgets, checks, candidate);
   const qaRecovery = typeof buildQARecovery === "function" ? buildQARecovery() : { panel: node("div") };
   const qaDisposition = typeof buildQADisposition === "function" ? buildQADisposition() : { panel: Object.assign(node("div"), {hidden:true}) };
+  const interruptionRecovery = typeof buildInterruptionRecovery === "function" ? buildInterruptionRecovery() : { panel: Object.assign(node("div"), {hidden:true}) };
   const planningRetry = typeof buildPlanningRetry === "function" ? buildPlanningRetry() : { panel: Object.assign(node("div"), {hidden:true}) };
   const checkPrerequisites = typeof buildCheckPrerequisites === "function" ? buildCheckPrerequisites() : { panel: Object.assign(node("div"), {hidden:true}) };
   const guiFilterVerification = typeof buildGuiFilterVerification === "function" ? buildGuiFilterVerification() : {panel:Object.assign(node("div"), {hidden:true})};
@@ -678,11 +682,11 @@ function buildDetail() {
   const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
   // Decision form sits right under the status area; reference material follows.
   const taskContext = node("details", "detail-section run-task-context"); taskContext.append(node("summary", "", "Task context and implementation plan"), problem, outcome, plan);
-  const review = node("div", "run-review"); review.append(...(nextStepDesk ? [nextStepDesk.panel] : []), automatic.panel, completion.panel, checksHistory.panel, guided.panel, guiFilterVerification.panel, checkPrerequisites.panel, planningRetry.panel, qaDisposition.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
+  const review = node("div", "run-review"); review.append(...(nextStepDesk ? [nextStepDesk.panel] : []), automatic.panel, completion.panel, checksHistory.panel, guided.panel, guiFilterVerification.panel, checkPrerequisites.panel, interruptionRecovery.panel, planningRetry.panel, qaDisposition.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
 
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
   detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, ...(nextStepDesk ? [nextStepDesk.modeBar] : []), tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { nextStepDesk, automatic, completion, checksHistory, guided, qaRecovery, qaDisposition, planningRetry, checkPrerequisites, guiFilterVerification, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, extensionFacts, extensionReason, extensionNotice, plan, planText, form, history, historyContent, verificationPanel };
+  state.refs = { nextStepDesk, automatic, completion, checksHistory, guided, qaRecovery, qaDisposition, planningRetry, checkPrerequisites, guiFilterVerification, interruptionRecovery, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, extensionFacts, extensionReason, extensionNotice, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -707,7 +711,7 @@ function renderForm(run) {
   const action = run.actions.find(action => action !== "retry-planning") || "";
   const project = state.project;
   const reasonContext = action === "resume" ? JSON.stringify([run.phase, run.blocked_kind, run.candidate, run.reason]) : null;
-  const key = JSON.stringify([action, run.scope?.scope_hash, run.candidate, run.extension?.extension_hash, run.blocked_kind, Boolean(run.verification_task?.configured), reasonContext, run.qa_corrections?.qa_hash]);
+  const key = JSON.stringify([action, run.scope?.scope_hash, run.candidate, run.extension?.extension_hash, run.blocked_kind, Boolean(run.verification_task?.configured), reasonContext, run.qa_corrections?.qa_hash, run.qa_review_readiness?.evidence_key]);
   if (key === state.formKey) { updateButtons(); return; }
   rememberFields(); state.formKey = key;
   if (reasonContext !== null) {
@@ -731,7 +735,10 @@ function renderForm(run) {
     container.replaceChildren(...(instructions ? [node("p", "terminal-note", instructions)] : [])); return;
   }
   const labels = { approve: ["Approve scope", "Approve and build", "Starts engineering, reviewed checks and independent QA within the approved AI allowance."], accept: ["Accept candidate", "Accept", "Records acceptance locally with no AI call. Does not commit or publish."], resume: ["Continue", "Resume", "Continues saved work and checks within the remaining approved AI allowance."], extend: ["Request more calls", "Prepare extension", "Saves a capacity proposal with no AI call. New totals: at most 20 calls and 5 fixes."], "approve-extension": ["Approve extension", "Approve extension", "Records this capacity decision with no AI call. Resume is a separate step."] };
+  if (run.qa_review_readiness?.ready && action === "extend") labels.extend = ["Review allowance for one QA check", "Prepare extension", "The recorded new observations are ready for independent QA. Preparing this exact allowance starts no AI work."];
+  if (run.qa_review_readiness?.ready && action === "resume") labels.resume = ["Continue to independent QA", "Continue to independent QA", "Requests one independent QA review of the new observations within the approved allowance. This does not accept the candidate."];
   if (action === "approve" && run.dependency_update) labels.approve = ["Approve scope", "Approve scope", "Dependencies need their own approval above."];
+  if (action === "resume" && run.phase === "lead" && !run.blocked_kind) labels.resume = ["Continue planning", "Continue planning · 1 AI step", "Starts a fresh product-lead request from the remaining approved allowance. The interrupted attempt stays charged."];
   if (action === "resume" && run.phase === "qa" && !run.blocked_kind && run.qa_disposition?.status === "awaiting_qa") labels.resume = ["Continue to independent QA", "Continue to independent QA", "Starts one independent QA review within the approved allowance. The limitation review is recorded; no prerequisite explanation is needed."];
   if (action === "resume" && run.blocked_kind === "execution_readiness") labels.resume = ["Runtime not ready", "Retry readiness check", "No call is used unless the check passes."];
   if (action === "resume" && run.blocked_kind === "handoff") labels.resume = ["Engineer handoff unclear", "Request corrected handoff", "Uses one engineer call."];
@@ -750,10 +757,12 @@ function renderForm(run) {
   if (action === "resume" && run.blocked_kind === "prerequisite") addField(form, "unblock_reason", "What was resolved?", { multiline: true });
   if (action === "extend") {
     const limits = node("div", "limit-inputs");
+    const suggestion = run.qa_review_readiness?.ready ? run.qa_review_readiness.suggested_limits : null;
+    if (suggestion) form.append(node("p", "body-text", "Suggested: one additional independent QA check, with no additional repair rounds. You can edit the proposal before preparing its exact review."));
     form.append(node("p", "small muted", "These are cumulative totals, including work already used. Preparing this review starts no work or allowance increase."));
-    addField(limits, "max_invocations", "Total AI steps", { type: "number", value: String(Math.min(20, run.budgets.effective.max_invocations + 2)), min: run.budgets.effective.max_invocations, max: 20 });
-    addField(limits, "fix_limit", "Total repair rounds", { type: "number", value: String(Math.min(5, run.budgets.effective.fix_limit + 1)), min: run.budgets.effective.fix_limit, max: 5 });
-    form.append(limits); addField(form, "reason", "Why?", { multiline: true });
+    addField(limits, "max_invocations", "Total AI steps", { type: "number", value: String(suggestion?.max_invocations ?? Math.min(20, run.budgets.effective.max_invocations + 2)), min: run.budgets.effective.max_invocations, max: 20 });
+    addField(limits, "fix_limit", "Total repair rounds", { type: "number", value: String(suggestion?.fix_limit ?? Math.min(5, run.budgets.effective.fix_limit + 1)), min: run.budgets.effective.fix_limit, max: 5 });
+    form.append(limits); addField(form, "reason", suggestion ? "Reason for this review (editable)" : "Why?", { multiline: true, value: suggestion ? run.qa_review_readiness.suggested_reason : "" });
   }
   const error = node("p", "form-error"); error.setAttribute("role", "alert"); error.hidden = true;
   const submit = node("button", "button form-submit", buttonText); submit.type = "submit";
@@ -876,6 +885,7 @@ function renderDetail(run) {
   refs.form.hidden = false;
   renderForm(run);
   if (typeof renderQADisposition === "function" && refs.qaDisposition.form) renderQADisposition(refs.qaDisposition, run);
+  if (typeof renderInterruptionRecovery === "function" && refs.interruptionRecovery.form) renderInterruptionRecovery(refs.interruptionRecovery,run);
   if (typeof renderPlanningRetry === "function" && refs.planningRetry.form) renderPlanningRetry(refs.planningRetry, run);
   if (typeof renderCheckPrerequisites === "function" && refs.checkPrerequisites.form) renderCheckPrerequisites(refs.checkPrerequisites, run);
   if (typeof renderGuiFilterVerification === "function" && refs.guiFilterVerification.form) renderGuiFilterVerification(refs.guiFilterVerification, run);
@@ -891,7 +901,7 @@ function renderDetail(run) {
     if(typeof renderQARecovery==="function")renderQARecovery(refs.qaRecovery,run);
   }
   // The authoritative review must not compete with the generic prerequisite form.
-if ((run.recovery?.visible && ["qa-disposition", "planning-retry", "check-prerequisites", "gui-filter-verification"].includes(run.recovery.next?.target))
+if ((run.recovery?.visible && ["qa-disposition", "planning-retry", "check-prerequisites", "gui-filter-verification", "interruption-recovery"].includes(run.recovery.next?.target))
  || (run.gui_filter_verification?.supported && ["blocked", "ready", "running"].includes(run.status))) {
     refs.form.hidden = true;
     refs.qaRecovery.panel.hidden = true;
@@ -1001,7 +1011,7 @@ function renderJob() {
   else if (job.id !== state.lastJob) {
     state.lastJob = job.id;
     const outcome = job.outcome;
-    const message = job.error ? `${subject}: ${job.error}` : outcome?.verification_needed ? `${subject}: needs evidence` : outcome?.status === "accepted" ? `Accepted: ${subject}` : outcome?.status === "blocked" ? `${subject}: blocked` : setup ? "Setup finished." : `${subject}: step finished`;
+    const message = job.error ? `${subject}: ${job.error}` : outcome?.verification_needed ? `${subject}: previous step recorded; follow Do this next` : outcome?.status === "accepted" ? `Accepted: ${subject}` : outcome?.status === "blocked" ? `${subject}: blocked` : setup ? "Setup finished." : `${subject}: step finished`;
     setNotice("job-notice", message, job.error ? "error" : outcome?.status === "accepted" ? "success" : "");
   }
   updateButtons();
@@ -1785,7 +1795,7 @@ function renderHostVerification(refs, run) {
   const report = check.report; const reportSignature = JSON.stringify(report || null);
   if (refs.evidence.dataset.signature !== reportSignature) { refs.evidence.replaceChildren(); if (report) { refs.evidence.append(node("h4", "", "Recorded verification"), node("p", "", report.summary || "")); const list = node("ul"); for (const observation of report.observations || []) list.append(node("li", "", `${observation.id}: ${verificationLabel(observation.status)}${observation.evidence ? ` · ${observation.evidence}` : ""}`)); refs.evidence.append(list); if (report.artifacts?.length) refs.evidence.append(node("p", "small muted", `${report.artifacts.length} local evidence ${report.artifacts.length === 1 ? "file" : "files"} recorded with integrity hashes.`)); } refs.evidence.dataset.signature = reportSignature; }
   const flags = [Boolean(check.can_run), Boolean(check.can_capture || progress.can_capture), Boolean(check.can_next || progress.can_next), Boolean(check.can_cancel || progress.can_cancel), Boolean(check.can_continue), Boolean(check.can_record)];
-  const controlSignature = JSON.stringify([flags, check.attempt_id, progress.step, check.step, facts.capture_mode, facts.take, state.verificationBusy, state.busy, state.job?.status]);
+  const controlSignature = JSON.stringify([flags, capacityExhausted, check.attempt_id, progress.step, check.step, facts.capture_mode, facts.take, state.verificationBusy, state.busy, state.job?.status]);
   if (refs.controls.dataset.signature !== controlSignature) {
     const focused = document.activeElement?.dataset.hostAction; refs.controls.replaceChildren();
     const add = (label, action, disabled, quiet = false) => { const button = node("button", `button${quiet ? " button-quiet" : ""}`, label); button.type = "button"; button.dataset.hostAction = action; button.disabled = disabled || state.verificationBusy || state.busy; button.addEventListener("click", () => submitHostVerification(refs, action)); refs.controls.append(button); };

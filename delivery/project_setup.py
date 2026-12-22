@@ -209,11 +209,28 @@ class FactoryStore:
                 "starter": {key: meta[key] for key in ("id", "name", "description")}, "starters": catalog(), "defaults": LIMITS.copy()}
 
     def get(self, intake_id: str) -> dict:
-        return self._view(self._load(intake_id))
+        return self._linked_view(self._load(intake_id))
+
+    def _linked_view(self, value: dict) -> dict:
+        """An abandoned bootstrap worker cannot describe a recovered run forever."""
+        result = self._view(value)
+        if value.get('status') != 'planning' or not value.get('project_id') or not value.get('run_id'):
+            return result
+        try:
+            target = self._owned(value)
+            if not any(item['id'] == value['project_id'] and item['target'] == str(target) for item in self.projects()):
+                return result
+            state = Coordinator(target, value['run_id']).load()
+            if not (state.get('status') == 'running' and state.get('phase') == 'lead' and state.get('inflight')):
+                result.update(setup_status=value['status'], status='awaiting_scope' if state.get('status') == 'awaiting_scope' else 'ready',
+                              can_retry=False, linked_run_status=state.get('status'))
+        except (WorkError, OSError, ValueError, TypeError, KeyError):
+            pass
+        return result
 
     def list(self) -> list[dict]:
         _directory(self.intakes)
-        result = [self._view(self._load(path.stem)) for path in self.intakes.glob("*.json")]
+        result = [self._linked_view(self._load(path.stem)) for path in self.intakes.glob("*.json")]
         return sorted(result, key=lambda item: item["created_at"], reverse=True)
 
     def save(self, fields: dict, intake_id: str | None = None) -> dict:

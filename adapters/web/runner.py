@@ -25,6 +25,55 @@ import uuid
 
 ENV_KEYS = {'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TMP', 'TEMP', 'CODEX_HOME'}
 
+# Fixed capture-only observer, installed before candidate scripts. All clicks
+# count, including synthetic .click() duplicates; isTrusted stays explicit.
+ACTIVATION_OBSERVER = r"""(() => {
+  const limit = 128, events = [];
+  let total = 0;
+  const identity = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  const attribute = Element.prototype.getAttribute;
+  const closest = Element.prototype.closest;
+  const text = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').get;
+  const identify = element => ({
+    tag: element.tagName.slice(0, 20),
+    id: (attribute.call(element, 'id') || '').slice(0, 80),
+    name: (attribute.call(element, 'aria-label') || text.call(element) || attribute.call(element, 'value') || '').trim().slice(0, 80)
+  });
+  window.addEventListener('click', event => {
+    const element = event.target instanceof Element ? closest.call(event.target, 'button,input[type="button"],input[type="submit"],input[type="reset"]') : null;
+    if (!element) return;
+    total += 1;
+    if (events.length < limit) events.push({sequence: total, type: 'click', is_trusted: event.isTrusted === true, target: identify(element)});
+  }, true);
+  Object.defineProperty(window, '__deliveryActivationRead', {configurable: false, writable: false,
+    value: () => ({document_id: identity, total, limit, events: events.map(event => ({...event, target: {...event.target}}))})});
+})()"""
+ACTIVATION_READ = '() => typeof window.__deliveryActivationRead === "function" ? window.__deliveryActivationRead() : null'
+
+
+def activation_snapshot(page):
+    try:
+        value = page.evaluate(ACTIVATION_READ)
+        return value if isinstance(value, dict) else None
+    except Exception:
+        return None
+
+
+def activation_delta(before, after, key):
+    result = {'key': key, 'complete': False,
+              'measurement': 'Button click events during reviewed key-down/key-up dispatch through the post-action snapshot; no application callback count is inferred.'}
+    if (not before or not after or before.get('document_id') != after.get('document_id')
+            or type(before.get('total')) is not int or type(after.get('total')) is not int):
+        return dict(result, reason='The observation document changed or the activation observer was unavailable.')
+    start, end = before['total'], after['total']
+    events = [event for event in after.get('events', []) if start < event.get('sequence', -1) <= end]
+    if start < 0 or end < start or end > after.get('limit', 0) or len(events) != end - start:
+        return dict(result, reason='The bounded activation buffer cannot establish a complete interval.', click_count=max(0, end - start))
+    trusted = sum(event.get('is_trusted') is True for event in events)
+    return dict(result, complete=True, click_count=end-start, trusted_click_count=trusted,
+                synthetic_click_count=len(events)-trusted,
+                events=[{key: value for key, value in event.items() if key != 'sequence'} for event in events])
+
 # Trusted observer code, never supplied by a model or the reviewed plan. These
 # measurements describe the page; they do not add acceptance assertions.
 DOM_OBSERVATION = """() => {
@@ -196,6 +245,14 @@ def case_status(case_id, viewports, *, trustworthy=True):
 def case_evidence(case_id, viewports, passed, *, status=None):
     """Compact actual measurements for the coordinator's 500-character context."""
     parts = ['semantic=' + (status or ('passed' if passed else 'failed')) + ('' if passed else ' (' + case_outcome(case_id, viewports) + ')')]
+    for view in viewports:
+        metrics = view.get('metrics', {}).get(case_id) or {}
+        samples = [item for item in metrics.get('keyboard_activation', [])
+                   if item.get('key') in {'Enter', 'Space'} or item.get('click_count') or not item.get('complete')]
+        if samples:
+            parts.append(view['name'] + ':pressClicks=' + ','.join(
+                f"{item.get('key')}:{item.get('click_count', 'unknown')}(native={item.get('trusted_click_count', '?')},script={item.get('synthetic_click_count', '?')},complete={item.get('complete')})"
+                for item in samples[:4]))
     for name in ('narrow', 'desktop'):
         view = next((view for view in viewports if view['name'] == name), {'name': name})
         metrics = view.get('metrics', {}).get(case_id)
@@ -430,6 +487,7 @@ def worker(config_path):
         def new_context(storage_state=None):
             options = {'storage_state': storage_state} if storage_state is not None else {}
             context = browser.new_context(viewport=config['viewport'], permissions=[], service_workers='block', accept_downloads=False, **options)
+            context.add_init_script(ACTIVATION_OBSERVER)
             def route(request):
                 parsed = urlsplit(request.request.url)
                 current = urlsplit(origin)
@@ -463,7 +521,7 @@ def worker(config_path):
                 page.on('pageerror', lambda error: errors.append(str(error)[:1000]))
                 controls = prepare_case_page(page, case, isolated_clipboard=isolated_clipboard, clipboard_preinstalled=isolated_clipboard)
                 page.goto(origin + '/', wait_until='domcontentloaded', timeout=10_000)
-                steps, failure, keyboard_focus = [], None, []
+                steps, failure, keyboard_focus, keyboard_activation = [], None, [], []
                 try:
                     for step_index, step in enumerate(case['steps']):
                         if time.monotonic() > config['deadline']:
@@ -489,10 +547,13 @@ def worker(config_path):
                         elif action == 'fill':
                             item.fill(step['value'], timeout=5000)
                         elif action == 'press':
+                            before_activation = activation_snapshot(page)
                             if item is None:
                                 page.keyboard.press(step['value'])
                             else:
                                 item.press(step['value'], timeout=5000)
+                            value = activation_delta(before_activation, activation_snapshot(page), step['value'])
+                            keyboard_activation.append(dict(value, step=step_index))
                         elif action == 'click':
                             item.click(timeout=5000)
                         elif action == 'assert_text':
@@ -534,6 +595,7 @@ def worker(config_path):
                         screenshots.append(name)
                     metrics = observe_dom(page)
                     metrics['keyboard_focus'] = keyboard_focus
+                    metrics['keyboard_activation'] = keyboard_activation
                     page.close()
                 observed.append({'id': case['id'], 'status': 'failed' if failure else 'passed', 'steps': steps, 'error': failure,
                                  'metrics': metrics})

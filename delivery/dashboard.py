@@ -27,6 +27,7 @@ from delivery.qa_corrections import QACorrections
 from delivery.qa_recovery import QARecovery
 from delivery.qa_dispositions import QADispositions
 from delivery.planning_retry import PlanningRetry
+from delivery.interruption_recovery import InterruptionRecovery
 from delivery.pr_feedback import PRFeedback
 from delivery.pr_fix_handoff import PRFixHandoff
 from delivery.dependency_updates import DependencyUpdates
@@ -561,6 +562,9 @@ class Dashboard:
             raise WorkError("Invalid work ID.")
         executor = self.executor_factory(project.target) if execute and self.executor_factory else None
         coordinator = Coordinator(project.target, run_id, executor)
+        if self.factory_store is not None:
+            from delivery.source_baseline import from_setup
+            coordinator.source_baseline_provider = lambda state: from_setup(self.factory_store, project.target, run_id, state)
         # The coordinator validates identity/authority. Before its normal JSON
         # loader, also refuse unsafe metadata and bound web read size.
         for path in (coordinator.root, coordinator.directory):
@@ -1282,6 +1286,9 @@ class Dashboard:
                 consequence='Reviews use no AI. Capacity approval, source repair, local verification and independent QA remain separate actions.')
         result['qa_disposition'] = QADispositions(coordinator).view()
         result['planning_retry'] = PlanningRetry(coordinator).view()
+        result['interruption_recovery'] = InterruptionRecovery(coordinator).view(active=job_active)
+        from delivery.qa_evidence import review_readiness
+        result['qa_review_readiness'] = review_readiness(coordinator, state) if not job_active else {'ready': False}
         if result['planning_retry']['available']:
             result['actions'].append('retry-planning')
         if automatic_active and automatic.get('status') in {'reserved', 'dispatching', 'running', 'pause_requested'}:
@@ -1292,6 +1299,9 @@ class Dashboard:
             result['activity']['notice'] = 'The explicitly requested sequence is active. The recorded operation finishes before a requested pause; no new decision is required yet.'
         from delivery.recovery import apply_recovery
         apply_recovery(result)
+        if result.get('qa_review_readiness', {}).get('ready'):
+            presentation['summary'] = result['recovery']['why']
+            result['summary'] = result['recovery']['why']
         if result['check_prerequisites'].get('available') or result['gui_filter_verification'].get('supported'):
             presentation['summary'] = result['recovery']['why']
         return result
@@ -1450,6 +1460,40 @@ class Dashboard:
             error = str(failure) if isinstance(failure, WorkError) else 'Dependency recovery stopped. Inspect its saved review and result.'
         except Exception:
             error = 'Dependency recovery stopped unexpectedly. Inspect its recorded operation before retrying.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
+
+    def submit_interruption_recovery(self, project_id, run_id, body):
+        if (set(body) != {'action', 'review_hash', 'actor', 'reason', 'confirmed'}
+                or body.get('confirmed') is not True
+                or any(not isinstance(body.get(key), str) or not body[key].strip()
+                       or len(body[key].encode()) > 2000 for key in ('review_hash', 'actor'))
+                or not isinstance(body.get('reason'), str) or len(body['reason'].encode()) > 2000):
+            raise WorkError('Review the exact interrupted attempt, name the operator and explicitly confirm recovery. A note is optional.')
+        coordinator = self.coordinator(project_id, run_id)
+        if self._preview_busy(project_id):
+            raise WorkError('Stop the owned test preview before recovering interrupted work.')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for it to finish.')
+            view = InterruptionRecovery(coordinator).view()
+            if not view['can_recover'] or body['review_hash'] != view['review_hash']:
+                raise WorkError(view.get('reason') or 'The interruption review changed. Refresh and review it again.')
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                         'action': body['action'], 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_interruption_recovery, coordinator, body.copy(), job['id'])
+            return job
+
+    def _perform_interruption_recovery(self, coordinator, body, job_id):
+        try:
+            InterruptionRecovery(coordinator).recover(body['review_hash'], body['actor'], body['reason'], body['confirmed'])
+            error = None
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'Recovery could not confirm the stopped attempt. Nothing was replayed.'
+        except Exception:
+            error = 'Recovery stopped unexpectedly. Inspect the saved attempt; no AI request was started.'
         with self._lock:
             if self._job and self._job['id'] == job_id:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
@@ -1701,6 +1745,8 @@ class Dashboard:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') == 'recover-interrupted':
+            return self.submit_interruption_recovery(project_id, run_id, body)
         if body.get('action') in {'prepare-automatic-continuation', 'start-automatic-continuation', 'pause-automatic-continuation'}:
             return self.submit_automatic_continuation(project_id, run_id, body)
         if body.get('action') in {'prepare-gui-filter-capacity', 'request-gui-filter-repair', 'prepare-gui-filter-verification', 'register-gui-filter-verification'}:
@@ -2196,6 +2242,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             "/qa_recovery.js": ("qa_recovery.js", "text/javascript"),
             "/qa_disposition.js": ("qa_disposition.js", "text/javascript"),
             "/planning_retry.js": ("planning_retry.js", "text/javascript"),
+            "/interruption_recovery.js": ("interruption_recovery.js", "text/javascript"),
             "/check_prerequisites.js": ("check_prerequisites.js", "text/javascript"),
             "/gui_filter_verification.js": ("gui_filter_verification.js", "text/javascript"),
             "/recovery.css": ("recovery.css", "text/css"),

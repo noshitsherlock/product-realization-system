@@ -56,6 +56,13 @@ def recovery_view(run):
               'why': guidance.get('happened') or run.get('reason') or run.get('summary') or 'The current progress is saved.',
               'saved': saved, 'next': next_step, 'alternatives': [], 'delivery': delivery}
     current_activity = (run.get('activity') or {}).get('current') or {}
+    interruption = run.get('interruption_recovery') or {}
+    if interruption.get('available'):
+        result.update(visible=True, state='interrupted', headline='Review interrupted work',
+                      why=interruption.get('reason') or 'The previous worker did not record completion.')
+        result['next'] = _step('recover-interrupted', 'Review interrupted work', 'interruption-recovery',
+                              result['why'], interruption.get('effect'), interruption.get('can_recover'))
+        return result
     if (current_activity.get('live') and current_activity.get('role') == 'host_verification'
             and guidance.get('owner') == 'You' and guidance.get('target') == 'host'):
         # A guided helper may be live precisely because it is waiting for the
@@ -140,6 +147,34 @@ def recovery_view(run):
     host = run.get('verification_task') or {}
     qa_recovery = run.get('qa_recovery') or {}
     needs = run.get('verification_needs') or {}
+    qa_ready = run.get('qa_review_readiness') or {}
+    if qa_ready.get('ready') and any(action in run.get('actions', []) for action in ('extend', 'approve-extension', 'resume')):
+        allowance = 'extend' in run['actions'] or 'approve-extension' in run['actions']
+        result.update(visible=True, state='qa_allowance' if allowance else 'qa_ready',
+                      headline='Review allowance for one QA check' if allowance else 'Send the new observations to independent QA',
+                      why=qa_ready['reason'])
+        result['next'] = _step('qa-evidence-capacity' if allowance else 'qa-evidence-review',
+                              'Approve the exact QA allowance' if 'approve-extension' in run['actions'] else 'Prepare QA allowance review' if allowance else 'Continue to independent QA',
+                              'review', result['why'],
+                              'Preparing or approving allowance starts no AI work. Continue to QA remains a separate explicit action.' if allowance else 'Requests one independent QA review within the approved allowance. This does not accept the candidate.')
+        return result
+    verified_browser_ready = (status == 'blocked' and run.get('phase') == 'qa'
+        and browser.get('available') and host.get('can_continue')
+        and not (run.get('quiz_verification') or {}).get('supported')
+        and not (run.get('guided_verification') or {}).get('supported')
+        and not (run.get('guided_verification') or {}).get('enabled')
+        and not any(word in str(host.get('mode') or host.get('interaction_mode') or '').lower() for word in ('native', 'guided'))
+        and not qa_recovery.get('failed_criteria') and qa_recovery.get('stage') not in {'repair', 'capacity'})
+    if verified_browser_ready:
+        used = (run.get('budgets') or {}).get('consumed', {}).get('max_invocations')
+        allowed = (run.get('budgets') or {}).get('effective', {}).get('max_invocations')
+        exhausted = type(used) is int and type(allowed) is int and used >= allowed
+        result.update(visible=True, state='verification_ready', headline='Browser verification passed',
+                      why='The current candidate has a verified passing browser receipt. Independent QA must still assess every criterion and the available source evidence.')
+        result['next'] = _step('continue-verified', 'Record result; review QA capacity' if exhausted else 'Continue to QA', 'host', result['why'],
+                              'Records the passing result and pauses for a separate QA allowance review; no extra AI call or allowance increase occurs.' if exhausted else
+                              'Uses the existing verification control to request independent QA within the approved allowance. This does not accept or publish the candidate.')
+        return result
     generic_browser_needed = (status == 'blocked' and run.get('phase') == 'qa'
         and bool(needs.get('missing')) and browser.get('available')
         and not (run.get('quiz_verification') or {}).get('supported')
@@ -221,9 +256,12 @@ def apply_recovery(run):
     """Keep the existing guidance card and the API's final projection consistent."""
     result = recovery_view(run)
     run['recovery'] = result
-    if result['visible'] and result['next']['enabled']:
+    if result['visible'] and (result['next']['enabled'] or result['state'] == 'interrupted'):
         presentation = run.setdefault('presentation', {})
         presentation.update(status_label=result['headline'], current_activity=result['why'], next_action=result['next']['label'])
+        if result['state'] == 'interrupted':
+            presentation['section'] = 'needs_decision'
+            presentation.setdefault('guidance', {})['owner'] = 'You'
         presentation.setdefault('guidance', {}).update(state=result['headline'], happened=result['why'],
             action=result['next']['label'], target=result['next']['target'], consequence=result['next']['effect'])
     return result

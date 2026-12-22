@@ -81,6 +81,7 @@ EFFECTS = [
     'Copy bounded candidate source and, when needed, reviewed starter recipes and verified dependencies into disposable runtimes; never copy original user data, credentials, agent configuration or other Git state.',
     'Build only copied JavaScript sources when required, then run the copied app on owned loopback ports and Chromium in separate protected local-only sandboxes. No dependency downloads occur during verification.',
     'Perform only the reviewed semantic browser actions and assertions at desktop and narrow widths.',
+    'Observe bounded button click-event counts, targets and native/synthetic attribution during reviewed key presses; this does not add actions, prevent events or infer application callback counts.',
     'When explicitly reviewed, control bounded virtual browser time and replace clipboard text APIs with per-case memory or deterministic denial; never access the OS clipboard or grant clipboard permissions.',
     'Restart only owned children or make only copied .local test storage read-only when explicitly listed in the plan.',
     'Record immutable screenshots and machine observations, reap owned children, and leave the original source/data unchanged.']
@@ -337,11 +338,11 @@ class BrowserVerification:
         remaining = max(0, self.work.effective_limits(state)['max_invocations'] - len(state['attempts']))
         view = {'available': available, 'status': 'missing', 'plan_hash': None, 'candidate': None,
                 'current_candidate': state['expected_fingerprint'], 'summary': '', 'cases': [],
-                'effects': EFFECTS, 'error': None, 'can_prepare': bool(available and waiting and not state.get('inflight')),
+                'effects': EFFECTS, 'error': None, 'can_prepare': bool(available and waiting and remaining and not state.get('inflight')),
                 'can_review': False, 'can_rebind': False, 'remaining_calls': remaining,
                 'can_review_failure': False, 'failure_hash': None}
         if not remaining:
-            view['error'] = 'Browser planning needs an approved capacity extension; no model call is made beyond the existing limit.'
+            view['error'] = 'No AI planning steps remain. Running an existing reviewed plan uses no AI call; a new plan needs an approved allowance.'
         if not self.path.exists() and not self.path.is_symlink():
             return view
         try:

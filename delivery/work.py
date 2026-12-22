@@ -450,7 +450,16 @@ class Coordinator:
                      "fix_rounds": 0, "expected_fingerprint": source_fingerprint(self.target),
                      "proposal": None, "approval": None, "inflight": None,
                      "reports": {}, "check_results": [], "reason": None, "blocked_kind": None}
+            from delivery.source_baseline import capture, install
+            try:
+                baseline = capture(self, state)
+                state['source_baseline'] = digest(baseline)
+            except (WorkError, OSError, ValueError, TypeError) as error:
+                baseline = None
+                state['source_baseline_unavailable'] = str(error)[:1000]
             self.save(state, "run.created")
+            if baseline is not None:
+                install(self, state, baseline)
             return self._advance(state)
 
     def _assert_dependency_consistency(self):
@@ -935,9 +944,11 @@ class Coordinator:
             return True
         raise WorkError('The recorded lead process is still alive; recovery refused.')
 
-    def recover(self, reason: str, confirm_stopped: bool) -> dict:
+    def recover(self, reason: str, confirm_stopped: bool, *, guard=None, actor=None) -> dict:
         with self.locked():
             state = self.load()
+            if guard is not None:
+                guard(state)
             if state['status'] == 'closed_not_accepted':
                 raise WorkError('Closed decisions cannot be reopened by recovery. Use a separate reviewed follow-up task.')
             if not reason.strip() or not confirm_stopped:
@@ -971,7 +982,7 @@ class Coordinator:
                 self._write_proposal_artifacts(state)
             elif state.get('scope_revisions'):
                 state['scope_revisions'][-1]['status'] = 'interrupted'
-            self.save(state, "run.recovered", {"reason": reason, "limits_preserved": True})
+            self.save(state, "run.recovered", {"reason": reason, "limits_preserved": True, **({'actor': actor} if actor else {})})
             return state
 
     def close_not_accepted(self, candidate, actor, reason):
@@ -1008,6 +1019,9 @@ class Coordinator:
                    "observed_check_results": state["check_results"],
                    "check_diagnostics": self._check_diagnostics(state) if role in {"engineer", "qa"} else [],
                    "prior_engineer": state["reports"].get("engineer"), "prior_qa": state["reports"].get("qa")}
+        if role == 'qa':
+            from delivery.source_baseline import context as source_context
+            context['verified_source_changes'] = source_context(self, state)
         from delivery.software_completion import SoftwareCompletion
         amendment = SoftwareCompletion(self).approved(state)
         if amendment:

@@ -260,6 +260,10 @@ jobs:
         run: python tools/test_simple_board_independent.py
       - name: Reviewed automatic continuation owner contracts
         run: python tools/test_automatic_continuation.py
+      - name: Interrupted attempts recover only after exact stopped-source review
+        run: python tools/test_interruption_recovery.py
+      - name: Initial source evidence preserves original snapshot and QA novelty boundaries
+        run: python tools/test_source_baseline.py
       - name: Independent automatic continuation authority
         run: python tools/test_automatic_continuation_independent.py
       - name: Mixed QA source corrections retain exact evidence and capacity gates
@@ -408,6 +412,10 @@ jobs:
           python -m pip install --quiet -r requirements-browser.txt
           python -m playwright install-deps chromium
           python -m delivery.browser_toolkit
+      - name: Native keyboard activation observations distinguish duplicate clicks
+        env:
+          RUN_BROWSER_CAPABILITY_FIXTURES: '1'
+        run: python -m unittest adapters.web.test_runner.NativeBrowserCapabilityFixtures.test_keyboard_activation_distinguishes_single_and_duplicate_reset_at_the_same_zero
       - name: Guided verification backend
         run: python tools/test_guided_verification_backend.py
       - name: Guided verification independent QA
@@ -431,3 +439,7 @@ jobs:
         run: python tools/automatic_continuation_browser_independent.py
       - name: Focused next-step actual dashboard journeys
         run: python tools/next_step_desk_browser_independent.py
+      - name: Interrupted work recovery focused browser journeys
+        run: python tools/interruption_recovery_browser_independent.py
+      - name: Native keyboard activation observation browser checks
+        run: python -m adapters.web.test_activation_browser_independent
