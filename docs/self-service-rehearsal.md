@@ -2,7 +2,7 @@
 
 This rehearsal tests the focused dashboard and interruption recovery using a new, disposable counter app and the existing Codex login. It is separate from the earlier [Factory Todo pilot](factory-todo-real-pilot.md), which already demonstrated a real GitHub journey. It is not a canned lifecycle demonstration or an unguided colleague usability test.
 
-The operator used the actual browser controls for intake, setup, recovery, scope revision, approval and verification. Technical operator decisions are attributed as user-requested automation, not personal user review of each packet. The user subsequently approved the exact one-call extension, started independent QA and accepted the candidate through the dashboard. The original definition remains seven calls/two repairs; its approved extension makes the effective limit eight calls/two repairs. Eight calls and zero repairs were used. No second run has started.
+The operator used the actual browser controls for intake, setup, recovery, scope revision, approval and verification. Technical operator decisions are attributed as user-requested automation, not personal user review of each packet. The user subsequently approved the exact one-call extension, started independent QA and accepted the candidate through the dashboard. The original definition remains seven calls/two repairs; its approved extension makes the effective limit eight calls/two repairs. Eight calls and zero repairs were used. The first-run sequence is retained below; the authorized second run is recorded afterward.
 
 ## Actual sequence
 
@@ -33,9 +33,9 @@ The allowance guidance uses the existing evidence gate to distinguish genuinely 
 
 See [independent QA](self-service-rehearsal-qa.md) for executable checks, actual receipt audits, corrected test assumptions and limits.
 
-## Closure and limits
+## First local acceptance and limits
 
-The real app is locally accepted with all 13 criteria verified and no source-repair rounds. The earlier 12-of-13 QA assessment remains historical: no criterion was waived based on the idempotent Reset count. QA8 assessed the new actual observations. No new GitHub repository, publication, PR, merge or deployment has been performed. A concrete GitHub setup review is required before that external portion proceeds.
+The real app is locally accepted with all 13 criteria verified and no source-repair rounds. The earlier 12-of-13 QA assessment remains historical: no criterion was waived based on the idempotent Reset count. QA8 assessed the new actual observations. At this first-acceptance checkpoint the external GitHub leg had not been performed; its later authorized results are recorded below. The user subsequently approved a concrete private GitHub setup review before external actions proceeded.
 
 After saving the fresh activation observations, the operator prepared extension `8ff50eb5cd10561f4744dd7d35aa8982be8a308c3c458a1dedf62dc507869658`: seven to eight cumulative AI steps, two to two repair rounds. The dashboard presented **Approve the exact QA allowance**, the required actor field, seven used/seven currently allowed and one remaining after approval. The user approved it at 11:56:04 UTC on 22 December 2026 and separately started QA8. Its actual prompt included the fresh receipt, activation observations and verified source comparison. The user accepted candidate `d73636068890cdfc6ad74e25f4178937a92ac4f5b58b38f9cfaf7410f129b5f4` at 11:58:01 UTC. The original attempts and QA reports remain preserved. The concrete local review packet is retained in protected operator metadata.
 
@@ -44,3 +44,42 @@ The accepted version was then saved through the dashboard’s separate change re
 The normal four-project dashboard was restarted only while idle. Its registry and all 14 saved real-product run-state files remained unchanged. The disposable rehearsal uses a separate registry, workspace and launch session.
 
 Recovery is deliberately conservative: partial source edits and uncertain process evidence remain blocked for inspection. It does not reconcile a completed-but-unrecorded provider report; explicitly continuing may require a new charged call. Browser close/reopen and server restart never silently replay the old request. This is safe recovery, not proof of exactly-once provider execution or universal unattended delivery.
+
+
+## Authorized private GitHub leg
+
+The user approved the exact private rehearsal packet `de33cff038e2e09d1d160ad767f8af938de90fc57bedc88614a28fd2241e26e5`. It authorized one private repository, the accepted baseline, one seven-call/two-repair Decrement task, one draft PR, at most one explicitly labeled actual automated review, normal exact-head merge and separately reviewed clean fast-forward. This superseded the original 14-call planning envelope with a 15-call cumulative ceiling while retaining all eight charged initial-run calls.
+
+The operator created the authorized private repository `noshitsherlock/factory-tally-rehearsal` and published only baseline `98ae498814178cae72c7a0948932da85a91924e8`. This was a concrete reviewed operator bootstrap, not a newly implemented dashboard repository-provisioning feature.
+
+| Second-run checkpoint | Actual observation |
+| --- | --- |
+| Saved task and scope | `e22e25c9b703fb1e08b8b7b7-r1` adds one native Decrement control, clamps at zero and preserves the existing counter interfaces. An explicit scope revision moved unrequested huge-BigInt/storage-key runtime tests to source review. |
+| Engineering and checks | Two approved static files changed; all three frozen compile/unit/loopback checks passed. |
+| Verification | Seven registered browser cases passed at 320px and 1440px, including positive-value reload persistence and native zero-boundary activation observations. Independent isolated-app QA passed 52 checks. |
+| Independent product QA | All ten criteria passed, with six of seven approved calls used and zero repair rounds. |
+| Local result | The delegated technical operator accepted the exact candidate and used dashboard commit review to produce `d52d3caa0cf518eec6ef11b0447fd8ef077f682b`, directly above the accepted baseline. |
+| Publication | The actual dashboard published `factory/decrement-rehearsal` and opened private PR #1 against `main`. The complete publication receipt binds the accepted commit, repository, branch, expected base and exact review. |
+| Recorded review | One **Automated software-factory rehearsal review (not colleague approval)** comment reports observed local results on the exact PR head. No failed check or requested source change was invented. |
+| Feedback read | The dashboard imported the actual informational review. Expanding it showed its exact text/provenance without any POST or JavaScript error. It created no AI work or fix task. |
+
+Private PR: `noshitsherlock/factory-tally-rehearsal#1`. Its exact published head is `d52d3caa0cf518eec6ef11b0447fd8ef077f682b`; the recorded automated review identity is `6460543599`. The review does not claim independent colleague approval, hosted CI or physical-device observations. CI/readiness collection remains explicitly partial where GitHub did not expose a rollup or requirements.
+
+## Additional reusable GitHub repairs
+
+- A GitHub publication review incorrectly staled after `git status` refreshed raw index stat-cache bytes despite unchanged source, HEAD, remotes and actual staging entries. GitHub now uses semantic index identity while preserving real staging/source/HEAD/remote and unsafe-index guards. Owner tests passed 18 cases, independent tests 13, and local-commit regressions 15.
+- The reloaded publication form restored defaults instead of the saved review's branch/title/body; the dirty guard correctly blocked the mismatch. The UI now restores normalized saved-review values only when there is no explicit user draft, retaining the dirty guard and polling/edit stability. The later actual dashboard publication demonstrates the repaired saved-review path.
+- Informational PR review text previously did not have a useful read-only path when no failing/requested-change signal existed. The dashboard now exposes actual recorded informational text/provenance without proposing a fix task or spending an AI call. The actual expansion captured in `pr-feedback-expanded-ui.json` made no POST and raised no page error.
+
+## Current closure and remaining work
+
+Both product runs are locally accepted. Actual cumulative use is **14 of 15 authorized coordinator calls and zero repairs**: eight initial-run calls and six Decrement-run calls. No extra feedback-fix run was started. Publication and the single actual informational review/read are complete; the PR is marked ready.
+
+The normal exact-head merge attempt was rejected by GitHub with **Invalid email address** for the public noreply address frozen in the approved packet. A subsequent read-only reconciliation confirmed that the PR remains open, ready and unmerged at the same `d52d3caa0cf518eec6ef11b0447fd8ef077f682b` head; no merge retry occurred. No merge or local fast-forward is recorded. A narrow authorization request to use the account's legacy public noreply address is pending; do not silently substitute an identity, use a private email, bypass repository rules or call a failed attempt a merged result. After applicable approval, the remaining work is the normal guarded merge followed by dashboard **Check GitHub → Review update → Update local project** and actual post-update/restart observations.
+
+Repository bootstrap and normal merge remain operator actions outside the dashboard where no factory control exists. This rehearsal is an automated technical-operator exercise, not unguided tester usability or universal unattended delivery. No deployment, account/permission change, new dependency or hosted CI configuration was performed. Physical-device/projector, other-provider/platform and colleague-machine behavior remain unverified.
+
+The planner still introduced unrequested runtime edge cases that required explicit scope correction; automated before-approval verification feasibility is an open follow-up. Conservative interruption recovery also does not adopt completed-but-unrecorded provider reports or prove exactly-once provider execution. These gaps have observable future acceptance conditions in [product feedback](product-feedback.md); recording them is not implementation.
+
+
+Final targeted core checks passed 34 backend tests, 21 saved-review reload browser assertions and 13 informational-feedback browser assertions. CI coverage recognized all 120 guarded test/check files, and repository validation passed 44 checks. These are targeted core regression results, not hosted product CI or another provider run. The normal four-project dashboard was restarted only while idle; its registry and all fourteen saved real-product run-state hashes remained unchanged. The disposable rehearsal retains its separate workspace, registry and launch session.

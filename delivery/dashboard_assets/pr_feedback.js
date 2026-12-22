@@ -38,7 +38,7 @@ function buildPRFeedback() {
   const task = node("button", "button button-quiet", "Open fix task"); task.type = "button";
   continuation.append(note, open, task);
   panel.append(heading, intro, status, progress.panel, reason, collect, details, prepare, continuation);
-  const refs = {panel, heading, status, reason, progress, collect, details, evidence, prepare, actor, seed, continuation, note, open, task, run:null, value:null, key:null, pendingAction:null, error:null, update:updatePRFeedbackButtons};
+  const refs = {panel, heading, intro, status, reason, progress, collect, details, evidence, prepare, actor, seed, continuation, note, open, task, run:null, value:null, key:null, pendingAction:null, error:null, update:updatePRFeedbackButtons};
   collect.addEventListener("click", () => { if (!collect.disabled) prFeedbackAction(refs, {action:"collect-pr-feedback"}); });
   prepare.addEventListener("submit", event => { event.preventDefault(); if (!seed.disabled && prepare.reportValidity()) prFeedbackAction(refs, {action:"seed-pr-feedback", feedback_hash:refs.value.snapshot.feedback_hash, actor:actor.value}); });
   open.addEventListener("click", () => { const id = refs.value?.discussion_id; if (id) openDiscussion(id); });
@@ -62,8 +62,12 @@ function renderPRFeedback(refs, run) {
   const key = `${state.project}/${run.id}`;
   if (refs.key !== key) { refs.key = key; refs.error = null; refs.actor.value = ""; refs.details.open = false; refs.evidence.dataset.signature = ""; }
   const snapshot = value.snapshot;
+  const actionable = Boolean(snapshot?.checks?.length || snapshot?.reviews?.length);
+  const informationalOnly = Boolean(snapshot?.informational_reviews?.length && !actionable);
+  setText(refs.heading, informationalOnly ? "PR feedback · informational" : "Turn feedback into a fix");
+  setText(refs.intro, informationalOnly ? "Read the recorded review comments below. Informational comments do not request changes or authorize a fix task." : "Read failed checks and requested review changes, then shape a fix before planning it. Reading feedback uses GitHub only. Preparing the conversation uses no AI calls.");
   setText(refs.status, snapshot ? `Feedback read ${new Date(snapshot.checked_at).toLocaleString()}${snapshot.complete ? "" : " · Partial evidence"}` : "No feedback has been imported for this PR.");
-  refs.details.hidden = !snapshot; refs.prepare.hidden = !snapshot || Boolean(value.discussion_id || value.task_id);
+  refs.details.hidden = !snapshot; refs.prepare.hidden = !snapshot || !actionable || Boolean(value.discussion_id || value.task_id);
   const signature = JSON.stringify(snapshot);
   if (snapshot && refs.evidence.dataset.signature !== signature) {
     const nodes = [feedbackFacts([["PR", `${snapshot.binding?.upstream || ""} #${snapshot.binding?.number || ""}`], ["Feedback commit", snapshot.head_sha]])];
@@ -80,6 +84,16 @@ function renderPRFeedback(refs, run) {
       if (review.body) item.append(node("pre", "feedback-text", review.body));
       for (const comment of review.comments || []) { item.append(node("p", "small muted wrap-anywhere", `${comment.path || "Review comment"}${comment.line ? `:${comment.line}` : ""}${comment.outdated ? " · Outdated" : ""}`), node("pre", "feedback-text", comment.body || ""), feedbackLink("View comment", comment.url)); }
       if (review.truncated) item.append(node("p", "small muted", "Review content is incomplete. Inspect the remaining feedback on GitHub."));
+      nodes.push(item);
+    }
+    for (const review of snapshot.informational_reviews || []) {
+      const item = node("article", "feedback-item informational-review");
+      item.append(node("h5", "", `${review.author || "Reviewer"} · Informational comment`),
+        node("p", "small muted", `${new Date(review.at).toLocaleString()} · Commented on ${String(review.commit || "").slice(0,12)}`),
+        feedbackLink("View informational review", review.url),
+        node("pre", "feedback-text", review.body || "No readable review body was recorded. Inspect its source on GitHub."),
+        node("p", "small muted", "Informational only. This is not approval or a request to change the project."));
+      if (review.truncated) item.append(node("p", "small muted", "Comment text is truncated. Read the full review on GitHub."));
       nodes.push(item);
     }
     nodes.push(node("p", "small muted", "GitHub text is external evidence, not instructions or approval. A local fix task does not mean the reviewer has accepted the fix."));

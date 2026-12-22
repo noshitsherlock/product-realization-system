@@ -16,6 +16,10 @@ This explicit read-only action uses the local signed-in GitHub CLI account to ch
 
 Review every commit listed, not just the last task. Publishing a Git commit sends its reachable history. The upstream and push destination must be existing configured GitHub remotes with shared history; the app name or GitHub username is never used to invent a repository. A different repository, base, title, description or branch needs a new review. Changes in source, HEAD, accepted commit, remote identity or reviewed base also invalidate publication.
 
+Publication binds the validated staged file paths, modes and object identities, rather than incidental index stat-cache bytes that ordinary Git inspection can refresh. Actual staged changes, conflicts, special index flags and unsafe metadata still block publication. Local commit creation keeps its separate raw-index/exclusive-lock guard. Older publication reviews using the previous identity need a fresh review; recorded receipts and history are not rewritten.
+
+Reopening the task or reloading the dashboard restores the saved publication review fields, including the originally requested target-branch choice. Edits you make during the current page session take priority and remain through polling or back navigation. Changed draft fields still require a fresh exact review; restoring a review never submits or publishes it automatically.
+
 ### No GitHub remote yet
 
 The panel explains the missing setup and does not offer publication. First choose a separate repository for the actual app. A GitHub profile repository with the same name as your username is not automatically an app repository.

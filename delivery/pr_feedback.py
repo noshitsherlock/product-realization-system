@@ -48,6 +48,9 @@ def feedback_key(binding, head):
 def discussion_packet(value):
     """A concise excerpt references immutable full evidence without flooding chat."""
     result = copy.deepcopy(value)
+    # Informational comments are for reading, never fix requirements. Preserve
+    # the complete immutable snapshot identity without passing their prose.
+    result.pop('informational_reviews', None)
     result['feedback_hash'] = digest(value)
     result['checks'] = result['checks'][:3]
     result['reviews'] = result['reviews'][:3]
@@ -135,7 +138,8 @@ class PRFeedback:
             raise WorkError('Saved PR feedback changed. Inspect its protected record before continuing.')
         if value.get('binding') != self._binding():
             raise WorkError('The recorded PR changed since this feedback was collected.')
-        if not isinstance(value.get('checks'), list) or not isinstance(value.get('reviews'), list):
+        if (not isinstance(value.get('checks'), list) or not isinstance(value.get('reviews'), list)
+                or not isinstance(value.get('informational_reviews', []), list)):
             raise WorkError('Saved PR feedback is malformed.')
         return value
 
@@ -176,7 +180,9 @@ class PRFeedback:
             if value.get('state') != 'open' or not value.get('head_sha'):
                 result['reason'] = 'Collect feedback for an open PR before planning a fix.'
             elif not value['checks'] and not value['reviews']:
-                result['reason'] = 'No actionable failed checks or requested changes were captured. Inspect the partial-data notes and GitHub.'
+                result['reason'] = ('Informational review comments are available below. No failed check or requested change was recorded, so no fix task is proposed.'
+                                    if value.get('informational_reviews') else
+                                    'No actionable failed checks or requested changes were captured. Inspect the partial-data notes and GitHub.')
             elif not self.source_matches(self.work, value):
                 result['reason'] = 'Start from a clean local project at the observed PR head, then collect feedback again. Resolve local changes through a separately reviewed Git workflow.'
             else:
@@ -205,11 +211,11 @@ class PRFeedback:
                     raise WorkError('The exact PR identity was not observed.')
                 value = dict(schema_version=1, checked_at=now(), binding=binding, source=source,
                     head_sha=observed['pr']['head_sha'], base_sha=observed['pr']['base_sha'],
-                    state=observed['pr']['state'], checks=[], reviews=[], issues=list(observed['issues']), complete=observed['complete'])
+                    state=observed['pr']['state'], checks=[], reviews=[], informational_reviews=[], issues=list(observed['issues']), complete=observed['complete'])
                 self._extract(value, raw, outputs)
             except (WorkError, OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError):
                 value = dict(schema_version=1, checked_at=now(), binding=binding, source=source,
-                    head_sha=None, base_sha=None, state='unknown', checks=[], reviews=[], complete=False,
+                    head_sha=None, base_sha=None, state='unknown', checks=[], reviews=[], informational_reviews=[], complete=False,
                     issues=['Feedback could not be fully read or its identity could not be confirmed. Check GitHub access and retry explicitly.'])
             if self._binding() != binding or source_fingerprint(self.work.target) != source:
                 raise WorkError('The project or recorded PR changed during feedback collection. No new feedback was adopted.')
@@ -245,11 +251,29 @@ class PRFeedback:
                 value['issues'].append('Output for check ' + item['name'] + ' is unavailable. Follow its source link; no failure cause was inferred.')
             value['checks'].append(item)
         reviews, complete = connection(pr.get('reviews'), value['issues'], 'Review feedback')
+        informational = []
+        for review in reviews:
+            if review.get('state') != 'COMMENTED':
+                continue
+            if (review.get('commit') or {}).get('oid') != value['head_sha']:
+                value['issues'].append('An older-head informational review was excluded; inspect its history on GitHub.')
+                continue
+            try:
+                body, truncated = bounded(review.get('body'), 2000)
+                informational.append(dict(id=text(review.get('id'), 200), author=text((review.get('author') or {}).get('login'), 200),
+                    state='COMMENTED', at=timestamp(review.get('submittedAt')), commit=value['head_sha'],
+                    url=safe_url(review.get('url')), body=body, truncated=truncated))
+            except WorkError:
+                value['issues'].append('An informational review had incomplete identity or date and was excluded.')
+        informational.sort(key=lambda item: dt.datetime.fromisoformat(item['at'].replace('Z', '+00:00')), reverse=True)
+        value['informational_reviews'] = informational[:5]
+        if len(informational) > 5:
+            value['issues'].append('Only the five most recent informational reviews are shown. Inspect older comments on GitHub.')
         latest = {}
         for review in reviews:
-            author = text(review.get('author', {}).get('login'), 200)
             if review.get('state') not in {'APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'}:
                 continue
+            author = text(review.get('author', {}).get('login'), 200)
             at = timestamp(review.get('submittedAt'))
             prior = latest.get(author)
             if prior is None or dt.datetime.fromisoformat(at.replace('Z', '+00:00')) > dt.datetime.fromisoformat(prior['submittedAt'].replace('Z', '+00:00')):
@@ -279,7 +303,7 @@ class PRFeedback:
                 item['truncated'] |= more or path_more
             item['truncated'] |= not comments_complete
             value['reviews'].append(item)
-        if not complete or any(item['truncated'] for item in value['checks'] + value['reviews']):
+        if not complete or any(item['truncated'] for item in value['checks'] + value['reviews'] + value['informational_reviews']):
             value['issues'].append('Feedback is bounded or truncated; this task does not claim to cover every remote comment or check.')
         # A bounded task context, even when a provider returns very long prose.
         while len(json.dumps({'checks': value['checks'], 'reviews': value['reviews']}).encode()) > 26000:

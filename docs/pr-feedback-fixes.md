@@ -1,5 +1,7 @@
 # Turn PR feedback into a reviewed fix
 
+**Read PR feedback** also displays current-head GitHub `COMMENTED` reviews as informational comments, with their actual author, date, commit and source link. These comments are read from the same existing bounded review query; no additional API request is needed. Informational-only feedback offers no fix-task fields or planning action, does not count as reviewer approval and is not included in AI fix requirements. Earlier requested changes remain actionable even if the same author later leaves an informational comment. Ordinary PR issue-thread comments are not imported by this review-only slice. Missing or older-head review identities stay excluded, and truncation remains explicit.
+
 Open **Delivery & GitHub**, select a recorded pull request, open **PR & feedback** and choose **Read PR feedback**. This explicitly reads bounded failed-check output and requested review changes for that PR and commit. Opening the desk or polling it does not read GitHub. Missing permissions, truncated output and incomplete pages stay visible; inspect the original links when more context is needed.
 
 ## Shape the task before building

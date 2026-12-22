@@ -37,6 +37,61 @@ class FeedbackAdapter:
 
 
 class PRFeedbackTests(unittest.TestCase):
+    def informational(self, *, body='Automated informational rehearsal comment.', head=None):
+        review=self.pr()['reviews']['nodes'][0]
+        review.update(state='COMMENTED',body=body,commit={'oid':head or self.pr()['headRefOid']})
+        self.pr()['reviewDecision']=None
+        self.pr()['commits']['nodes'][0]['commit']['statusCheckRollup']['contexts']['nodes'][0]['conclusion']='SUCCESS'
+        self.adapter.response['outputs']={}
+        return review
+
+    def test_informational_review_is_read_only_current_head_and_cannot_seed_a_fix(self):
+        review=self.informational(body='Factory rehearsal marker <script>literal text</script>')
+        before=(source_fingerprint(self.target),self.work.state_path.read_bytes())
+        value=self.service.collect();snapshot=value['snapshot']
+        self.assertFalse(value['can_seed']);self.assertEqual(snapshot['checks'],[]);self.assertEqual(snapshot['reviews'],[])
+        info=snapshot['informational_reviews'][0]
+        self.assertEqual(info['body'],review['body']);self.assertEqual(info['state'],'COMMENTED')
+        self.assertEqual(info['commit'],snapshot['head_sha']);self.assertEqual(info['url'],review['url'])
+        self.assertEqual(info['author'],review['author']['login']);self.assertEqual(info['at'],review['submittedAt'])
+        self.assertIn('Informational',value['reason'])
+        with self.assertRaises(WorkError):self.service.seed_discussion(snapshot['feedback_hash'],'Tester')
+        self.assertEqual(len(self.adapter.calls),1);self.assertEqual(self.adapter.calls[0][0],'feedback')
+        self.assertEqual(before,(source_fingerprint(self.target),self.work.state_path.read_bytes()))
+
+    def test_later_informational_review_does_not_replace_same_authors_requested_change_or_enter_model_context(self):
+        requested=copy.deepcopy(self.pr()['reviews']['nodes'][0])
+        info=dict(copy.deepcopy(requested),id='informational-later',state='COMMENTED',submittedAt='2099-01-01T00:00:00Z',body='INFORMATIONAL-ONLY-NOT-FIX-REQUIREMENTS')
+        self.pr()['reviews'].update(totalCount=2,nodes=[requested,info])
+        snapshot=self.collect()
+        self.assertEqual(snapshot['reviews'][0]['id'],requested['id']);self.assertEqual(len(snapshot['reviews']),1)
+        self.assertEqual(snapshot['informational_reviews'][0]['id'],info['id'])
+        draft=self.service.seed_discussion(snapshot['feedback_hash'],'Tester')
+        packet=DiscussionStore(self.target).feedback_context(draft['id'])
+        self.assertNotIn('INFORMATIONAL-ONLY-NOT-FIX-REQUIREMENTS',json.dumps(packet))
+        self.assertNotIn('informational_reviews',packet['pr_feedback'])
+
+    def test_old_head_informational_review_is_not_current_feedback(self):
+        self.informational(head='a'*40)
+        value=self.service.collect()
+        self.assertEqual(value['snapshot']['informational_reviews'],[]);self.assertFalse(value['can_seed'])
+        self.assertTrue(any('older-head informational' in issue for issue in value['snapshot']['issues']))
+        self.assertEqual(len(self.adapter.calls),1)
+
+    def test_informational_body_and_count_are_bounded_without_extra_api_calls(self):
+        review=self.informational(body='Long comment '*1000)
+        self.pr()['reviews'].update(totalCount=6,nodes=[dict(copy.deepcopy(review),id='info-'+str(i),submittedAt=f'2026-01-0{i+1}T00:00:00Z') for i in range(6)])
+        value=self.service.collect();items=value['snapshot']['informational_reviews']
+        self.assertEqual(len(items),5);self.assertTrue(all(len(item['body'])<=2000 and item['truncated'] for item in items))
+        self.assertEqual(items[0]['id'],'info-5');self.assertFalse(value['snapshot']['complete']);self.assertFalse(value['can_seed'])
+        self.assertEqual(len(self.adapter.calls),1)
+
+    def test_historical_feedback_without_informational_field_remains_readable(self):
+        snapshot=self.collect();value=self.service._record();value.pop('informational_reviews',None)
+        self.service._save(value)
+        restored=self.service.view();self.assertEqual(restored['status'],'observed');self.assertTrue(restored['can_seed'])
+        self.assertNotIn('informational_reviews',restored['snapshot'])
+
     def setUp(self):
         self.fixture = readiness_fixtures.PRReadinessTests()
         self.fixture.setUp()

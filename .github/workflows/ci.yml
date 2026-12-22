@@ -418,6 +418,10 @@ jobs:
         run: python -m unittest adapters.web.test_runner.NativeBrowserCapabilityFixtures.test_keyboard_activation_distinguishes_single_and_duplicate_reset_at_the_same_zero
       - name: Saved project brief stays readable without task or provider mutations
         run: python tools/test_project_brief_browser.py
+      - name: Persisted GitHub review survives reload and preserves explicit dirty drafts
+        run: python tools/test_github_review_reload_browser.py
+      - name: Informational PR review is readable without granting fix authority
+        run: python tools/test_pr_feedback_browser.py
       - name: Guided verification backend
         run: python tools/test_guided_verification_backend.py
       - name: Guided verification independent QA

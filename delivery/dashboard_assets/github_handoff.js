@@ -49,7 +49,8 @@ function buildGitHubHandoff() {
 }
 function githubRepository(value) { return typeof value === "string" ? value : value?.full_name || value?.repository || ""; }
 function githubReviewFields(review) {
-  return {...review, upstream: githubRepository(review.upstream), push_repository: githubRepository(review.push_repository)};
+  return {...review, upstream: githubRepository(review.upstream), push_repository: githubRepository(review.push_repository),
+    base: review.requested_base ?? review.base ?? ""};
 }
 function githubDraftChanged(refs) {
   if (!refs.value?.review) return false;
@@ -114,13 +115,14 @@ function renderGitHubHandoff(refs, run) {
   refs.run = run; refs.value = value;
   const key = `${state.project}/${run.id}`;
   if (refs.key !== key) {
-    refs.key = key; const draft = githubDrafts.get(key) || value.defaults || {};
+    refs.key = key; const draft = githubDrafts.get(key) || (value.review ? githubReviewFields(value.review) : value.defaults) || {};
     for (const [name, input] of Object.entries(refs.fields)) input.value = draft[name] || "";
     refs.recoveryActor.value = run.verification?.acceptance?.actor || "";
   }
   const savedLocally = Boolean(run.accepted_handoff.commit || run.accepted_handoff.status === "matches_head");
   if (savedLocally && !refs.savedLocally && !githubDrafts.has(key)) {
-    for (const [name, input] of Object.entries(refs.fields)) input.value = value.defaults?.[name] || "";
+    const saved = value.review ? githubReviewFields(value.review) : value.defaults;
+    for (const [name, input] of Object.entries(refs.fields)) input.value = saved?.[name] || "";
   }
   refs.savedLocally = savedLocally;
   setText(refs.status, value.status === "waiting" ? "Waiting for the current handoff step to finish" : value.receipt ? "Pull request created" : !savedLocally ? "Save the accepted version locally first" : value.status === "branch_published" ? "Branch published; create its draft pull request next" : value.can_reconcile ? "Publication needs inspection" : !value.configured || value.status === "needs_setup" ? "GitHub setup needed" : value.status === "unavailable" ? "GitHub handoff needs attention" : "Ready for a separate publication review");

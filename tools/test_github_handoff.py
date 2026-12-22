@@ -3,6 +3,7 @@
 from pathlib import Path
 import copy
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,37 @@ class FakeGitHub:
 
 
 class GitHubHandoffTests(unittest.TestCase):
+    def test_stat_cache_refresh_keeps_publication_review_valid_but_raw_commit_guard_unchanged(self):
+        review=self.review(); index=self.target/'.git/index'; before=index.read_bytes()
+        source=source_fingerprint(self.target); entries=self.git('ls-files','--stage')
+        path=self.target/'README.md'; saved=path.stat()
+        os.utime(path,ns=(saved.st_atime_ns,saved.st_mtime_ns+2_000_000_000))
+        self.git('update-index','--refresh')
+        refreshed=index.read_bytes()
+        self.assertNotEqual(before,refreshed,'Fixture must actually change Git stat-cache bytes')
+        self.assertEqual(self.git('ls-files','--stage'),entries); self.assertEqual(source_fingerprint(self.target),source)
+        self.assertTrue(review['local']['index'].startswith('git-stage-entries-v1:'))
+        self.assertNotEqual(self.local._index(self.git('rev-parse','HEAD')),review['local']['index'])
+        self.assertTrue(self.handoff.view()['can_publish'])
+        self.assertEqual(self.publish(review)['status'],'published')
+        self.assertEqual([item[0] for item in self.adapter.mutations],['push','pr'])
+        self.assertEqual(index.read_bytes(),refreshed); self.assertEqual(self.work.state_path.read_bytes(),self.before_state)
+
+    def test_special_index_flags_or_symlink_still_block_publication_before_adapter_effect(self):
+        review=self.review()
+        for flag,undo in [('--assume-unchanged','--no-assume-unchanged'),('--skip-worktree','--no-skip-worktree')]:
+            with self.subTest(flag=flag):
+                self.git('update-index',flag,'README.md')
+                with self.assertRaises(WorkError):self.publish(review)
+                self.assertEqual(self.adapter.mutations,[])
+                self.git('update-index',undo,'README.md')
+        index=self.target/'.git/index'; saved=index.with_name('index.saved'); index.rename(saved); index.symlink_to(saved)
+        try:
+            with self.assertRaises(WorkError):self.publish(review)
+            self.assertEqual(self.adapter.mutations,[])
+        finally:
+            index.unlink();saved.rename(index)
+
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.target=Path(self.temp.name).resolve()/'product';self.target.mkdir()

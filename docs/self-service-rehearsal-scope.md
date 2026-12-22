@@ -32,7 +32,7 @@ After the first accepted version, at most one separately scoped additional run m
 
 ## Execution bounds and decisions
 
-The initial product run has a maximum of seven cumulative coordinator role calls and two repair rounds. At most one additional separately scoped run may exercise a saved task or imported PR feedback, also bounded to seven calls/two repairs. The entire rehearsal is bounded to two product runs, 14 role calls and four repair rounds; do not create another run simply to consume the upper bound. The private operator authority record is the execution bound. Engineering and independent product QA must use the actual selected provider; synthetic replies are reserved for separately labeled core regression tests. This is an upper bound, not a target, and does not authorize an exhausted-run extension. Preserve charged failed or ambiguous attempts.
+The original initial-run envelope was seven cumulative coordinator role calls and two repair rounds, with a possible second seven-call/two-repair run (14 total calls). That envelope is historical: the user later approved the exact eighth QA call, and subsequently approved the separate private GitHub rehearsal packet below with seven new calls/two repairs. The effective cumulative ceiling is now 15 charged role calls across the same two-run maximum. The first run retains all eight charged calls and its own approved limits; its allowance is not transferred or reset. The second run has at most seven calls/two repairs, with no automatic extension. The private exact extension and GitHub authority records govern execution. Engineering and independent product QA must use the actual selected provider; synthetic replies are reserved for separately labeled core regression tests. This is an upper bound, not a target, and does not authorize an exhausted-run extension. Preserve charged failed or ambiguous attempts.
 
 Review generated scopes before approving them through the dashboard. Bind actual technical-operator decisions to exact current scope, candidate, recipe and effect reviews. Attribute them to the operator acting under the user's rehearsal instruction, not to the user personally reviewing unseen text. Keep scope approval, dependency/network effects, verifier registration/start, QA, acceptance, commit and publication as distinct existing decisions. Stop at a material scope expansion or new allowance instead of inventing consent.
 
@@ -98,4 +98,61 @@ A stopped run is a truthful partial result, not a passing rehearsal. Fixture-onl
 
 ## Subsequent observed completion
 
-The user approved the exact eighth-call extension and separately started QA8. It passed all 13 unchanged criteria with no findings or blockers. The user accepted the exact candidate, and the dashboard subsequently created local commit `98ae498814178cae72c7a0948932da85a91924e8` containing exactly the accepted seven files. Eight calls and zero repairs were used; no second run started. External GitHub setup/publication/PR/merge/local-sync remains unperformed and requires its own concrete authority. See [the actual handoff](self-service-rehearsal.md).
+The user approved the exact eighth-call extension and separately started QA8. It passed all 13 unchanged criteria with no findings or blockers. The user accepted the exact candidate, and the dashboard subsequently created local commit `98ae498814178cae72c7a0948932da85a91924e8` containing exactly the accepted seven files. Eight calls and zero repairs were used; no second run started. At that checkpoint external GitHub setup/publication/PR/merge/local-sync remained unperformed. The subsequently approved private GitHub leg is bounded below. See [the actual handoff](self-service-rehearsal.md).
+
+
+## Approved private GitHub leg
+
+The user explicitly approved the prepared private GitHub rehearsal packet after the first local acceptance. Its SHA-256 review identity is `de33cff038e2e09d1d160ad767f8af938de90fc57bedc88614a28fd2241e26e5`. This is a new concrete authorization, not an inference from the earlier generic rehearsal request. Recording this approval does not establish that any remote mutation or second-run work has happened.
+
+### Exact setup and product delta
+
+- Recheck that `noshitsherlock/factory-tally-rehearsal` is absent before creating that one **private** repository. Do not reuse an unrelated repository, change visibility/permissions or infer another destination.
+- Publish only accepted baseline `98ae498814178cae72c7a0948932da85a91924e8` to `main` and connect it as the disposable project's `origin`. Its seven reviewed source files exclude protected metadata, prompts, credentials, test stores and browser artifacts.
+- Plan one **Decrement** task through the dashboard. The native button subtracts one from a positive value and stays at zero when already zero. Preserve Increment, Reset, same-origin reload persistence, semantic keyboard access, 320px/1440px layout and the frozen startup/health/check interfaces.
+- No new application dependencies, accounts, product networking, deployment, clipboard, timers or hosted CI configuration are included.
+- The second run permits at most seven new coordinator calls and two repair rounds, counting planning, browser planning, independent QA and failed/interrupted attempts. Combined with the first run's eight charged calls, the cumulative ceiling is 15. No third run, automatic extension, refund, reset or budget transfer is authorized.
+
+The operator may inspect and execute existing exact profile, generated-scope, browser-recipe, candidate-acceptance and local-commit reviews within this packet as delegated technical gates. Attribute decisions to the technical operator rather than claiming the user personally inspected each generated document. Generated scope outside this product delta, new effects or exhausted capacity must stop for separate review.
+
+### GitHub and local-update actions
+
+Create one draft PR on `factory/decrement-rehearsal` for the separately accepted change. The baseline author/committer is the generic Factory rehearsal operator; retain its existing attribution. A normal merge uses the authenticated GitHub account and its public noreply identity, and must not be reported as generic machine attribution.
+
+At most one clearly labeled **Automated rehearsal review** comment may report actual observed results. Read that actual feedback through the dashboard; do not impersonate a colleague, invent a failure or claim hosted CI/physical-device coverage. The packet does not authorize another feedback-fix run.
+
+Only after the scoped checks, independent QA and actual PR review pass may the operator mark the PR ready and perform one normal merge with the exact expected-head guard. Respect repository rules; no administrator bypass, force push, squash/rebase, auto-merge or branch deletion is authorized. Use **Check GitHub → Review update → Update local project** afterward, fast-forward only on a clean project; preserve historical acceptance and verify the resulting source, app and current next action. No reset, stash or rebase.
+
+Repository creation/baseline connection and normal merge remain explicit operator interventions where the dashboard has no implementation. Record those interventions instead of claiming the dashboard provisioned or merged the repository automatically. No deployment, purchase, collaborators/permission changes, new credentials, unrelated repositories, extra external messages or unreviewed allowance increases are included.
+
+### Completion conditions for this leg
+
+Record the actual private repository, initial baseline, separately generated scope, provider-call ledger, frozen checks, browser observations, candidate acceptance and commit, PR/head/comment/merge identities, local fast-forward and post-update/restart observations. Authority alone is not evidence of completion. Until these actions are actually observed, retain them as pending in the handoff and preserve the earlier local-only completion claim.
+
+
+### Observed GitHub-leg checkpoint before publication
+
+The authorized private repository was created with repository identity `1507117695` under owner identity `3532879`, and its `main` baseline is the reviewed `98ae498814178cae72c7a0948932da85a91924e8`. This closes the authorized bootstrap action for this disposable repository; it does not implement generic repository provisioning in the factory.
+
+The second task/run, `e22e25c9b703fb1e08b8b7b7-r1`, used six of seven approved calls and zero repairs. Actual independent product QA passed all ten criteria. The delegated technical operator accepted the matching candidate and used local commit review to produce `d52d3caa0cf518eec6ef11b0447fd8ef077f682b`, directly above the original baseline. Only two approved static source files changed and the local tree was clean. The actual registered browser run covered seven cases at 320px and 1440px with native activation counts; separate independent app verification passed 52 checks. Total actual usage across both runs is fourteen of fifteen authorized calls and zero repairs.
+
+Publication has not happened at this checkpoint. The prepared GitHub review became stale solely because a harmless `git status` refreshed raw index stat-cache bytes: source, HEAD, configured remotes and actual staging entries remained unchanged. The engineer is preparing a GitHub-only semantic index identity while retaining real staging/safety guards. That repair is pending until focused tests and a fresh exact publication review pass. No PR, automated comment, merge or local remote-sync outcome is claimed yet.
+
+A separate planner-scope problem remains open. The first generated follow-up scope required direct storage and huge-BigInt runtime tests that the user had not requested and the declarative verifier could not supply. An explicit scope revision moved BigInt/storage-key inspection to source review while retaining observable positive-value reload and native zero-boundary actions. This was reviewed operator correction, not an implemented planner improvement. A future planner-feasibility slice should show, before scope approval, that every proposed acceptance check has a supported observation or an explicit source-review basis, and should avoid introducing unrequested runtime edge cases. No planner capability is marked complete by recording the gap.
+
+
+### Subsequent index verification and saved-review form defect
+
+The GitHub-only semantic index repair subsequently passed 18 owner tests, 13 independent tests and 15 local-commit regressions. A fresh exact backend publication review is ready and reports `can_publish=true`; this verifies the earlier raw-stat-cache false-stale repair without relaxing actual staging/source/HEAD/remote guards.
+
+The actual reloaded browser then exposed another publication blocker: the form restored setup defaults instead of the saved review's branch, title and body. The dirty-form guard correctly refused to publish mismatched values, but the operator could not continue the already reviewed form. The narrow pending UI repair restores normalized saved-review values only when there is no explicit user draft, preserves explicit edits through polling, and retains the dirty-form guard. Independent browser verification is still required. Backend readiness is not publication evidence: no feature push, PR, automated comment, merge or local sync is claimed at this checkpoint, and usage remains fourteen charged calls with zero repairs.
+
+
+### Observed publication and informational review; merge identity blocked
+
+The actual dashboard subsequently published accepted commit `d52d3caa0cf518eec6ef11b0447fd8ef077f682b` on `factory/decrement-rehearsal` and created private PR #1 against baseline `98ae498814178cae72c7a0948932da85a91924e8`. A complete bound publication receipt records that result. One explicitly labeled automated rehearsal review (`6460543599`) reports only actual local evidence on that head. The dashboard imported its informational text; `pr-feedback-expanded-ui.json` records its actual expansion with no POST or page error, no AI work and no fix task. These observations establish publication/read completion, not colleague approval or hosted CI success.
+
+The PR is marked ready. Its normal expected-head merge attempt failed with GitHub **Invalid email address** for the exact public noreply identity approved in the packet. No merge/local-sync success is recorded. A narrow request to use the account's legacy public noreply address is pending; an identity substitution must not be inferred automatically. The cumulative ledger remains fourteen of fifteen authorized calls and zero repairs. See [the actual handoff](self-service-rehearsal.md) for completed and remaining steps, operator bootstrap/merge limitations and larger open gaps.
+
+
+Final read-only merge reconciliation confirmed the same ready/open/unmerged PR head; no retry or identity substitution occurred while permission was pending. The final targeted core checks passed 34 backend tests, 21 reload-browser assertions and 13 informational-feedback-browser assertions, with 120 guarded test/check files covered and 44 repository validation checks passing. An idle-safe normal-dashboard restart preserved the registry and all fourteen saved real-product run-state hashes. These results do not turn the blocked merge/local-update checkpoint into completion.

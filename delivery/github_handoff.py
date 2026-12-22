@@ -205,6 +205,27 @@ class GitHubHandoff:
             result.append(dict(name=name, repository=remote_repository(urls[0]), url=urls[0]))
         return result
 
+    def _publication_index(self, head):
+        # Local commits still bind raw index bytes under their exclusive lock.
+        # Publication never writes that index: bind the validated staging
+        # meaning instead of ctime/mtime/stat-cache bytes refreshed by status.
+        self.local._index(head)
+        entries = []
+        for entry in self.local._git('ls-files', '--stage', '-z').stdout.split(b'\0'):
+            if not entry:
+                continue
+            metadata, separator, path = entry.partition(b'\t')
+            parts = metadata.split(b' ')
+            if (not separator or not path or len(parts) != 3 or parts[2] != b'0'
+                    or parts[0] not in {b'100644', b'100755', b'120000'}
+                    or not re.fullmatch(rb'[a-f0-9]{40}|[a-f0-9]{64}', parts[1])
+                    or not parts[1].strip(b'0')):
+                raise WorkError('Publication requires a normal validated staging index. Inspect its entries manually.')
+            entries.append((path, parts[0], parts[1]))
+        self.local._index(head)
+        canonical = b''.join(path + b'\0' + mode + b'\0' + oid + b'\0' for path, mode, oid in sorted(entries))
+        return 'git-stage-entries-v1:' + hashlib.sha256(canonical).hexdigest()
+
     def _local(self, candidate=None):
         self.local._layout()
         state, files, receipt, current = self.local._accepted(candidate)
@@ -212,7 +233,7 @@ class GitHubHandoff:
         head, branch = self.local._head()
         if not head or not SHA.fullmatch(head):
             raise WorkError('Create the accepted local commit before reviewing GitHub publication.')
-        index = self.local._index(head)
+        index = self._publication_index(head)
         tree = self.local._text('rev-parse', head+'^{tree}')
         if self.local._tree(files) != tree:
             raise WorkError('Create the accepted local commit before reviewing GitHub publication.')
