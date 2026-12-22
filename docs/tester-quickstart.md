@@ -409,3 +409,12 @@ For browser observations in a normal web project, use its **Browser verification
 When a stopped task has approved ready work or a supported current registered machine verifier, open **Automatic continuation → Review automatic continuation**. Preparing the review runs no check or AI request. Read its exact steps, existing limits and helper effects, enter your name, confirm, then choose **Run approved steps automatically**. Current passing verification may lead to the normal remaining QA step in that same requested sequence. QA still consumes its ordinary approved allowance; verification itself does not consume an AI role call.
 
 The factory pauses for missing setup, stale evidence, manual observations, new dependencies/networking or exhausted capacity. It never approves a new helper or another scope for you. **Pause after current operation** lets the current bounded operation finish and prevents later dispatch; it is not force-cancel. Closing/reopening the dashboard does not resume a saved sequence automatically. See [the exact continuation behavior](automatic-continuation.md).
+
+
+### If it is unclear what to click
+
+Open the task and follow **Do this next**. Complete the fields with its current action and read the stated effect before clicking. You should not need a separate Review navigation button followed by a search for the real form. While the factory is working, wait for the observed result rather than clicking again; a failure stays with its recovery explanation and is not replayed automatically.
+
+For a captured or edited idea, complete the problem/outcome and save it first. Once saved and ready, the same workspace offers **Plan task** as a separate AI request. If project checks are needed, choose **Completed version**, then **Review these checks**. Inspect the exact checks and limits before confirming **Use these project checks**; the factory returns to the originating task without starting planning. Remembered successful names do not approve later decisions.
+
+Use **Full details** for the broader interface and exact historical/reference material, or Activity/evidence for observations. **Back to next step** restores the current step. Scope, capacity, networking, registered verification, independent QA and candidate acceptance keep their existing separate authority. See [the focused task guide](next-step-desk.md).

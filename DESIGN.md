@@ -10,7 +10,7 @@ Use a restrained evergreen accent for selection and primary decisions, amber for
 
 ## Composition and hierarchy
 
-Projects open on the simple full-width Board: Backlog, Planning, Building, Verification and Accepted. Preserve the existing ruled Overview as an explicit alternate project view. Cards lead with a human title, concise observed activity or pause, next actor and one navigation action. Needs you is an independent text badge and filter across stages, with restrained amber emphasis; avoid turning it into another lifecycle lane. A compact Quick task title entry captures ideas above the lanes, with notes and priority under a native disclosure. Accepted means local acceptance; closed work stays in a separate stable history disclosure. Selecting work opens its existing task workspace. Keep run IDs, budgets and older attempts in the relevant reviews or technical/history disclosures rather than every card.
+Projects open on the simple full-width Board: Backlog, Planning, Building, Verification and Accepted. Preserve the existing ruled Overview as an explicit alternate project view. Cards lead with a human title, concise observed activity or pause, next actor and one navigation action. Needs you is an independent text badge and filter across stages, with restrained amber emphasis; avoid turning it into another lifecycle lane. A compact Quick task title entry captures ideas above the lanes, with notes and priority under a native disclosure. Accepted means local acceptance; closed work stays in a separate stable history disclosure. Selecting work opens its focused Do this next task workspace, with the existing full interface available through Full details. Keep run IDs, budgets and older attempts in the relevant reviews or technical/history disclosures rather than every card.
 
 The desktop surface has a narrow project rail, a main work queue and a readable run-detail pane. A concise header establishes local operation and current project. The queue emphasizes what needs the operator's attention before other saved work. Show original/effective/consumed budgets near the decisions they constrain; do not inflate them into decorative metrics.
 
@@ -22,7 +22,7 @@ On narrow windows, retain a usable list-to-detail path with an explicit back con
 
 Display one clear next action for each eligible state. Approvals name the exact scope, candidate or extension being approved and require an actor. Preparing an extension and approving it are distinct from resuming work. Refusals remain visible beside their context and preserve input. No action happens merely from selecting a row.
 
-Run guidance remains above the workspace tabs: a plain current-state heading, who acts next, what happened, the next action and its consequence. Its navigation button names opening or reviewing the existing control, so navigation cannot be mistaken for submitting approval or starting execution. Accepted work offers a focused preview and local-commit handoff, with publication still separate. It shows observed preview state and recorded commit receipts rather than inferring them. Project overview leads with a single recommendation and a reason grounded in saved attention, active work and operator priorities.
+In Full details, run guidance remains above the workspace tabs: a plain current-state heading, who acts next, what happened, the next action and its consequence. Its navigation button names opening or reviewing the existing control, so navigation cannot be mistaken for submitting approval or starting execution. Accepted work offers a focused preview and local-commit handoff, with publication still separate. It shows observed preview state and recorded commit receipts rather than inferring them. Project overview leads with a single recommendation and a reason grounded in saved attention, active work and operator priorities.
 
 Task discovery uses the full project workspace, with a reading-sized conversation beside an editable draft on desktop and stacked sections on narrow windows. Starter prompts fill the composer; only Send requests a reply. Structured suggestions show evidence/assumptions under disclosure and an explicit Use this idea action. Replies never overwrite draft edits. Save task and Plan task remain separate. Transcripts update only when their messages change, preserving input, focus, disclosures and reading position during polling; progress is concise saved text, not estimated percentages or decorative animation.
 
@@ -133,3 +133,20 @@ At desktop sizes, five lanes use the available project width. At narrower sizes 
 | Polling can interrupt a priority choice or typed idea | Stable capture controls and deferred update of a focused selector | Keeps frequent interaction predictable |
 
 The [board guide](docs/simple-board.md) documents exact labels and behavior; [the focused brief](docs/simple-board-design-brief.md) records the approved hierarchy and rendered-review cases. Backend, browser and live-product evidence remain separate sources of confidence.
+
+
+## Do this next: focused task workspace
+
+Mode: Operate; refine the Review desk. Make the current decision visually singular. Place the actual current control and required fields with a short instruction and consequence, at a stable location. Hide competing technical/reference sections from the default reading path, with an explicit Full details escape hatch. Keep material scope, criteria, verifier/network effects and limits inspectable with the decision that requires them.
+
+A stopped task asks for its current decision; a running task explains that the factory is working and another click is unnecessary. After a recorded transition, replace the current step in place. Do not animate routine polling, move the viewport, switch the operator away from Activity/evidence, or clear their input. Preserve the existing mounted controls, handlers and ownership. Never clone or move shared forms between parents to manufacture a second focused interface.
+
+Project checks use Completed version, Review these checks and Use these project checks. Preparing and adopting remain different effects, and adoption returns to the originating task without starting planning. An incomplete/dirty brief leads with its actual fields and Save action; a saved ready brief leads with Plan. Successful remembered names are attribution only; changed reviews reset required consent.
+
+| Before | After | Why |
+| --- | --- | --- |
+| A review navigation button sends the operator to find another button | Actual current fields and action share the default task surface | Removes the second discovery step |
+| Multiple review and recovery panels compete for attention | One current instruction with Full details available | Makes the required path easy to identify |
+| Saving a brief still leaves the operator looking for planning | The same area shows Plan only after a successful complete save | Keeps metadata saving distinct from AI work |
+| Profile preparation reads like an unexplained replacement operation | Completed source version, review, adoption, then return to the original task | Explains what changes and what does not run |
+| Polling/reparenting can disturb input or hide a shared verifier | Stable existing control nodes with presentation-only focus | Preserves field state and authority across transitions |

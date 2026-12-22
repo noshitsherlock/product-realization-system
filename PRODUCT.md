@@ -18,7 +18,7 @@ The local developer/operator managing their own software projects and agent-driv
 
 A local control room for the existing delivery coordinator. It makes saved project work and pending decisions reviewable in the browser while keeping the same durable workflow and exact approvals as the CLI.
 
-Projects open on Board by default, with Backlog, Planning, Building, Verification and Accepted lanes. The existing grouped Overview remains available as a browser-remembered alternative. Cards give a human task title, concise observed activity or pause, next actor and one navigation action. Needs you is an independent badge and filter across lifecycle stages; it does not replace the stage. Closed without acceptance stays in separate accessible history, and local acceptance never implies publication. Selecting work opens the task workspace; Overview, Activity and Changes & verification preserve the existing review and evidence controls.
+Projects open on Board by default, with Backlog, Planning, Building, Verification and Accepted lanes. The existing grouped Overview remains available as a browser-remembered alternative. Cards give a human task title, concise observed activity or pause, next actor and one navigation action. Needs you is an independent badge and filter across lifecycle stages; it does not replace the stage. Closed without acceptance stays in separate accessible history, and local acceptance never implies publication. Selecting work opens the focused Do this next workspace; Full details, Activity and Changes & verification preserve access to the existing review and evidence controls.
 
 Every task explains what happened, who acts next and the consequence of its next action. Project guidance recommends existing pending attention before active work and saved ideas; it uses explicit priority and creation order rather than inventing business priorities. Accepted locally, managed preview, recorded local Git commit and publication are distinct. Accepted tasks can start supported temporary previews, review the complete candidate delta and explicitly create a local commit; the historical coordinator acceptance remains unchanged. Publication remains outside this flow.
 
@@ -27,6 +27,12 @@ Quick task title and Add to backlog capture a durable project-bound idea with op
 Add task supports project-bound conversation before the operator knows what to build: shape an idea, request grounded suggestions or explore freely. One explicit message requests one bounded read-only product-lead reply using curated saved records and the current draft. Applying a proposal, editing and saving the task are explicit; planning and scope approval remain separate. Saved conversations can be reopened without replaying a model call.
 
 Registered host-verification recipes can collect missing candidate-bound evidence from the browser or CLI/chat. Guided native checks explain concrete user actions, record machine observations and preserve the original scope/QA/acceptance gates. Unknown prerequisites remain explicit handoffs; a text declaration is not a substitute for a configured check.
+
+## Focused task actions
+
+Opening a task defaults to a focused **Do this next** workspace. Its current instruction, required review and fields, and actual action appear together; routine progress does not require navigation to a second distant form. The current authoritative coordinator/recovery state selects that action. **Full details**, Activity and evidence preserve access to the broader interface without creating another execution path. Existing control ownership and DOM identity remain stable rather than cloning or relocating shared forms.
+
+Incomplete or edited task briefs show their real fields and Save action; a successful save exposes the separate Plan action when the adopted project checks permit it. The project-check flow names the completed source version, prepares a review, and adopts the exact checks through distinct actions before returning to the originating task. Remembered successful actor attribution never counts as consent. New reasons, observations, scope/helper reviews, allowance, acceptance and publication retain their existing requirements.
 
 ## Operating Context
 

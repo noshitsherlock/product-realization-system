@@ -1,0 +1,60 @@
+/* One current decision, existing controls. The original form tree never moves. */
+.next-step-mode{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.next-step-mode .button{font-size:12px;min-height:38px}
+.next-step-desk{order:-100;margin:0 0 22px;padding:0 0 22px;border-bottom:1px solid var(--line);max-width:75ch}
+.next-step-desk>h3{font-size:13px;font-weight:600;color:var(--accent);line-height:1.5;margin:0 0 10px}
+.next-step-title{font-size:21px;font-weight:600;line-height:1.35;letter-spacing:-.02em;margin:0 0 10px}
+.next-step-instruction{font-size:14px;line-height:1.75;max-width:68ch;margin:0;color:var(--ink);white-space:pre-line}
+.next-step-result{margin-top:16px}.next-step-result>summary{font-size:13px;color:var(--accent)}
+.next-step-focused{display:flex;flex-direction:column;align-items:stretch}
+.next-step-focused .run-review{display:contents}
+.next-step-focused>.accepted-handoff:not(.next-step-kept):not(.next-step-path),
+.next-step-focused .run-review>:not(.next-step-desk):not(.next-step-kept):not(.next-step-path),
+.next-step-focused .next-step-path>:not(.next-step-desk):not(.next-step-kept):not(.next-step-path):not(h3){display:none!important}
+.next-step-focused .next-step-primary,.next-step-focused .next-step-kept{order:var(--desk-order,-80)}
+.next-step-focused .next-step-primary{margin-top:0;padding-top:0;border-top:0}
+.next-step-focused .next-step-path{margin-top:0;padding-top:0;border-top:0}
+.next-step-focused .next-step-path>summary{display:none!important}
+.next-step-focused .next-step-primary>h3{font-size:16px;margin-bottom:12px}
+.next-step-focused .action-panel{margin-top:0;padding-top:0;border-top:0}
+.next-step-focused .action-panel .action-id{font-size:11px;margin:10px 0 14px;max-width:26ch}
+.next-step-focused .action-panel>form>h3{display:none}
+.next-step-focused .action-panel .action-help{font-size:13px;line-height:1.7}
+.next-step-focused .host-check-controls{margin-top:18px}
+.next-step-focused .host-check-controls>button{margin:0 10px 8px 0}
+.next-step-focused .detail-section{max-width:75ch}
+.next-step-compact-status{padding:10px 0 14px;margin:16px 0 8px;border-top:0}
+.next-step-compact-status .guidance-line{margin-bottom:0}
+.next-step-compact-status .guidance-state{font-size:16px}
+.next-step-compact-status>.guidance-reason,.next-step-compact-status>.guidance-more,
+.next-step-compact-status>.stage-tracker,.next-step-compact-status>.recovery-brief,
+.next-step-compact-status>.guidance-consequence,
+.next-step-compact-status>.guidance-decision-effect,.next-step-compact-status>.delivery-record,
+.next-step-compact-status .guidance-meta,.next-step-compact-status .updated-time{display:none!important}
+.next-step-focused-task>.detail-summary,.next-step-focused-task>.detail-summary-disclosure{display:none!important}
+.next-step-focused-task .next-step-desk :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:600px){.next-step-mode{margin-top:14px;align-items:flex-start}.next-step-mode>span{max-width:18ch;line-height:1.6}.next-step-mode .button{flex-shrink:0}.next-step-title{font-size:20px}.next-step-instruction{font-size:14px}.next-step-focused .host-check-controls>button{max-width:100%;white-space:normal}.next-step-desk{margin-bottom:20px;padding-bottom:20px}}
+
+.next-step-focused-task:has(>.overview-panel:not([hidden]))>.task-guidance>.guidance-action:not([hidden]){display:none!important}
+
+.next-step-allowance-facts{display:grid;grid-template-columns:minmax(110px,.35fr) minmax(0,1fr);gap:10px 20px;margin:12px 0 18px;font-size:13px;line-height:1.65}.next-step-allowance-facts dt{color:var(--muted)}.next-step-allowance-facts dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.next-step-exact-review{margin:18px 0}.next-step-exact-review>summary{font-size:13px}@media(max-width:500px){.next-step-allowance-facts{grid-template-columns:1fr;gap:3px}.next-step-allowance-facts dd{margin-bottom:10px}}
+
+.next-step-focused .next-step-primary.next-step-path{display:flex;flex-direction:column;align-items:stretch}
+.next-step-focused .next-step-path{order:var(--desk-order,-80)}
+.next-step-focused .host-verification.next-step-path>.host-check-instruction{margin-top:0;font-size:13px;line-height:1.7}
+.next-step-focused .host-verification.next-step-path>h3{display:none}
+.next-step-focused .host-verification.next-step-path>.host-check-effects{margin:14px 0 0}
+
+.next-step-focused .automatic-continuation.next-step-path>h3{display:none}
+.next-step-focused .automatic-continuation.next-step-path{margin-bottom:20px;padding-bottom:0;border-bottom:0}
+.next-step-focused .host-check-controls>[data-host-action="capture"],
+.next-step-focused .host-check-controls>[data-host-action="next"]{background:var(--accent);border-color:transparent;color:#fff}
+.next-step-focused .host-check-controls>[data-host-action="capture"]:hover:not(:disabled),
+.next-step-focused .host-check-controls>[data-host-action="next"]:hover:not(:disabled){background:#244b37}
+
+/* A change request replaces the approval decision while its real form is open. */
+.next-step-focused:has(.scope-revision-request.next-step-kept[open]:not([hidden])) .action-panel{display:none!important}
+.next-step-focused .scope-revision-request.next-step-kept{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.next-step-focused .scope-revision-request.next-step-kept>summary{color:var(--accent);font-size:13px;font-weight:600;cursor:pointer}
+.next-step-focused .scope-revision-request.next-step-kept[open] form>button[type="submit"]{background:var(--accent);border-color:transparent;color:#fff}
+.next-step-focused .scope-revision-request.next-step-kept[open] form>button[type="submit"]:hover:not(:disabled){background:#244b37}

@@ -91,7 +91,7 @@ def recovery_view(run):
             headline, label = 'Prepare automatic GUI verification', 'Review automatic verification'
         elif stage == 'registered':
             target = 'host'
-            if host.get('can_continue'):
+            if host.get('can_continue') or native.get('ready_for_qa'):
                 headline, label = 'Automatic verification passed', 'Review results and send to QA'
                 why = 'The exact current candidate has a passing automatic GUI observation report. Independent QA remains a separate decision.'
             else:

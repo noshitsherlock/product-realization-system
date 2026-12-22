@@ -41,7 +41,7 @@ try:
                 before = helper.snapshot(fixture)
                 run = helper.detail(fixture)
                 context = browser.new_context(viewport=dict(width=width, height=1000))
-                context.add_init_script("localStorage.setItem('delivery.projectView','overview')")
+                context.add_init_script("localStorage.setItem('delivery.projectView','overview');localStorage.setItem('delivery.taskDetailView','full')")
                 page = context.new_page()
                 local_posts = []
                 page.on('pageerror', lambda error: errors.append(str(error)))

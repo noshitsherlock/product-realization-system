@@ -398,7 +398,7 @@ Other eligible Python web candidates retain their existing review-preview contro
 
 ### Recover a blocked run from the dashboard
 
-Open the task's current run. Its status panel explains why work stopped, which source/evidence/history is kept, and one recommended next action. The button opens the relevant review; it does not start AI work. **Other ways forward** exposes the alternative reviewed routes, including closing without acceptance when available.
+Open the task's current run and follow **Do this next**. Its current instruction, required review and fields, and actual action appear together. Read the action's stated consequence before submitting; opening or reading the task starts nothing. **Full details** retains the broader recovery controls, saved history and **Other ways forward** alternatives. **Back to next step** returns to the current focused action.
 
 Mutation requests show **Sending request** immediately, before the server replies. The clicked dependency action, its section and the global work notice show loading feedback; conflicting submissions are disabled while navigation remains available. Once the server acknowledges the request, the notice follows the observed job. A stale poll cannot dismiss that pending state. Errors never automatically replay an action. See [action-feedback scope](docs/action-feedback-scope.md).
 
@@ -422,3 +422,8 @@ During actual provider-capacity waits, activity reports **Waiting for AI capacit
 ### Continue already approved work
 
 A supported stopped task offers **Review automatic continuation**. Inspect the current candidate, finite allowance and any already registered verifier, then enter your name and explicitly choose **Run approved steps automatically**. The factory can run that exact machine verifier and continue to ordinary independent QA, or continue an existing approved coordinator sequence. Missing evidence, changed source, exhausted capacity and new decisions stay paused. Acceptance and publication are separate. **Pause after current operation** stops later dispatch without force-killing the current bounded operation; refresh/restart never replays work. See [automatic continuation and its limits](docs/automatic-continuation.md).
+
+
+### One current task action
+
+Open a board card to use **Do this next**. The current instruction, required fields and actual action stay together; after a recorded result, the next step appears in that same workspace. Edited/incomplete briefs show Save, then a saved ready task shows Plan. Project-check setup uses **Completed version → Review these checks → Use these project checks** and returns to the task; adoption starts no AI work. **Full details**, Activity and evidence remain available. A remembered successful name is attribution only, never automatic consent. All existing scope, source, helper, allowance and acceptance gates remain in force. See [the focused task guide](docs/next-step-desk.md) and [scope](docs/next-step-desk-scope.md).

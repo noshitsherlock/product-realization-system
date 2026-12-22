@@ -29,12 +29,20 @@ with sync_playwright() as runtime:
         for width in (1440,320):
             owner=fixtures.AutomaticIndependent();http=RecoveryIndependent()
             case=owner.build(recipe=False)
-            case.helper.write_text(fixtures.HELPER.replace("out=Path(sys.argv[1])","import time\nout=Path(sys.argv[1])\ntime.sleep(2)"))
+            release = case.base / 'browser-helper-release'
+            wait = ("import time\nout=Path(sys.argv[1])\n"
+                    + "release=Path(" + repr(str(release)) + ")\n"
+                    + "deadline=time.monotonic()+8\n"
+                    + "while not release.exists():\n"
+                    + "    if time.monotonic() >= deadline: raise TimeoutError('Owned browser fixture was not released')\n"
+                    + "    time.sleep(.025)\n")
+            case.helper.write_text(fixtures.HELPER.replace("out=Path(sys.argv[1])", wait))
             owner.register(case);http.attach(case)
             try:
                 original_state=case.work.load();calls=list(case.executor.calls);source=original_state['expected_fingerprint']
                 case.executor.overrides.pop('qa')
                 context=browser.new_context(viewport={'width':width,'height':1000},reduced_motion='reduce' if width==320 else 'no-preference')
+                context.add_init_script("localStorage.setItem('delivery.taskDetailView','full')")
                 page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
                 def observe(route):
                     if route.request.method=='POST':
@@ -68,8 +76,11 @@ with sync_playwright() as runtime:
                 expect(pause).to_be_visible();expect(pause).to_be_enabled()
                 check(page.locator('#job-notice').is_visible(),f'{width}: running work has immediate global feedback')
                 if width==320:
-                    pause.click()
+                    with page.expect_response(lambda response: response.request.method == 'POST'
+                            and response.request.post_data_json.get('action') == 'pause-automatic-continuation'):
+                        pause.click()
                     expect(panel).to_contain_text('Pause requested')
+                    release.write_text('Observed pause response; let the owned operation finish.\n')
                     expect(panel).to_contain_text('Paused for your next decision',timeout=15000)
                     check(case.executor.calls==calls,f'{width}: cooperative pause stops QA after current helper')
                     check(case.host.view()['can_continue'],f'{width}: pause keeps passing owned helper evidence')
@@ -77,6 +88,8 @@ with sync_playwright() as runtime:
                     prepare=panel.get_by_role('button',name='Review automatic continuation',exact=True);expect(prepare).to_be_enabled();prepare.click()
                     expect(start).to_be_visible();expect(consent).not_to_be_checked()
                     actor.fill('Independent browser operator');consent.check();start.click()
+                else:
+                    release.write_text('Observed active controls; let the owned operation finish.\n')
                 expect(panel).to_contain_text('Approved sequence finished',timeout=20000)
                 check(case.work.load()['status']=='awaiting_acceptance',f'{width}: sequence stops before candidate acceptance')
                 check(case.executor.calls==calls+['qa'],f'{width}: exactly one ordinary QA role ran')

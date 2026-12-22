@@ -2169,8 +2169,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         assets = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                   "/simple_board.js": ("simple_board.js", "text/javascript"),
+            "/next_step_desk.js": ("next_step_desk.js", "text/javascript"),
+            "/next_step_desk.css": ("next_step_desk.css", "text/css"),
             "/automatic_continuation.js": ("automatic_continuation.js", "text/javascript"),
             "/simple_board.css": ("simple_board.css", "text/css"),
+            "/next_step_brief.css": ("next_step_brief.css", "text/css"),
             "/discussions.js": ("discussions.js", "text/javascript"),
                   "/browser_checks.js": ("browser_checks.js", "text/javascript"),
                   "/project_setups.js": ("project_setups.js", "text/javascript"),

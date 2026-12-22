@@ -38,6 +38,22 @@ function activeContinuationPause(button) {
     job?.status === 'running' && job.action === 'start-automatic-continuation' &&
     job.project_id === state.project && job.run_id === refs?.run?.id && !state.pendingMutations.size && !refs.pending);
 }
+function hostStepAllowed(refs,button) {
+  const check=refs?.run?.verification_task||{}, progress=check.progress||{}, action=button?.dataset.hostAction;
+  return Boolean(refs?.controls?.contains(button) &&
+    (action==='capture'&&(check.can_capture||progress.can_capture) || action==='next'&&(check.can_next||progress.can_next) || action==='cancel'&&(check.can_cancel||progress.can_cancel)));
+}
+function activeHostStep(button) {
+  const job=state.job;
+  if(!button || job?.status!=='running' || job.action!=='verify' || job.project_id!==state.project || state.pendingMutations.size || state.verificationBusy || state.busy) return false;
+  return [state.refs?.hostCheck,state.refs?.activityCheck,state.refs?.guided?.technical].some(refs=>refs?.run?.id===job.run_id && hostStepAllowed(refs,button));
+}
+function syncActiveHostControls(refs) {
+  const job=state.job;
+  if(job?.status!=='running'||job.action!=='verify'||job.project_id!==state.project||refs?.run?.id!==job.run_id)return;
+  for(const button of refs.controls.querySelectorAll('button'))if(['capture','next','cancel'].includes(button.dataset.hostAction))button.disabled=!activeHostStep(button);
+}
+
 function mutationInFlight() { return state.pendingMutations.size > 0 || state.job?.status === "running"; }
 function pendingActionForRun(run) { return [...state.pendingMutations.values()].find(record => record.project === state.project && record.run === run?.id)?.action || null; }
 function mutationControl(button) { return Boolean(button?.matches(".form-submit, .task-sync") || button?.closest("form, .run-review, .accepted-handoff")); }
@@ -48,7 +64,7 @@ function rememberGesture(button) {
 document.addEventListener("click", event => {
   const button = event.target?.closest?.("button, input[type=submit]");
   if (!button) return;
-  if (mutationInFlight() && mutationControl(button) && !independentBacklogCapture(button) && !activeContinuationPause(button)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+  if (mutationInFlight() && mutationControl(button) && !independentBacklogCapture(button) && !activeContinuationPause(button) && !activeHostStep(button)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
   rememberGesture(button);
 }, true);
 document.addEventListener("submit", event => {
@@ -98,6 +114,10 @@ function refreshActionFeedback() {
   if (state.refs?.review) state.refs.review.setAttribute("aria-busy", String(Boolean(active && ((current?.project === state.project && current?.run === state.run) || (state.job?.project_id === state.project && state.job?.run_id === state.run)))));
   if (state.refs?.checkPrerequisites?.panel?.isConnected && state.refs.checkPrerequisites.run && typeof renderCheckPrerequisites === "function") renderCheckPrerequisites(state.refs.checkPrerequisites, state.refs.checkPrerequisites.run);
   if (state.refs?.guiFilterVerification?.panel?.isConnected && state.refs.guiFilterVerification.run && typeof renderGuiFilterVerification === "function") renderGuiFilterVerification(state.refs.guiFilterVerification, state.refs.guiFilterVerification.run);
+  if(state.job?.status==='running' && state.job.action==='verify' && state.job.project_id===state.project && state.job.run_id===state.run){
+    for(const refs of [state.refs?.hostCheck,state.refs?.activityCheck,state.refs?.guided?.technical]) if(refs?.run)renderHostVerification(refs,refs.run);
+    if(state.refs?.nextStepDesk && state.detail)renderNextStepDesk(state.refs.nextStepDesk,state.detail,state.refs);
+  }
   if (state.refs?.automatic?.panel?.isConnected && state.refs.automatic.run && typeof renderAutomaticContinuation === "function") renderAutomaticContinuation(state.refs.automatic, state.refs.automatic.run);
   if (state.simpleBoardRefs?.panel?.isConnected && typeof updateBoardCaptureState === "function") updateBoardCaptureState(state.simpleBoardRefs);
   if (typeof taskChat !== "undefined" && taskChat.refs && typeof renderDiscussion === "function") renderDiscussion(taskChat.refs, taskChat.refs.discussion);
@@ -168,6 +188,23 @@ async function openJobNotice() {
   if (job.discussion_id) await openDiscussion(job.discussion_id);
   else if (job.run_id) await selectRun(job.run_id);
 }
+const decisionActorEdited = new WeakSet(), decisionActorWatched = new WeakSet();
+function prefillDecisionActors(refs) {
+  const fields=[refs?.form?.querySelector('input[name=actor]'),refs?.checkPrerequisites?.actor,refs?.guiFilterVerification?.actor,
+    refs?.scopeRevision?.actor,refs?.qaDisposition?.actor,refs?.qaRecovery?.actor,refs?.planningRetry?.actor,refs?.automatic?.actor,refs?.dependencies?.actor];
+  for(const field of fields){
+    if(!field?.matches?.('input'))continue;
+    if(!decisionActorWatched.has(field)){field.addEventListener('input',()=>decisionActorEdited.add(field));decisionActorWatched.add(field);}
+    if(!field.value&&!field.disabled&&!decisionActorEdited.has(field)&&document.activeElement!==field)field.value=rememberedActor();
+  }
+}
+function rememberedActor() {
+  try { const value=localStorage.getItem('delivery.actor') || ''; return value.length<=200 && !/[\x00-\x1f\x7f]/.test(value) ? value : ''; } catch { return ''; }
+}
+function rememberActorChoice(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\x00-\x1f\x7f]/.test(value)) return;
+  try { localStorage.setItem('delivery.actor', value.trim()); } catch {}
+}
 async function api(path, body, feedback = {}) {
   const options = { headers: { "X-Delivery-Token": token }, cache: "no-store" };
   if (body !== undefined) {
@@ -180,6 +217,7 @@ async function api(path, body, feedback = {}) {
     const response = await fetch(path, options);
     const data = await response.json();
     if (!response.ok) { const error = new Error(data.error || "This request could not finish. Refresh and try again."); error.status = response.status; throw error; }
+    if (body?.actor) rememberActorChoice(body.actor);
     if (pending && data.job) { state.job = data.job; lastRequestButton = {...pending, jobId:data.job.id}; }
     return data;
   } finally {
@@ -506,6 +544,7 @@ function renderGuidance(refs, guide, updatedAt, run = null) {
 }
 function revealSection(element) {
   if (!element) return;
+  if (typeof nextStepHandleReveal === "function" && nextStepHandleReveal(element)) return;
   for (let parent = element.parentElement; parent; parent = parent.parentElement) if (parent.tagName === "DETAILS") parent.open = true;
   if (element.tagName === "DETAILS") element.open = true;
   element.scrollIntoView({ block: "start", behavior: "instant" });
@@ -584,6 +623,7 @@ function buildWorkspaceTabs(key, panels) {
   select(state.workspaceTabs.get(key) || "overview"); return { nav, panels, select };
 }
 function buildDetail() {
+  $("detail").classList.remove("task-brief-focus", "profile-step-focus");
   state.formKey = null;
   const detail = $("detail"); const top = node("div", "detail-top");
   const back = node("button", "button button-quiet back-button", "Back to board"); back.type = "button"; back.addEventListener("click", showProjectOverview);
@@ -595,11 +635,13 @@ function buildDetail() {
   const overview = node("div", "workspace-panel overview-panel"); const activityPanel = node("div", "workspace-panel"); const verificationPanel = node("div", "workspace-panel verification-panel");
   const tabs = buildWorkspaceTabs(workspaceKey(), { overview, activity: activityPanel, verification: verificationPanel });
   const guidance = buildGuidance(followTaskGuidance);
+  const nextStepDesk = typeof buildNextStepDesk === "function" ? buildNextStepDesk() : null;
   const problem = section("Problem"); const problemText = node("p", "body-text"); problem.append(problemText);
   const outcome = section("Outcome"); const outcomeText = node("p", "body-text"); outcome.append(outcomeText);
   const scope = section("Scope"); const scopeText = node("p", "body-text"); scope.append(scopeText);
   const criteria = section("Criteria"); const criteriaList = node("ol", "criteria"); criteria.append(criteriaList);
-  const extension = section("Extension request"); const extensionText = node("pre"); extension.append(extensionText);
+  const extension = section("Review the proposed work allowance"), extensionFacts = node("dl", "next-step-allowance-facts"), extensionReason = node("p", "body-text"), extensionNotice = node("p", "body-text");
+  const extensionDetails = node("details", "next-step-exact-review"), extensionText = node("pre"); extensionDetails.append(node("summary", "", "Exact review details"), extensionText); extension.append(extensionFacts, extensionReason, extensionNotice, extensionDetails);
   const form = node("div", "action-panel");
   const reliability = section("What needs attention"); reliability.hidden = true;
   const reliabilityMessage = node("p", "body-text"); const reliabilityList = node("ul", "check-list"); reliability.append(reliabilityMessage, reliabilityList);
@@ -636,11 +678,11 @@ function buildDetail() {
   const scopeRevision = typeof buildScopeRevision === "function" ? buildScopeRevision() : { panel: node("div") };
   // Decision form sits right under the status area; reference material follows.
   const taskContext = node("details", "detail-section run-task-context"); taskContext.append(node("summary", "", "Task context and implementation plan"), problem, outcome, plan);
-  const review = node("div", "run-review"); review.append(automatic.panel, completion.panel, checksHistory.panel, guided.panel, guiFilterVerification.panel, checkPrerequisites.panel, planningRetry.panel, qaDisposition.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
+  const review = node("div", "run-review"); review.append(...(nextStepDesk ? [nextStepDesk.panel] : []), automatic.panel, completion.panel, checksHistory.panel, guided.panel, guiFilterVerification.panel, checkPrerequisites.panel, planningRetry.panel, qaDisposition.panel, qaRecovery.panel, evidence.panel, secondary, closure.panel, reliability, browserCheck.panel, hostCheck.panel, dependencies.panel, reason, extension, scope, criteria, form, scopeRevision.panel, taskContext, retire, history); overview.append(acceptedHandoff.panel, review);
 
   const activity = buildActivity(); activityPanel.append(activityBrowserCheck.panel, activityCheck.panel, activity.panel);
-  detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, tabs.nav, overview, activityPanel, verificationPanel);
-  state.refs = { automatic, completion, checksHistory, guided, qaRecovery, qaDisposition, planningRetry, checkPrerequisites, guiFilterVerification, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, plan, planText, form, history, historyContent, verificationPanel };
+  detail.replaceChildren(top, title, historyNotice, guidance.panel, summary, summaryDetails, ...(nextStepDesk ? [nextStepDesk.modeBar] : []), tabs.nav, overview, activityPanel, verificationPanel);
+  state.refs = { nextStepDesk, automatic, completion, checksHistory, guided, qaRecovery, qaDisposition, planningRetry, checkPrerequisites, guiFilterVerification, evidence, secondary, retire, closure, reliability, reliabilityMessage, reliabilityList, routeText, dependencies, acceptedHandoff, scopeRevision, status, title, summary, summaryDetails, summaryLabel, summaryBody, reason, historyNotice, activity, hostCheck, activityCheck, browserCheck, activityBrowserCheck, review, tabs, guidance, problem, problemText, outcome, outcomeText, scope, budgetCells, scopeText, criteria, criteriaList, policy, commandList, candidateText, extension, extensionText, extensionFacts, extensionReason, extensionNotice, plan, planText, form, history, historyContent, verificationPanel };
 }
 
 function rememberFields() {
@@ -708,8 +750,9 @@ function renderForm(run) {
   if (action === "resume" && run.blocked_kind === "prerequisite") addField(form, "unblock_reason", "What was resolved?", { multiline: true });
   if (action === "extend") {
     const limits = node("div", "limit-inputs");
-    addField(limits, "max_invocations", "Total calls", { type: "number", value: String(Math.min(20, run.budgets.effective.max_invocations + 2)), min: run.budgets.effective.max_invocations, max: 20 });
-    addField(limits, "fix_limit", "Total fixes", { type: "number", value: String(Math.min(5, run.budgets.effective.fix_limit + 1)), min: run.budgets.effective.fix_limit, max: 5 });
+    form.append(node("p", "small muted", "These are cumulative totals, including work already used. Preparing this review starts no work or allowance increase."));
+    addField(limits, "max_invocations", "Total AI steps", { type: "number", value: String(Math.min(20, run.budgets.effective.max_invocations + 2)), min: run.budgets.effective.max_invocations, max: 20 });
+    addField(limits, "fix_limit", "Total repair rounds", { type: "number", value: String(Math.min(5, run.budgets.effective.fix_limit + 1)), min: run.budgets.effective.fix_limit, max: 5 });
     form.append(limits); addField(form, "reason", "Why?", { multiline: true });
   }
   const error = node("p", "form-error"); error.setAttribute("role", "alert"); error.hidden = true;
@@ -819,7 +862,16 @@ function renderDetail(run) {
 
 
   refs.extension.hidden = !run.extension;
-  if (run.extension) setText(refs.extensionText, JSON.stringify(run.extension, null, 2));
+  if (run.extension) {
+    setText(refs.extensionText, JSON.stringify(run.extension, null, 2));
+    const proposal = run.extension, used = proposal.used || {}, current = proposal.current_limits || {}, proposed = proposal.proposed_limits || {};
+    const facts = [["AI steps", `${used.max_invocations ?? "Unknown"} already used · ${current.max_invocations ?? "Unknown"} currently allowed`],
+      ["Proposed allowance", `${proposed.max_invocations ?? "Unknown"} total AI steps${Number.isInteger(proposed.max_invocations) && Number.isInteger(used.max_invocations) ? ` · ${Math.max(0, proposed.max_invocations - used.max_invocations)} remaining after approval` : ""}`],
+      ["Repair rounds", `${used.fix_limit ?? "Unknown"} already used · ${current.fix_limit ?? "Unknown"} currently allowed · ${proposed.fix_limit ?? "Unknown"} total proposed`]];
+    const signature = JSON.stringify(facts); if (refs.extensionFacts.dataset.signature !== signature) { refs.extensionFacts.dataset.signature = signature; refs.extensionFacts.replaceChildren(...facts.flatMap(([label, value]) => [node("dt", "", label), node("dd", "", value)])); }
+    setText(refs.extensionReason, proposal.reason || "Review why this additional work is needed.");
+    setText(refs.extensionNotice, proposal.review_notice || "These totals include work already used. Approval changes the allowance only; continuing the task is a separate action.");
+  }
   refs.plan.hidden = !run.scope.plan; setText(refs.planText, run.scope.plan || "");
   refs.form.hidden = false;
   renderForm(run);
@@ -845,8 +897,10 @@ if ((run.recovery?.visible && ["qa-disposition", "planning-retry", "check-prereq
     refs.qaRecovery.panel.hidden = true;
     refs.reason.hidden = true;
   }
+  prefillDecisionActors(refs);
   const secondaryContents = [...refs.secondary.children].filter(item => item.tagName !== "SUMMARY" && !item.hidden);
   if (!secondaryContents.some(item => item.textContent.trim() || item.querySelector("input, button, textarea, select"))) refs.secondary.hidden = true;
+  if (refs.nextStepDesk && typeof renderNextStepDesk === "function") renderNextStepDesk(refs.nextStepDesk, run, refs);
 }
 async function selectProject(id) {
   $("github-updates").disabled = true;
@@ -1276,8 +1330,22 @@ function rememberTaskFields() {
   state.taskMemory.set(taskMemoryKey(), Object.fromEntries(new FormData(state.taskRefs.form)));
   updateSavedTaskGuidance();
 }
+function updateTaskNextStep(refs) {
+  if (!refs?.form || !refs.stepInstruction) return;
+  const fields = Object.fromEntries(new FormData(refs.form));
+  const dirty = ['title','problem','outcome','priority'].some(key => fields[key] !== refs.task.fields[key]);
+  const editing = Boolean(refs.task.capture || dirty || !refs.task.id);
+  refs.primary.hidden = editing;
+  setText(refs.stepInstruction, editing ? 'Fill in the problem and desired outcome below, then save this task. Saving starts no AI work.' :
+    state.profile?.approval && state.profile?.fresh ? 'Your task is saved and project checks are ready. Plan task requests one planning reply; building waits for scope approval.' :
+    'Review the project checks once before planning. You will return to this task afterward.');
+  if (refs.editorDetails) {
+    refs.editorDetails.classList.toggle('task-brief-current', editing);
+    if (editing) refs.editorDetails.open = true;
+  }
+}
 function updateSavedTaskGuidance() {
-  const refs = state.taskRefs; if (!refs?.guidance) return;
+  const refs = state.taskRefs; updateTaskNextStep(refs); if (!refs?.guidance) return;
   const fields = Object.fromEntries(new FormData(refs.form));
   const dirty = ["title", "problem", "outcome", "priority"].some((key) => fields[key] !== refs.task.fields[key]);
   const original = refs.task.presentation?.guidance;
@@ -1288,6 +1356,7 @@ function updateSavedTaskGuidance() {
 function taskDetailShell(title, description) {
   document.querySelector(".work-layout").classList.remove("is-overview");
   rememberFields(); state.refs = null; state.formKey = null;
+  $("detail").classList.remove("task-brief-focus", "profile-step-focus");
   const panel = $("detail"); const back = node("button", "button button-quiet back-button", "Back to board"); back.type = "button";
   back.addEventListener("click", showProjectOverview);
   panel.replaceChildren(back, node("h2", "detail-title", title), node("p", "detail-summary", description));
@@ -1303,7 +1372,7 @@ function taskField(form, name, label, maximum, multiline = false) {
 }
 function taskButton(text, listener, quiet = false) { const button = node("button", `button task-sync${quiet ? " button-quiet" : ""}`, text); button.type = "button"; button.addEventListener("click", listener); return button; }
 function updateTaskButtons() {
-  for (const button of document.querySelectorAll(".task-sync")) button.disabled = state.taskRequest || state.busy;
+  for (const button of document.querySelectorAll(".task-sync")) button.disabled = state.taskRequest || state.busy || button.dataset.unavailable === "true";
   for (const button of document.querySelectorAll(".task-execute")) button.disabled = state.taskRequest || state.busy || state.job?.status === "running" || button.dataset.unavailable === "true";
 }
 function taskNotice(message, error = false) {
@@ -1325,6 +1394,7 @@ function renderTask(task) {
   const selectionStart = activeName && "selectionStart" in active ? active.selectionStart : null;
   const memory = state.taskMemory.get(taskMemoryKey(task.id));
   const panel = taskDetailShell(task.id ? task.fields.title : "Add a task", task.id ? String(task.fields.outcome || "Review the next step below.").slice(0, 200) + (String(task.fields.outcome || "").length > 200 ? "…" : "") : "Capture the next useful improvement. Saving a task starts no agents.");
+  panel.classList.add('task-brief-focus');
   const notice = node("div", "notice"); notice.id = "task-notice"; notice.setAttribute("role", "status"); notice.hidden = true; panel.append(notice);
   const form = node("form", "task-editor"); form.id = "task-editor";
   taskField(form, "title", "Task title", 120);
@@ -1369,21 +1439,18 @@ function renderTask(task) {
     });
     state.taskRefs.guidance = guidance; updateSavedTaskGuidance();
     (editorDetails || form).before(guidance.panel);
-    const next = section(task.section === "done" ? "Completed task" : "Next step");
-    next.classList.add("task-next-controls");
-    next.append(node("p", "body-text", task.error || task.reason || "Save your changes, then ask the product lead for a scope."));
-    if (task.run_id || task.canonical_run_id) {
-      const id = task.canonical_run_id || task.run_id;
-      next.append(taskButton(task.section === "done" ? "View accepted result" : "Open current run", () => selectRun(id)));
-      next.append(node("p", "small muted", task.section === "done" ? "Completion comes from the accepted run. All linked attempts keep their original evidence." : "Scope, capacity and candidate decisions remain in the original coordinator run."));
-    } else {
-      const eligible = Boolean(state.profile?.approval && state.profile?.fresh && !task.capture);
-      next.append(node("p", "small muted", task.capture ? "Add the problem and desired outcome, then save this idea before planning." : eligible ? "Planning asks the product lead for a scope using this project's reviewed checks. Engineering waits for scope approval." : "Review and adopt a current project check profile before planning this task."));
-      if (task.capture) next.append(taskButton("Add task details", () => { editorDetails.open = true; form.elements.namedItem("problem").focus(); }));
-      const plan = taskButton("Plan task", () => planTask(task)); plan.classList.add("task-execute"); plan.dataset.unavailable = String(!eligible || Boolean(task.planning)); next.append(plan);
-      next.append(taskButton("Review check profile", openProfile, true));
-    }
-    panel.append(next);
+    const next = section("Do this next"); next.classList.add("task-next-controls");
+  const instruction = node("p", "body-text"); next.append(instruction);
+  let primary = null;
+  if (task.run_id || task.canonical_run_id) {
+    primary = taskButton(task.section === "done" ? "View accepted result" : "Open current run", () => selectRun(task.canonical_run_id || task.run_id));
+  } else if (state.profile?.approval && state.profile?.fresh) {
+    primary = taskButton("Plan task", () => planTask(task)); primary.classList.add("task-execute"); primary.dataset.unavailable = String(Boolean(task.capture || task.planning));
+  } else {
+    primary = taskButton("Review project checks", openProfile);
+  }
+  next.append(primary); Object.assign(state.taskRefs, {nextControls:next, stepInstruction:instruction, primary});
+  panel.append(next);
     const history = node("details", "detail-section task-attempt-history"); history.append(node("summary", "", "Attempts and history"));
   const historyKey = `${state.project}/task:${task.id}/history`; history.open = Boolean(journeyDisclosureMemory.get(historyKey)); history.addEventListener("toggle", () => { if (history.isConnected) journeyDisclosureMemory.set(historyKey, history.open); });
     if (task.run_ids?.length) {
@@ -1405,11 +1472,13 @@ function renderTask(task) {
       verification.replaceChildren(node("h3", "", "Verification is recorded with the run"), node("p", "body-text", "Inspect the linked run's candidate, checks and independent QA evidence."), taskButton("View run verification", () => openRunSection("verification"), true));
     }
     const tabs = buildWorkspaceTabs(`${state.project}/task:${task.id}`, { overview, activity, verification }); state.taskRefs.tabs = tabs;
+    tabs.nav.querySelector("#workspace-tab-overview").textContent="Next step";
     if (guidancePanel) panel.append(guidancePanel);
     panel.append(tabs.nav, overview, activity, verification);
   }
   updateTaskButtons();
   if (activeName) { const input = form.elements.namedItem(activeName); input?.focus({ preventScroll: true }); if (selectionStart !== null && input?.setSelectionRange && input.type !== "select-one") input.setSelectionRange(selectionStart, selectionStart); }
+  updateTaskNextStep(state.taskRefs);
 }
 async function saveTask(task) {
   const form = state.taskRefs?.form; if (!form || state.taskRequest || !form.reportValidity()) return;
@@ -1426,10 +1495,13 @@ async function saveTask(task) {
     const reconciled = Object.fromEntries(Object.keys(saved.fields).map((key) => [key,
       latest[key] === fields[key] ? saved.fields[key] : latest[key]]));
     state.taskMemory.delete(oldKey); state.taskMemory.set(`${project}/${saved.id}`, reconciled);
+    const cleanSave=Object.keys(saved.fields).every(key => reconciled[key] === saved.fields[key]);
+    if(cleanSave){journeyDisclosureMemory.delete(`${project}/task:${saved.id}/editor`);if(form.contains(document.activeElement))document.activeElement.blur();}
     if (revision !== state.viewRevision || project !== state.project || state.selection !== "task" || state.taskId !== task.id || state.taskRefs?.form !== form) return;
     state.taskId = saved.id; state.taskRefs = null;
     const index = state.tasks.findIndex((item) => item.id === saved.id); if (index >= 0) state.tasks[index] = saved; else state.tasks.push(saved);
     renderTask(saved); renderQueue(); taskNotice(JSON.stringify(fields) === JSON.stringify(latest) ? "Task saved. No agents were started." : "Earlier text saved. Save your latest changes before planning.");
+    if(cleanSave){const heading=state.taskRefs?.nextControls?.querySelector('h3');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
   } catch (failure) { taskNotice(failure.message, true); }
   finally { state.taskRequest = false; updateTaskButtons(); }
 }
@@ -1468,46 +1540,63 @@ function buildHistoryLink(task, runs) {
   details.append(form); return details;
 }
 function openProfile() {
-  rememberDiscussion();
-  rememberTaskFields(); rememberFields(); state.selection = "profile"; state.taskRefs = null; state.run = null;
-  renderProfile(); markSelection(); $("detail").focus({ preventScroll: true });
+  const returnTask = state.selection === 'task' && state.taskId ? {project:state.project,id:state.taskId} : null;
+  rememberDiscussion(); rememberTaskFields(); rememberFields(); state.profileReturnTask = returnTask;
+  state.selection = 'profile'; state.taskRefs = null; state.run = null;
+  renderProfile(); markSelection(); $('detail').focus({preventScroll:true});
 }
 function renderProfile() {
-  const profile = state.profile; const signature = JSON.stringify(["profile", profile, state.runs.map((run) => [run.id, run.status])]);
-  if (state.taskRefs?.signature === signature) { updateTaskButtons(); return; }
-  const previousActor = $("profile-actor")?.value || "";
-  const panel = taskDetailShell("Project check profile", "Review the exact recipe once for future tasks. Each task still needs its own scope approval.");
-  const notice = node("div", "notice"); notice.id = "task-notice"; notice.setAttribute("role", "status"); notice.hidden = true; panel.append(notice);
-  state.taskRefs = { signature };
-  if (profile) {
-    const recipe = profile.recipe; const facts = node("dl", "setup-facts");
-    for (const [label, value] of [["Network", recipe.check_network === "loopback" ? "Loopback only" : recipe.check_network], ["Process timeout", `${recipe.timeout_seconds} seconds`], ["Role calls", recipe.max_invocations], ["Fix rounds", recipe.fix_limit], ["Source run", profile.source?.run_id], ["Profile hash", profile.profile_hash]]) facts.append(node("dt", "", label), node("dd", label === "Profile hash" ? "mono wrap-anywhere" : "", value));
-    panel.append(facts); const checks = section("Checks used for each task"); const commands = node("ul", "check-list");
-    for (const argv of recipe.checks || []) { const item = node("li"); item.append(node("pre", "", JSON.stringify(argv))); commands.append(item); } checks.append(commands); panel.append(checks);
-    const source = node("details", "detail-section"); source.append(node("summary", "", "Profile provenance"), node("pre", "wrap-anywhere", JSON.stringify(profile.source, null, 2))); panel.append(source);
-    if (profile.error || !profile.fresh) panel.append(node("p", "notice notice-error", profile.error || "This profile changed. Propose and review a fresh recipe before planning."));
-    if (profile.approval && profile.fresh) panel.append(node("p", "profile-approved", `Adopted by ${profile.approval.actor} · ${profile.approval.at}. New tasks use this exact recipe.`));
-    else if (profile.fresh) {
-      const form = node("form", "profile-approval"); const label = node("label", "field", "Your name (local attribution)"); const actor = node("input"); actor.name = "actor"; actor.id = "profile-actor"; actor.required = true; actor.maxLength = 120; actor.autocomplete = "off"; actor.value = previousActor; label.append(actor);
-      const confirm = node("label", "setup-confirmation"); const checkbox = node("input"); checkbox.type = "checkbox"; checkbox.required = true; confirm.append(checkbox, node("span", "", "Use these exact checks and limits when planning future tasks in this project."));
-      const submit = node("button", "button task-sync", "Adopt check profile"); submit.type = "submit"; form.append(label, confirm, submit);
-      form.addEventListener("submit", async (event) => { event.preventDefault(); if (state.taskRequest || !form.reportValidity()) return; await profileAction({ action: "approve", profile_hash: profile.profile_hash, actor: actor.value }, "Check profile adopted. You can now plan a saved task."); }); panel.append(form);
+  const profile=state.profile, signature=JSON.stringify(['profile',profile,state.runs.map(run=>[run.id,run.status])]);
+  if(state.taskRefs?.signature===signature){updateTaskButtons();return;}
+  const previousActor=$('profile-actor')?.value || rememberedActor();
+  const panel=taskDetailShell('Project checks', 'Choose the checks that future tasks will use. Each task still needs its own scope approval.');
+  panel.classList.add('profile-step-focus');
+  const notice=node('div','notice');notice.id='task-notice';notice.setAttribute('role','status');notice.hidden=true;panel.append(notice);state.taskRefs={signature};
+  const ready=Boolean(profile?.fresh && profile?.approval), review=Boolean(profile?.fresh && !profile?.approval);
+  const current=section('Do this next');panel.append(current);
+  if(ready){
+    current.append(node('p','body-text','These project checks are ready. You can now plan a saved task.'));
+    if(state.profileReturnTask?.project===state.project) current.append(taskButton('Return to task',()=>openTask(state.profileReturnTask.id)));
+    else current.append(taskButton('Back to board',showProjectOverview));
+  }else if(review){
+    current.append(node('p','body-text','Review the checks below, enter your name and confirm. This saves the project setup; it starts no AI work.'));
+  }else{
+    current.append(node('p','body-text',profile?.error || 'Choose a completed version below, then review its checks. This starts no AI work.'));
+  }
+  if(profile){
+    const details=node('details','detail-section profile-recipe');details.append(node('summary','','Exact checks and limits'));details.open=review;
+    const recipe=profile.recipe,facts=node('dl','setup-facts');
+    for(const [label,value] of [['Network',recipe.check_network==='loopback'?'Loopback only':recipe.check_network],['Process timeout',`${recipe.timeout_seconds} seconds`],['AI step limit',recipe.max_invocations],['Repair limit',recipe.fix_limit]])facts.append(node('dt','',label),node('dd','',value));
+    details.append(facts);for(const argv of recipe.checks||[])details.append(node('pre','',JSON.stringify(argv)));
+    const provenance=node('details','detail-section');provenance.append(node('summary','','Source and review identity'),node('pre','wrap-anywhere',JSON.stringify({source:profile.source,profile_hash:profile.profile_hash},null,2)));details.append(provenance);panel.append(details);
+    if(review){
+      const form=node('form','profile-approval'),label=node('label','field','Your name for this decision'),actor=node('input');actor.id='profile-actor';actor.required=true;actor.maxLength=120;actor.autocomplete='name';actor.value=previousActor;label.append(actor);
+      const confirm=node('label','setup-confirmation'),checkbox=node('input');checkbox.type='checkbox';checkbox.required=true;confirm.append(checkbox,node('span','','Use these exact checks and limits for new tasks in this project.'));
+      const submit=node('button','button task-sync','Use these project checks');submit.type='submit';form.append(label,confirm,submit);
+      form.addEventListener('submit',async event=>{event.preventDefault();if(state.taskRequest||!form.reportValidity())return;await profileAction({action:'approve',profile_hash:profile.profile_hash,actor:actor.value},'Project checks are ready.');});panel.append(form);
     }
-  } else panel.append(node("p", "body-text", "Choose a previous accepted run to propose its checks. For a new factory project, its reviewed first-feature setup can supply the recipe. Proposing a profile starts no agents."));
-  const proposal = node("details", "detail-section"); if (!profile) proposal.open = true; proposal.append(node("summary", "", profile ? "Propose a replacement profile" : "Choose a profile source"));
-  const form = node("form", "profile-proposal"); const label = node("label", "field", "Source run"); const select = node("select"); select.required = true; select.name = "run_id";
-  const empty = node("option", "", "Choose a reviewed source"); empty.value = ""; select.append(empty);
-  for (const run of state.runs.filter((run) => run.status === "accepted" || run.id === "first-feature")) { const option = node("option", "", run.status === "accepted" ? `${run.id} · accepted` : "first-feature · reviewed factory setup"); option.value = run.id; select.append(option); }
-  label.append(select); const submit = node("button", "button button-quiet task-sync", "Prepare profile review"); submit.type = "submit"; form.append(label, submit);
-  form.addEventListener("submit", async (event) => { event.preventDefault(); if (state.taskRequest || !form.reportValidity()) return; await profileAction({ action: "propose", run_id: select.value }, "Profile prepared for review. Adopt it before planning a task."); });
-  if (select.options.length === 1) form.append(node("p", "small muted", "No accepted run or reviewed factory setup is available yet. Existing runs remain accessible in the work queue."));
-  proposal.append(form); panel.append(proposal); updateTaskButtons();
+  }
+  const proposal=node('details','detail-section');proposal.open=!ready&&!review;proposal.append(node('summary','',profile?'Change project checks':'Choose checks from a completed version'));
+  const form=node('form','profile-proposal'),label=node('label','field','Completed version'),select=node('select');select.required=true;select.name='run_id';
+  const empty=node('option','','Choose a completed version');empty.value='';select.append(empty);
+  for(const run of state.runs.filter(run=>run.status==='accepted'||run.id==='first-feature')){const option=node('option','',run.title||run.id);option.value=run.id;select.append(option);}
+  if(select.options.length===2)select.value=select.options[1].value;
+  label.append(select);const submit=node('button','button task-sync','Review these checks');submit.type='submit';form.append(label,submit);
+  form.addEventListener('submit',async event=>{event.preventDefault();if(state.taskRequest||!form.reportValidity())return;await profileAction({action:'propose',run_id:select.value},'The checks are ready for your review below.');});
+  if(select.options.length===1){submit.disabled=true;submit.dataset.unavailable='true';form.append(node('p','body-text','No completed version or reviewed initial setup is available. Your task stays saved; inspect the initial project setup to establish its checks.'));}
+  proposal.append(form);panel.append(proposal);updateTaskButtons();
 }
-async function profileAction(body, message) {
-  const project = state.project; state.taskRequest = true; updateTaskButtons(); taskNotice("");
-  try { const response = await api(profilePath() + "/actions", body); if (project !== state.project || state.selection !== "profile") return; state.profile = response.profile; state.taskRefs = null; renderProfile(); renderQueue(); taskNotice(message); }
-  catch (failure) { taskNotice(failure.message, true); }
-  finally { state.taskRequest = false; updateTaskButtons(); }
+async function profileAction(body,message){
+  const project=state.project;state.taskRequest=true;updateTaskButtons();taskNotice('');
+  try{
+    const response=await api(profilePath()+'/actions',body);
+    if(state.project===project&&state.selection==='profile'){
+      state.profile=response.profile;state.taskRefs=null;
+      if(body.action==='approve'&&state.profileReturnTask?.project===project){const id=state.profileReturnTask.id;state.profileReturnTask=null;openTask(id);taskNotice('Project checks are ready. Plan task is the next step.');}
+      else{renderProfile();taskNotice(message);}
+    }
+  }catch(failure){taskNotice(failure.message,true);}
+  finally{state.taskRequest=false;updateTaskButtons();await poll();}
 }
 
 function renderRunHistory(run, task) {
@@ -1637,10 +1726,17 @@ function renderActivity(activity) {
   }
 }
 function followRequestedRun(runId) {
-  document.querySelector(".work-layout").classList.remove("is-overview"); state.workspaceTabs.set(workspaceKey(runId), "activity");
+  const focused = typeof defaultNextStepMode === 'function' && defaultNextStepMode() !== 'full';
+  document.querySelector(".work-layout").classList.remove("is-overview"); state.workspaceTabs.set(workspaceKey(runId), focused ? "overview" : "activity");
   rememberTaskFields(); rememberFields(); state.selection = "run"; state.run = runId; state.taskRefs = null; state.refs = null; state.formKey = null; state.detail = null;
   buildDetail(); setText(state.refs.title, state.tasks.find((task) => task.id === state.taskId)?.fields.title || "Planning this task"); setText(state.refs.summary, "Planning requested. The product lead will prepare a scope for your review."); state.refs.review.hidden = true; state.refs.reason.hidden = true;
   renderActivity({ current: { label: "Planning requested", status: "waiting", live: false }, stages: [], events: [], items: [], notice: "Waiting for the coordinator's first saved activity. Engineering will wait for your scope approval." });
+  if (focused && state.refs.nextStepDesk) {
+    const desk=state.refs.nextStepDesk;state.refs.review.hidden=false;desk.panel.hidden=false;
+    state.refs.tabs.panels.overview.classList.add('next-step-focused');
+    setText(desk.heading,'Request received');setText(desk.title,'Planning this task');
+    setText(desk.instruction,'Your planning request was received. Wait for recorded progress; no extra click is needed. The scope review will appear here when it is ready.');
+  }
   document.querySelector(".work-layout").classList.add("is-detail"); markSelection(); $("detail").focus({ preventScroll: true });
 }
 function buildHostVerification() {
@@ -1682,7 +1778,7 @@ function renderHostVerification(refs, run) {
   if (refs.checks.dataset.signature !== checksSignature) { refs.checks.replaceChildren(...(check.checks || []).map((item) => node("li", "", typeof item === "string" ? item : item.title || item.id))); refs.checks.dataset.signature = checksSignature; }
   setText(refs.help, check.permission_help || progress.permission_help || ""); refs.help.hidden = !refs.help.textContent;
   refs.actorLabel.hidden = !check.can_run && !check.can_record;
-  if (document.activeElement !== refs.actor) refs.actor.value = state.verificationActors.get(key) ?? check.actor ?? check.actor_suggestion ?? "";
+  if (document.activeElement !== refs.actor) refs.actor.value = state.verificationActors.get(key) ?? (rememberedActor() || check.actor || check.actor_suggestion || "");
   const localError = state.verificationErrors.get(key); setText(refs.error, localError || check.error || ""); refs.error.hidden = !refs.error.textContent;
   const effectsSignature = JSON.stringify([check.effects, check.candidate, check.recipe_hash, check.timeout_seconds]);
   if (refs.effects.dataset.signature !== effectsSignature) { refs.effectList.replaceChildren(...(check.effects || []).map((item) => node("li", "", item))); setText(refs.identity, `Time limit: ${check.timeout_seconds} seconds\nCandidate: ${check.candidate}\nRecipe: ${check.recipe_hash}`); refs.effects.dataset.signature = effectsSignature; }
@@ -1701,6 +1797,7 @@ function renderHostVerification(refs, run) {
     if (flags[5]) add("Record evidence; keep QA paused", "record-verification", state.job?.status === "running");
     refs.controls.dataset.signature = controlSignature; if (focused) refs.controls.querySelector(`[data-host-action="${focused}"]`)?.focus({ preventScroll: true });
   }
+  syncActiveHostControls(refs);
 }
 async function submitHostVerification(refs, action) {
   if (state.verificationBusy || !refs.run) return;
@@ -1720,6 +1817,7 @@ async function submitHostVerification(refs, action) {
   finally {
     state.verificationBusy = false;
     if (state.project === project && state.run === run.id && state.selection === "run") for (const component of [state.refs?.hostCheck, state.refs?.activityCheck, state.refs?.guided?.technical]) if (component) renderHostVerification(component, component.run);
+    if(state.refs?.nextStepDesk && state.detail)renderNextStepDesk(state.refs.nextStepDesk,state.detail,state.refs);
     await poll();
   }
 }

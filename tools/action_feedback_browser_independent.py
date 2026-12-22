@@ -54,7 +54,7 @@ try:
                 projected = copy.deepcopy(helper.detail(fixture))
                 current = dict(job=None, hold_idle=False, held_idle=[], held_posts=[], requests=[])
                 context = browser.new_context(viewport=dict(width=width, height=1000), reduced_motion=motion)
-                context.add_init_script("localStorage.setItem('delivery.projectView','overview')")
+                context.add_init_script("localStorage.setItem('delivery.projectView','overview');localStorage.setItem('delivery.taskDetailView','full')")
                 page = context.new_page()
                 page.on('pageerror', lambda error: page_errors.append(str(error)))
 

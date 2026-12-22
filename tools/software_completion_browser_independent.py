@@ -13,7 +13,7 @@ if '--browser' in sys.argv:
  with sync_playwright() as p:
   browser=p.chromium.launch(executable_path=str(Path.home()/'Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),headless=True)
   context=browser.new_context(viewport={'width':1440,'height':1000})
-  context.add_init_script("localStorage.setItem('delivery.projectView','overview')")
+  context.add_init_script("localStorage.setItem('delivery.projectView','overview');localStorage.setItem('delivery.taskDetailView','full')")
   page=context.new_page()
   page.on('pageerror',lambda error:print('BROWSER ERROR',str(error),flush=True))
   page.goto(config['url']);page.wait_for_timeout(1200)

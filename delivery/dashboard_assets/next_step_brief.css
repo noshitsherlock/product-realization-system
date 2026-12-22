@@ -1,0 +1,13 @@
+/* One current brief action; the owned editor stays mounted through polling. */
+.task-brief-focus:has(#task-editor) > .task-guidance{display:none}
+.task-brief-focus .task-next-controls{margin-top:22px;padding-top:0;border-top:0;max-width:70ch}
+.task-brief-focus .task-next-controls h3,.profile-step-focus>.detail-section:first-of-type h3{font-size:19px;line-height:1.4;margin-bottom:10px;letter-spacing:-.02em}
+.task-brief-focus .task-next-controls .body-text{margin-bottom:18px;font-size:14px;line-height:1.65}
+.task-brief-focus .task-editor-disclosure.task-brief-current{border:0;margin-top:8px;padding-top:0}
+.task-brief-focus .task-editor-disclosure.task-brief-current>summary{display:none}
+.task-brief-focus .task-editor-disclosure.task-brief-current .task-editor{margin-top:12px}
+.task-brief-focus .task-attempt-history{margin-top:24px}
+.profile-step-focus>.detail-section{max-width:72ch;margin-top:22px;padding-top:18px}
+.profile-step-focus>.detail-section:first-of-type{border-top:0;margin-top:22px;padding-top:0}
+.profile-step-focus .profile-approval{margin-top:18px}
+.profile-step-focus>.detail-summary{max-width:68ch}

@@ -77,7 +77,7 @@ function renderScopeRevision(refs, run) {
     if (refs.key !== key) {
       refs.key = key; const draft = scopeRevisionDrafts.get(key) || (pendingRequest ? latest : {});
       refs.actor.value = draft.actor || ""; refs.feedback.value = draft.feedback || ""; refs.error.hidden = true;
-      if (pendingRequest) refs.request.open = true;
+      refs.request.open = Boolean(pendingRequest);
       if (!refs.actor.value) { try { refs.actor.value = localStorage.getItem("delivery.actor") || ""; } catch { /* optional attribution memory */ } }
     }
     setText(refs.cost, `${pendingRequest ? "This request uses" : "Requests"} one AI planning reply. ${value.remaining_calls} of the approved calls remain. Checks, limits and the AI connection stay as reviewed. Engineering needs a separate scope approval.`);

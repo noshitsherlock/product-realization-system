@@ -429,3 +429,5 @@ jobs:
         run: python tools/simple_board_browser_independent.py
       - name: Automatic continuation full dashboard browser journey
         run: python tools/automatic_continuation_browser_independent.py
+      - name: Focused next-step actual dashboard journeys
+        run: python tools/next_step_desk_browser_independent.py

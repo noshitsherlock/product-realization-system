@@ -27,6 +27,24 @@ class RecoveryBackendTests(unittest.TestCase):
     def snapshot(self, case):
         return (case.work.state_path.read_bytes(), source_fingerprint(case.target), list(case.executor.calls))
 
+    def test_native_summary_uses_already_validated_ready_flag_without_granting_actions(self):
+        run = {'status':'blocked', 'phase':'qa',
+               'gui_filter_verification':{'supported':True, 'status':'registered', 'ready_for_qa':True},
+               'verification_task':{'configured':True, 'status':'passed'},
+               'presentation':{'guidance':{'state':'Earlier summary', 'target':'host'}}}
+        host_before = copy.deepcopy(run['verification_task'])
+        native_before = copy.deepcopy(run['gui_filter_verification'])
+        apply_recovery(run)
+        self.assertEqual(run['recovery']['headline'], 'Automatic verification passed')
+        self.assertEqual(run['presentation']['status_label'], 'Automatic verification passed')
+        self.assertEqual(run['presentation']['next_action'], 'Review results and send to QA')
+        self.assertEqual(run['presentation']['current_activity'], run['recovery']['why'])
+        self.assertEqual(run['verification_task'], host_before)
+        self.assertEqual(run['gui_filter_verification'], native_before)
+        self.assertNotIn('actions', run)
+        run['gui_filter_verification'].pop('ready_for_qa')
+        self.assertEqual(recovery_view(run)['headline'], 'Ready for automatic GUI verification')
+
     def test_read_only_view_exposes_exact_review_and_stale_source_is_disabled(self):
         case = self.build(); service = QADispositions(case.work); before = self.snapshot(case)
         view = service.view()
