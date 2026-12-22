@@ -434,4 +434,6 @@ For a stopped coordinator request with unchanged source, open the task and follo
 
 New runs also save a protected initial source baseline so QA can independently compare the candidate’s changed files instead of trusting an engineer claim. Existing factory first runs can use a proven original approved setup snapshot; unproven legacy evidence stays unavailable. This source comparison is not browser proof or acceptance. See [source evidence and QA retry limits](docs/source-baseline.md).
 
-The [real Factory Tally rehearsal](docs/self-service-rehearsal.md) records the actual interrupted-provider run, recovered dashboard flow, browser/source/activation evidence, reusable repairs and the remaining exact QA allowance gate. It distinguishes live observations from synthetic regression fixtures and does not claim an accepted or published app.
+The [real Factory Tally rehearsal](docs/self-service-rehearsal.md) records the actual interrupted-provider run, recovered dashboard flow, browser/source/activation evidence, reusable repairs and the remaining exact QA allowance gate. It distinguishes live observations from synthetic regression fixtures, records the user-accepted local app, and leaves external GitHub publication unperformed.
+
+Choose **Project brief** in a selected project’s toolbar to reread its saved original idea, users, first feature and setup without leaving the current task. Imported projects without a saved idea say so explicitly; reading a brief makes no AI call.

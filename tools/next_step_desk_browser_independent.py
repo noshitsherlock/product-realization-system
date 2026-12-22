@@ -179,6 +179,48 @@ def native_journey(browser, width):
         context.close(); http.doCleanups(); owner.doCleanups()
 
 
+def qa_criteria_journey(browser, width):
+    """The real recorded QA list remains readable before/after explicit acceptance."""
+    case = DashboardTests(); case.setUp(); initial = case.start()
+    ready = case.work.approve(case.work.scope_digest(initial), 'Synthetic criteria scope reviewer')
+    expected = copy.deepcopy(ready['reports']['qa']['acceptance'])
+    calls = list(case.executor.calls)
+    context = browser.new_context(viewport={'width': width, 'height': 1100},
+                                  reduced_motion='reduce' if width == 320 else 'no-preference')
+    page = context.new_page(); page.on('pageerror', lambda error: errors.append(str(error)))
+    observe(context, {'accept'})
+    try:
+        open_project(page, case.server.launch_url, width)
+        page.locator('.board-task-open').first.click()
+        for stage in ('awaiting_acceptance', 'accepted'):
+            panel = page.locator('.next-step-result'); summary = panel.locator('summary')
+            noun = 'criterion' if len(expected) == 1 else 'criteria'
+            expect(summary).to_have_text(f'View all {len(expected)} acceptance {noun}')
+            expect(summary).to_be_visible()
+            before_posts = len(posts)
+            summary.focus(); summary.press('Enter'); expect(panel).to_have_attribute('open', '')
+            entries = panel.locator('.next-step-criterion')
+            expect(entries).to_have_count(len(expected))
+            check(entries.locator('.next-step-criterion-text').all_text_contents() == [item['criterion'] for item in expected]
+                  and entries.locator('.next-step-criterion-evidence').all_text_contents() == [item['evidence'] for item in expected]
+                  and entries.locator('.next-step-criterion-status').evaluate_all('(elements)=>elements.map(item=>item.dataset.verdict)') == [item['verdict'] for item in expected],
+                  f'{width}/{stage}: disclosure preserves every recorded criterion, verdict and evidence')
+            page.evaluate('poll()'); expect(panel).to_have_attribute('open', ''); expect(summary).to_be_focused()
+            check(len(posts) == before_posts and case.executor.calls == calls,
+                  f'{width}/{stage}: keyboard reading/polling keeps focus and openness without POST or model work')
+            check(page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
+                  f'{width}/{stage}: expanded QA result has no horizontal page overflow')
+            summary.press('Enter'); expect(panel).not_to_have_attribute('open', '')
+            if stage == 'awaiting_acceptance':
+                page.locator('.next-step-primary').get_by_role('textbox', name='Your name', exact=True).fill('Synthetic explicit acceptance reviewer')
+                current_button(page, 'Accept').click()
+                expect(page.locator('.next-step-desk')).to_contain_text('Accepted locally', timeout=15000)
+        check(case.work.load()['status'] == 'accepted' and case.executor.calls == calls,
+              f'{width}: recorded QA remains readable after separate explicit acceptance without another role')
+    finally:
+        context.close(); case.doCleanups()
+
+
 def scope_journey(browser, width):
     case = DashboardTests(); case.setUp(); state = case.start()
     calls = list(case.executor.calls)
@@ -471,6 +513,7 @@ def main():
             for width in (1440, 320):
                 task_profile_journey(browser, width)
                 scope_journey(browser, width)
+                qa_criteria_journey(browser, width)
                 scope_revision_journey(browser, width)
                 native_journey(browser, width)
                 automatic_journey(browser, width)

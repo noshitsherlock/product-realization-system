@@ -11,10 +11,11 @@ function buildNextStepDesk() {
   const panel = node('section', 'next-step-desk'); panel.setAttribute('aria-label', 'Current next step');
   const heading = node('h3', '', 'Do this next'); heading.tabIndex = -1;
   const title = node('p', 'next-step-title'), instruction = node('p', 'next-step-instruction'); instruction.setAttribute('role','status'); instruction.setAttribute('aria-live','polite');
-  const result = node('details', 'next-step-result'); result.append(node('summary', '', 'Read the QA result')); const resultText = node('p','body-text'); result.append(resultText);
+  const result = node('details', 'next-step-result'); const resultSummary = node('summary', '', 'Read the QA result'); const resultText = node('p','body-text');
+  const resultCriteria = node('ul', 'next-step-criteria'); result.append(resultSummary,resultText,resultCriteria);
   const fallback = node('p', 'next-step-fallback'); fallback.hidden = true;
   panel.append(heading,title,instruction,result,fallback);
-  const refs = {panel, heading, title, instruction, result, resultText, fallback, modeBar, mode, modeHint, focused:false, run:null, owner:null, key:null};
+  const refs = {panel, heading, title, instruction, result, resultSummary, resultText, resultCriteria, fallback, modeBar, mode, modeHint, focused:false, run:null, owner:null, key:null};
   mode.addEventListener('click', () => {
     if (!refs.run || !refs.owner) return;
     const mode = refs.focused ? 'full' : 'focus';nextStepModes.set(nextStepKey(refs.run), mode);try{localStorage.setItem('delivery.taskDetailView',mode);}catch{}
@@ -172,7 +173,22 @@ function renderNextStepDesk(desk,run,refs){
   desk.panel.dataset.kind=plan.kind;desk.panel.dataset.target=plan.target||'';
   setText(desk.heading,plan.kind==='working'?'The factory is working':plan.kind==='complete'?'Current result':'Do this next');
   setText(desk.title,plan.title);setText(desk.instruction,Array.isArray(plan.instruction)?plan.instruction.join('\n'):plan.instruction);
-  const qa=run.handoff?.qa||run.verification?.qa?.summary||'';desk.result.hidden=run.status!=='awaiting_acceptance'||!qa;setText(desk.resultText,qa);
+  const qa=run.verification?.qa?.summary||run.handoff?.qa||'';
+  const criteria=run.verification?.qa?.criteria||[];
+  desk.result.hidden=!['awaiting_acceptance','accepted'].includes(run.status)||(!qa&&!criteria.length);
+  setText(desk.resultText,qa);
+  setText(desk.resultSummary,criteria.length?`View all ${criteria.length} acceptance ${criteria.length===1?'criterion':'criteria'}`:'Read the QA result');
+  const resultKey=JSON.stringify([state.project,run.id,run.candidate||run.accepted_handoff?.candidate,qa,criteria]);
+  if(desk.result.dataset.signature!==resultKey){
+    if(desk.result.dataset.signature)desk.result.open=false;
+    desk.result.dataset.signature=resultKey;
+    desk.resultCriteria.replaceChildren(...criteria.map(item=>{
+      const entry=node('li','next-step-criterion');
+      const status=node('span','next-step-criterion-status',verificationLabel(item.verdict));status.dataset.verdict=item.verdict||'not_run';
+      entry.append(status,node('p','next-step-criterion-text',item.criterion||'Criterion not recorded'),node('p','next-step-criterion-evidence',item.evidence||'No QA evidence was recorded for this criterion.'));
+      return entry;
+    }));
+  }
   plan.nodes.forEach((element,index)=>markDeskPath(element,overview,-80+index));
   // The guidance button only navigates to a form now already displayed here.
   // It is hidden in focused mode; original backend submission controls are untouched.

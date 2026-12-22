@@ -82,7 +82,7 @@ Add a fixed bounded capture-only observer inside the trusted isolated browser ru
 
 For each repair, save the failing observation, add a focused regression reproducing it, implement the smallest reusable change, and have independent QA rerun the affected behavior and relevant existing regressions. Use Emil/Impeccable if the repair changes interface behavior or design. Do not expand this rehearsal into a new scheduler, multiuser service, generalized verifier, repository provisioning platform or silent automatic recovery engine. Larger gaps require evidence and an observable completion condition in the feedback report.
 
-## Current observed checkpoint
+## Historical checkpoint before the extra QA approval
 
 The first run consumed all seven approved role calls and zero repair rounds. It is not accepted. The last independent QA passes 12/13 criteria and records missing Reset activation-multiplicity evidence for AC-07; AC-13 source comparison now passes and no source findings were reported. The updated observer has since passed a fresh reviewed run of the same five cases at both widths, with the original immutable evidence preserved. That replacement receipt supplies new measurements, not final QA approval. The exact eighth-call extension is prepared but unapproved; effective limits remain unchanged.
 
@@ -95,3 +95,7 @@ Completed-but-unrecorded reports remain a larger reliability follow-up: conserva
 Report the actual product/run/candidate identifiers, provider-call and repair counts, frozen checks, browser cases/viewports, restart/no-replay observations and GitHub/local-update receipts. Record unsupported checks and any remaining manual steps plainly. Update the README/tester guide only where verified behavior changed, and contribute actual reusable fixes or explicit measured gaps to [product feedback](product-feedback.md).
 
 A stopped run is a truthful partial result, not a passing rehearsal. Fixture-only regression results cannot substitute for real provider, app, browser or GitHub observations. Do not claim physical phone/projector, native desktop, deployment, other-provider or colleague-machine coverage.
+
+## Subsequent observed completion
+
+The user approved the exact eighth-call extension and separately started QA8. It passed all 13 unchanged criteria with no findings or blockers. The user accepted the exact candidate, and the dashboard subsequently created local commit `98ae498814178cae72c7a0948932da85a91924e8` containing exactly the accepted seven files. Eight calls and zero repairs were used; no second run started. External GitHub setup/publication/PR/merge/local-sync remains unperformed and requires its own concrete authority. See [the actual handoff](self-service-rehearsal.md).

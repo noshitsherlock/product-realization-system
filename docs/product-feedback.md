@@ -432,3 +432,13 @@ The source comparison remains review evidence, not an acceptance verdict or brow
 The initial run has used all seven approved role calls and zero repairs and is **not accepted**. An eighth QA call requires an exact extension review and separate user approval; unused second-run capacity cannot be borrowed. No GitHub publication, feedback, merge, remote sync, deployment or new-repository setup has occurred. See [the rehearsal scope](self-service-rehearsal-scope.md) and [interruption recovery](interruption-recovery.md). The completed handoff must record the eventual actual outcomes rather than turn this checkpoint into a completion claim.
 
 Larger measured gap: conservative recovery of a completed-but-unrecorded provider report may still need a new charged call. No-replay is not exactly-once provider execution. A future durable report-adoption slice should demonstrate, with a controlled interruption after provider completion and before coordinator commit, that the exact validated report is adopted once without redispatch or double charge, while missing/ambiguous/changed artifacts remain visibly unresolved. This acceptance condition is recorded; that mechanism is not implemented or proved here.
+
+### Factory Tally: make the QA summary inspectable (2026-12-22)
+
+After QA8 passed all 13 criteria, the user asked to open the criteria behind that summary, then accepted the candidate through the dashboard. Focused acceptance had shown only the narrative summary; the full evidence list was elsewhere. The focused result now offers a native disclosure containing each actual QA criterion, verdict and evidence, retained on accepted tasks and kept open across unchanged polling. No criteria are inferred, no report is rewritten, and opening it starts no work.
+
+| Before | After | Why |
+| --- | --- | --- |
+| A summary mentions 13 passing criteria while their evidence is in another view | View all 13 acceptance criteria opens the recorded verdicts and evidence beside the summary, including after acceptance | The operator can inspect the basis of the result in place |
+
+Observed closure: the user approved the exact eighth QA step, QA8 passed all 13 unchanged criteria without findings, and the user accepted the candidate. A separate dashboard review created local commit `98ae498814178cae72c7a0948932da85a91924e8`; independent QA matched all seven committed file bytes to their acceptance-time hashes. Eight calls and zero repairs were used. External GitHub work remains separately unapproved. The original source findings/evidence blocks and interrupted charged attempt remain in history.

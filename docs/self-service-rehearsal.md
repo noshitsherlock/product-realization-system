@@ -2,7 +2,7 @@
 
 This rehearsal tests the focused dashboard and interruption recovery using a new, disposable counter app and the existing Codex login. It is separate from the earlier [Factory Todo pilot](factory-todo-real-pilot.md), which already demonstrated a real GitHub journey. It is not a canned lifecycle demonstration or an unguided colleague usability test.
 
-The operator used the actual browser controls for intake, setup, recovery, scope revision, approval and verification. Decisions are attributed to a user-requested automation operator; the user did not personally inspect each generated packet. The initial run retains its original seven-call/two-repair bound. A possible second run has a separate seven-call bound; neither allowance increased.
+The operator used the actual browser controls for intake, setup, recovery, scope revision, approval and verification. Technical operator decisions are attributed as user-requested automation, not personal user review of each packet. The user subsequently approved the exact one-call extension, started independent QA and accepted the candidate through the dashboard. The original definition remains seven calls/two repairs; its approved extension makes the effective limit eight calls/two repairs. Eight calls and zero repairs were used. No second run has started.
 
 ## Actual sequence
 
@@ -15,6 +15,7 @@ The operator used the actual browser controls for intake, setup, recovery, scope
 | 5 · Independent QA | Blocked on missing browser observations and an independently comparable starter baseline. These findings remain historical. |
 | 6 · Browser planner | Generated five reviewed cases. The trusted runner passed all cases at 320px and 1440px with candidate-bound screenshots, keyboard-focus/overflow measurements and verified cleanup. Execution made no model call. |
 | 7 · Independent QA | Verified 12 of 13 criteria, including the original-starter comparison. AC-07 remains blocked: a resulting zero does not establish whether Reset activated once or twice. No implementation or security finding was reported. |
+| 8 · Independent QA | After the user's exact allowance approval and separate continuation, assessed the fresh activation observations and verified all 13 criteria. Verdict: accept; no findings or blockers. The user then recorded acceptance for the exact candidate. |
 
 Independent supplemental app checks passed 35 observations. They are distinguished from the registered factory receipt. The original source candidate is `d73636068890cdfc6ad74e25f4178937a92ac4f5b58b38f9cfaf7410f129b5f4`; the source comparison confirms exactly the three static files changed, with no added or deleted files.
 
@@ -34,9 +35,11 @@ See [independent QA](self-service-rehearsal-qa.md) for executable checks, actual
 
 ## Closure and limits
 
-The seven-call run is unaccepted with 12 of 13 criteria verified. It has used no source-repair rounds. Keyboard Reset multiplicity requires actual activation observations before another review; there is no waiver based on the idempotent final count. Any additional QA call needs a separately approved exact allowance review. No new GitHub repository, publication, PR, merge or deployment has been performed. A concrete GitHub setup review is required before that external portion proceeds.
+The real app is locally accepted with all 13 criteria verified and no source-repair rounds. The earlier 12-of-13 QA assessment remains historical: no criterion was waived based on the idempotent Reset count. QA8 assessed the new actual observations. No new GitHub repository, publication, PR, merge or deployment has been performed. A concrete GitHub setup review is required before that external portion proceeds.
 
-After saving the fresh activation observations, the operator prepared (but did not approve) extension `8ff50eb5cd10561f4744dd7d35aa8982be8a308c3c458a1dedf62dc507869658`: seven to eight cumulative AI steps, two to two repair rounds. The dashboard directly presents **Approve the exact QA allowance**, the required actor field, seven used/seven currently allowed and one remaining after approval. Effective authority remains seven calls until the user approves. The original QA assessment remains historical; the eighth review has not started. The concrete local packet is retained in protected operator metadata.
+After saving the fresh activation observations, the operator prepared extension `8ff50eb5cd10561f4744dd7d35aa8982be8a308c3c458a1dedf62dc507869658`: seven to eight cumulative AI steps, two to two repair rounds. The dashboard presented **Approve the exact QA allowance**, the required actor field, seven used/seven currently allowed and one remaining after approval. The user approved it at 11:56:04 UTC on 22 December 2026 and separately started QA8. Its actual prompt included the fresh receipt, activation observations and verified source comparison. The user accepted candidate `d73636068890cdfc6ad74e25f4178937a92ac4f5b58b38f9cfaf7410f129b5f4` at 11:58:01 UTC. The original attempts and QA reports remain preserved. The concrete local review packet is retained in protected operator metadata.
+
+The accepted version was then saved through the dashboard’s separate change review and local commit confirmation as `98ae498814178cae72c7a0948932da85a91924e8`. This initial commit contains exactly the seven accepted files; independent QA compared every committed file byte with its acceptance-time hash. Both author and committer use the reviewed generic operator identity. The working tree is clean and has no GitHub remote. No additional model call or second acceptance was made.
 
 The normal four-project dashboard was restarted only while idle. Its registry and all 14 saved real-product run-state files remained unchanged. The disposable rehearsal uses a separate registry, workspace and launch session.
 

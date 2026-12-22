@@ -6,6 +6,14 @@
 .next-step-title{font-size:21px;font-weight:600;line-height:1.35;letter-spacing:-.02em;margin:0 0 10px}
 .next-step-instruction{font-size:14px;line-height:1.75;max-width:68ch;margin:0;color:var(--ink);white-space:pre-line}
 .next-step-result{margin-top:16px}.next-step-result>summary{font-size:13px;color:var(--accent)}
+.next-step-result>summary{cursor:pointer;line-height:1.6;padding:8px 0}
+.next-step-result>.body-text{margin-top:14px;overflow-wrap:anywhere}
+.next-step-criteria{list-style:none;padding:0;margin:18px 0 0}
+.next-step-criterion{padding:18px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.next-step-criterion-status{font-size:12px;font-weight:600;color:var(--ink)}
+.next-step-criterion-status[data-verdict="pass"]{color:var(--accent)}
+.next-step-criterion-text{font-size:14px;font-weight:600;line-height:1.65;margin:5px 0 8px}
+.next-step-criterion-evidence{font-size:13px;line-height:1.75;color:var(--ink);margin:0}
 .next-step-focused{display:flex;flex-direction:column;align-items:stretch}
 .next-step-focused .run-review{display:contents}
 .next-step-focused>.accepted-handoff:not(.next-step-kept):not(.next-step-path),

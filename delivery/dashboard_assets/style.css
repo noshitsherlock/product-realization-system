@@ -414,3 +414,17 @@
   .button[data-working="true"]::before, .recovery-status[data-working="true"]::before,
   #job-notice[data-working="true"]::before { animation:none; }
 }
+
+/* A stable reading surface for the saved project idea, separate from tasks. */
+.project-brief-panel{margin:0 0 24px;padding:24px 26px;border:1px solid var(--line);border-radius:10px;background:var(--surface);max-width:100%;overflow-wrap:anywhere}
+.project-brief-panel>h2{font-size:20px;letter-spacing:-.025em}
+.project-brief-context{margin-top:8px;color:var(--muted);font-size:13px;line-height:1.7;max-width:76ch}
+.project-brief-idea{margin-top:22px;max-width:80ch}
+.project-brief-idea+.project-brief-idea{padding-top:22px;border-top:1px solid var(--line)}
+.project-brief-idea>h3{font-size:17px;line-height:1.4;margin-bottom:18px}
+.project-brief-facts{margin:0;display:grid;grid-template-columns:145px minmax(0,1fr);column-gap:22px;row-gap:16px}
+.project-brief-facts dt{color:var(--muted);font-size:12px;font-weight:600;line-height:1.8}
+.project-brief-facts dd{margin:0;font-size:14px;line-height:1.75;white-space:pre-wrap}
+.project-brief-panel>.body-text{margin-top:14px}
+#project-brief-toggle[aria-expanded=true]{background:var(--accent-soft);border-color:#b9cbb8;color:var(--accent)}
+@media(max-width:600px){.project-brief-panel{padding:21px 18px}.project-brief-facts{grid-template-columns:minmax(0,1fr);row-gap:5px}.project-brief-facts dd+dt{margin-top:12px}.project-brief-idea>h3{margin-bottom:16px}}

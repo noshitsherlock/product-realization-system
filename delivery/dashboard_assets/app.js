@@ -1,6 +1,7 @@
 "use strict";
 const resumeReasonContexts = new Map();
 const journeyDisclosureMemory = new Map();
+const projectBriefOpen = new Map();
 
 const $ = (id) => document.getElementById(id);
 const state = { projects: [], project: null, runs: [], run: null, detail: null, job: null, lastJob: null, busy: false, polling: false, formKey: null, fields: new Map(), refs: null, view: "project", viewRevision: 0, factory: null, intakes: [], intake: null, intakeId: null, intakeMode: "edit", intakeRefs: null, intakeRequest: false, intakeMemory: new Map(), tasks: [], unlinkedRuns: [], profile: null, selection: "run", taskId: null, taskRefs: null, taskMemory: new Map(), taskRequest: false, overview: null, workspaceTabs: new Map() };
@@ -922,6 +923,7 @@ async function selectProject(id) {
   rememberFields(); state.project = id; state.run = null; state.detail = null; state.refs = null; state.formKey = null;
   const project = state.projects.find((item) => item.id === id);
   $("project-title").textContent = project.label; $("project-title").title = project.path; $("project-path").textContent = "";
+  renderProjectBrief();
   projectNav(); document.querySelector(".work-layout").classList.remove("is-detail"); document.querySelector(".work-layout").classList.add("is-overview");
   $("detail").replaceChildren(node("div", "empty-state detail-empty", "Loading…"));
   $("queue").dataset.signature = "";
@@ -1027,6 +1029,7 @@ async function poll() {
     if (mutationPending || state.pendingMutations.size || mutationEpoch !== state.mutationEpoch) return;
     setProjects(projects.projects); state.intakes = ideas.intakes; state.job = job.job; intakeNav(); renderJob();
     if (revision !== state.viewRevision) return;
+    renderProjectBrief();
     if (state.view === "intake") {
       if (state.intakeId && !state.intakeRequest) {
         const id = state.intakeId; const response = await api(intakePath(id));
@@ -1067,6 +1070,7 @@ async function start() {
   $("new-project").addEventListener("click", newIntake);
   $("add-task").addEventListener("click", () => openDiscussion());
   $("project-overview").addEventListener("click", showProjectOverview);
+  $("project-brief-toggle").addEventListener("click", () => { if (!state.project || state.view !== "project") return; projectBriefOpen.set(state.project, !projectBriefOpen.get(state.project)); renderProjectBrief(); });
   $("review-profile").addEventListener("click", openProfile);
   $("github-updates").addEventListener("click", openProjectGitHubSync);
   if (!token) { connectionFailure({ status: 401 }); return; }
@@ -1098,6 +1102,43 @@ function setProjects(projects) {
   state.projects = projects;
   if (before !== JSON.stringify(projects)) projectNav();
 }
+function renderProjectBrief() {
+  const button = $("project-brief-toggle"), panel = $("project-brief-panel");
+  if (!button || !panel) return;
+  // The list already contains saved intake fields. No extra request or stale
+  // captured project can replace the selected project's brief after a switch.
+  const project = state.view === "project" ? state.projects.find(item => item.id === state.project) : null;
+  button.disabled = !project;
+  const open = Boolean(project && projectBriefOpen.get(project.id));
+  button.setAttribute("aria-expanded", String(open)); panel.hidden = !open;
+  if (!project || !open) return;
+  const ideas = state.intakes.filter(item => item.project_id === project.id);
+  const signature = JSON.stringify([project.id, project.label, ideas.map(item => [item.id, item.fields, item.plan?.starter_id, item.chosen_starter?.name])]);
+  if (panel.dataset.signature === signature) return;
+  panel.dataset.signature = signature;
+  const heading = node("h2", "", "Original project idea"); heading.id = "project-brief-title";
+  panel.replaceChildren(heading);
+  if (!ideas.length) {
+    panel.append(node("p", "body-text", "No original project idea is saved for this project."),
+      node("p", "project-brief-context", "Tasks describe work on the project; they are not used to invent an original brief."));
+    return;
+  }
+  panel.append(node("p", "project-brief-context", "Saved when the project was created. Task plans and acceptance criteria are shown separately below."));
+  for (const idea of ideas) {
+    const fields = idea.fields || {}, article = node("article", "project-brief-idea");
+    const starterId = idea.plan?.starter_id;
+    const starter = idea.chosen_starter?.id === starterId ? idea.chosen_starter : state.factory?.starters?.find(item => item.id === starterId);
+    const setup = starterId ? [starter?.name || starterId, starter?.description].filter(Boolean).join("\n") : null;
+    article.append(node("h3", "", fields.name || project.label));
+    const facts = node("dl", "project-brief-facts");
+    for (const [label,value] of [["Problem",fields.problem],["Who it is for",fields.users],["First useful feature",fields.feature],
+      ["Original setup",setup]]) {
+      facts.append(node("dt", "", label), node("dd", "", typeof value === "string" && value.trim() ? value : "Not recorded in the saved idea."));
+    }
+    article.append(facts); panel.append(article);
+  }
+}
+
 function intakePath(id = state.intakeId) { return `/api/intakes/${encodeURIComponent(id)}`; }
 function intakeName(intake) { return intake?.fields?.name || "Project idea"; }
 function intakeLabel(status) {
@@ -1128,6 +1169,7 @@ function showIntakeView() {
   rememberDiscussion();
   $("project-tools").hidden = true;
   rememberTaskFields(); rememberFields(); state.view = "intake"; state.viewRevision += 1;
+  renderProjectBrief();
   $("project-workspace").hidden = true; $("intake-view").hidden = false;
   $("new-project").setAttribute("aria-current", String(!state.intakeId));
   setText($("project-path"), state.factory?.workspace || "Local project setup");
