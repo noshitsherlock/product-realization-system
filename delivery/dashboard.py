@@ -23,6 +23,8 @@ from delivery.github_handoff import GitHubHandoff
 from delivery.github_sync import GitHubSync
 from delivery.project_delivery import ProjectDelivery
 from delivery.pr_readiness import PRReadiness
+from delivery.github_setup import GitHubSetup
+from delivery.pr_merge import PRMerge
 from delivery.qa_corrections import QACorrections
 from delivery.qa_recovery import QARecovery
 from delivery.qa_dispositions import QADispositions
@@ -138,6 +140,13 @@ class Dashboard:
                   'check-github-sync': 'Checking GitHub for updates', 'review-github-sync': 'Preparing the incoming change review',
                   'update-github-sync': 'Preparing the local update', 'reconcile-github-sync': 'Inspecting the saved local update',
                   'check-pr-readiness': 'Reading PR checks, reviews and merge status',
+            'review-github-setup': 'Reviewing repository, visibility and committed history',
+            'execute-github-setup': 'Applying reviewed GitHub repository setup',
+            'reconcile-github-setup': 'Inspecting repository setup without replay',
+            'close-github-setup': 'Closing the interrupted setup locally',
+            'review-pr-merge': 'Reviewing the exact PR action and merge identity',
+            'execute-pr-merge': 'Applying the reviewed PR action',
+            'reconcile-pr-merge': 'Inspecting the PR outcome without replay',
                   'collect-pr-feedback': 'Reading failed checks and requested changes',
                   'seed-pr-feedback': 'Preparing the saved fix conversation',
                   'review-pr-fix': 'Reviewing the exact update to the existing PR',
@@ -174,7 +183,7 @@ class Dashboard:
         if operation is None:
             return value
         value.update(status='working', operation=operation, reason=None)
-        for key in ('can_review', 'can_publish', 'can_check', 'can_update', 'can_reconcile', 'can_collect', 'can_seed'):
+        for key in ('can_review', 'can_publish', 'can_check', 'can_update', 'can_reconcile', 'can_collect', 'can_seed', 'can_execute', 'can_close'):
             if key in value: value[key] = False
         return value
 
@@ -420,6 +429,52 @@ class Dashboard:
         with self._lock:
             if self._job and self._job['id'] == job_id:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now(), **result)
+
+    def submit_github_completion(self, project_id, run_id, body):
+        fields = {
+            'review-github-setup': {'action', 'mode', 'repository', 'visibility'},
+            'execute-github-setup': {'action', 'review_hash', 'actor'},
+            'reconcile-github-setup': {'action', 'actor'},
+            'close-github-setup': {'action', 'review_hash', 'actor'},
+            'review-pr-merge': {'action', 'email', 'operation'},
+            'execute-pr-merge': {'action', 'review_hash', 'actor'},
+            'reconcile-pr-merge': {'action', 'actor'},
+        }
+        action = body.get('action')
+        if (action not in fields or set(body) != fields[action]
+                or any(not isinstance(value, str) or len(value.encode()) > 1000
+                    or (not value.strip() and key != 'email') for key, value in body.items())):
+            raise WorkError('Unknown GitHub setup or PR action, or unsupported fields.')
+        work = self.coordinator(project_id, run_id)
+        if self._preview_busy(project_id):
+            raise WorkError('Stop the managed preview before reviewing or changing GitHub setup or the PR.')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is still running. Wait for its result.')
+            self._job = dict(id=secrets.token_hex(8), project_id=project_id, run_id=run_id,
+                action=action, status='running', started_at=now(), error=None)
+            if 'review_hash' in body: self._job['review_hash'] = body['review_hash']
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_github_completion, body.copy(), work, job['id'])
+        return job
+
+    def _perform_github_completion(self, body, work, job_id):
+        error = None
+        try:
+            action = body['action']
+            owner = GitHubSetup(work) if action.endswith('github-setup') else PRMerge(work)
+            if action == 'review-github-setup': owner.review(body['mode'], body['repository'], body['visibility'])
+            elif action == 'review-pr-merge': owner.review(body['email'], body['operation'])
+            elif action == 'close-github-setup': owner.close_review(body['review_hash'], body['actor'])
+            elif action.startswith('execute-'): owner.execute(body['review_hash'], body['actor'])
+            else: owner.reconcile(body['actor'])
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'GitHub action stopped. Inspect the saved outcome before continuing; nothing will replay automatically.'
+        except Exception:
+            error = 'GitHub action stopped unexpectedly. Inspect its saved outcome before continuing.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit_pr_readiness(self, project_id, run_id, body):
         if body != {'action': 'check-pr-readiness'}:
@@ -1105,6 +1160,10 @@ class Dashboard:
             if not summary:
                 result['pr_feedback'] = self._working_handoff(PRFeedback(coordinator).view(),
                     self._handoff_operation(project_id, run_id, {'collect-pr-feedback', 'seed-pr-feedback'}))
+                result['github_setup'] = self._working_handoff(GitHubSetup(coordinator).view(),
+                    self._handoff_operation(project_id, run_id, {'review-github-setup', 'execute-github-setup', 'reconcile-github-setup', 'close-github-setup'}))
+                result['pr_merge'] = self._working_handoff(PRMerge(coordinator).view(),
+                    self._handoff_operation(project_id, run_id, {'review-pr-merge', 'execute-pr-merge', 'reconcile-pr-merge'}))
                 result['pr_readiness'] = self._working_handoff(PRReadiness(coordinator).view(),
                     self._handoff_operation(project_id, run_id, {'check-pr-readiness'}))
             saved = handoff.get('commit')
@@ -1770,6 +1829,9 @@ class Dashboard:
             return self.submit_review_preview(project_id, run_id, body)
         if body.get('action') in {'collect-pr-feedback', 'seed-pr-feedback', 'review-pr-fix', 'publish-pr-fix', 'reconcile-pr-fix'}:
             return self.submit_pr_feedback(project_id, run_id, body)
+        if body.get('action') in {'review-github-setup', 'execute-github-setup', 'reconcile-github-setup', 'close-github-setup',
+                'review-pr-merge', 'execute-pr-merge', 'reconcile-pr-merge'}:
+            return self.submit_github_completion(project_id, run_id, body)
         if body.get('action') == 'check-pr-readiness':
             return self.submit_pr_readiness(project_id, run_id, body)
         if body.get('action') in {'close-unaccepted', 'retire', 'create-follow-up'}:
@@ -2232,6 +2294,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                       "/next_actions.js": ("next_actions.js", "text/javascript"),
                       "/project_delivery.js": ("project_delivery.js", "text/javascript"),
                       "/pr_readiness.js": ("pr_readiness.js", "text/javascript"),
+            "/github_setup.js": ("github_setup.js", "text/javascript"),
+            "/pr_merge.js": ("pr_merge.js", "text/javascript"),
                       "/pr_feedback.js": ("pr_feedback.js", "text/javascript"),
                       "/journey.css": ("journey.css", "text/css"),
                       "/project_delivery.css": ("project_delivery.css", "text/css"),

@@ -64,6 +64,9 @@ function buildAcceptedHandoff() {
   for (const [button, action] of [[start, "preview-start"], [stop, "preview-stop"], [restart, "preview-restart"]]) button.addEventListener("click", () => acceptedAction(refs, { action, candidate: refs.value.candidate }));
   form.addEventListener("input", () => { if (refs.key) acceptedDrafts.set(refs.key, Object.fromEntries(new FormData(form))); updateAcceptedButtons(refs); });
   form.addEventListener("submit", (event) => { event.preventDefault(); if (!form.reportValidity() || refs.review.disabled) return; acceptedAction(refs, { action: "review-commit", ...Object.fromEntries(new FormData(form)) }); });
+  const delivery = node("button", "button button-quiet", "Continue in Delivery & GitHub"); delivery.type = "button";
+  delivery.addEventListener("click", async () => { const id = refs.run?.id; await openProjectDelivery(); if (id) await selectProjectDelivery(id); });
+  commit.append(delivery);
   return refs;
 }
 function updateAcceptedButtons(refs) {

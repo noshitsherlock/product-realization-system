@@ -20,6 +20,6 @@ Inspect the existing repository, PR branch, expected head, accepted fix commit, 
 
 If an interrupted update needs inspection, use **Check PR update outcome**. That is a read of the saved operation's remote outcome, not another push. Never infer publication success from an unfinished intent alone.
 
-Local acceptance and publication describe local work and the observed branch update. They do not prove current CI success or reviewer approval. Explicitly check readiness for the published fix, then finish the review and merge on GitHub. After merging, use the existing separately reviewed local-update flow.
+Local acceptance and publication describe local work and the observed branch update. They do not prove current CI success or reviewer approval. Explicitly check readiness for the published fix, then use the separately reviewed draft-ready/normal-merge flow or finish on GitHub. After merging, use the existing separately reviewed local-update flow.
 
 See [scope](pr-feedback-fixes-scope.md), [verification and limits](pr-feedback-fixes-qa.md), [PR readiness](pr-readiness.md) and [the delivery desk](project-github-handoff.md).

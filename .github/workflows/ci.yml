@@ -418,6 +418,16 @@ jobs:
         run: python -m unittest adapters.web.test_runner.NativeBrowserCapabilityFixtures.test_keyboard_activation_distinguishes_single_and_duplicate_reset_at_the_same_zero
       - name: Saved project brief stays readable without task or provider mutations
         run: python tools/test_project_brief_browser.py
+      - name: Reviewed repository setup and initial baseline contracts
+        run: python tools/test_github_setup.py
+      - name: Reviewed normal PR ready and merge contracts
+        run: python tools/test_pr_merge.py
+      - name: GitHub completion independent refusal and recovery contracts
+        run: python tools/test_github_completion_independent.py
+      - name: GitHub completion HTTP session and duplicate request contracts
+        run: python tools/test_github_completion_http.py
+      - name: GitHub setup and PR completion in the browser
+        run: python tools/test_github_completion_browser.py
       - name: Persisted GitHub review survives reload and preserves explicit dirty drafts
         run: python tools/test_github_review_reload_browser.py
       - name: Informational PR review is readable without granting fix authority

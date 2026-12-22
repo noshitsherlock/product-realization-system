@@ -52,17 +52,27 @@ function updateDeliverySections(refs) {
   setText(refs.sections.update.caption, sectionState(refs.sync, item.update ? "Local update recorded" : "Check, review, then apply"));
   setText(refs.sections.history.caption, item.issues?.length ? `${item.issues.length} saved-record issue${item.issues.length === 1 ? "" : "s"}` : "Acceptance & saved receipts");
   for (const [id, components, message] of [
-    ["status", [refs.readiness, refs.feedback], "No PR is recorded for this accepted version. Review Share changes to inspect the publication controls."],
-    ["share", [refs.publication, refs.prFix], "Publication controls are unavailable for this saved version. Inspect its History and accepted task before continuing."],
+    ["status", [refs.readiness, refs.feedback, refs.merge], "No PR is recorded for this accepted version. Review Share changes to inspect the publication controls."],
+    ["share", [refs.setup, refs.publication, refs.prFix], "Publication controls are unavailable for this saved version. Inspect its History and accepted task before continuing."],
     ["update", [refs.sync], "Local update controls are unavailable for this accepted version. Inspect its History for the saved handoff."]
   ]) {
     setText(refs.sections[id].empty, message);
     refs.sections[id].empty.hidden = !loaded || components.some(component => !component.panel.hidden) || (id === "share" && !refs.historicalPublication.hidden);
   }
-  const chosen = deliverySections.get(deliverySectionKey()) || (item.pull_request && !item.pending_operation && !item.issues?.length && !["merged", "closed"].includes(item.pull_request.state) ? "status" : deliveryNextSection(item));
+  const merged = refs.merge.value?.receipt?.operation === "merge" && refs.merge.value.receipt.outcome?.state === "merged";
+  const needsSetup = loaded && !item.pull_request && !refs.setup.panel.hidden && !refs.setup.value?.receipt && (refs.setup.value?.can_review || refs.setup.value?.can_execute || refs.setup.value?.can_reconcile);
+  const target = needsSetup ? "share" : loaded && merged ? "update" : loaded && refs.merge.value?.can_review ? "status" : deliveryNextSection(item);
+  refs.nextTarget = target;
+  const chosen = deliverySections.get(deliverySectionKey()) || (item.pull_request && !item.pending_operation && !item.issues?.length && !["merged", "closed"].includes(item.pull_request.state) ? "status" : target);
   selectDeliverySection(refs, chosen);
-  const target = deliveryNextSection(item);
-  setText(refs.nextStep, `Open ${refs.sections[target].tab.querySelector(".delivery-tab-label").textContent.toLowerCase()}`);
+  if (needsSetup) setText(refs.next, "Set up the repository first. Review its visibility and the history you will publish.");
+  if (loaded && merged && !item.update?.matches_local) setText(refs.next, "Your PR is merged. Check GitHub in Local update, then review and apply the exact fast-forward.");
+  if (loaded && refs.setup.value?.receipt?.baseline && !item.pull_request) setText(refs.next, "Your starting baseline is on GitHub. Return to the project and plan the next change to create a PR.");
+  if (loaded && isWorking(refs.setup)) setText(refs.sections.share.caption, "Repository setup in progress");
+  if (loaded && isWorking(refs.merge)) setText(refs.sections.status.caption, "PR action in progress");
+  else if (loaded && merged) setText(refs.sections.status.caption, "Merge recorded");
+  refs.nextIsTask = Boolean(loaded && refs.setup.value?.receipt?.baseline && !item.pull_request);
+  setText(refs.nextStep, refs.nextIsTask ? "Plan the next change" : `Open ${refs.sections[target].tab.querySelector(".delivery-tab-label").textContent.toLowerCase()}`);
 }
 
 function buildProjectDelivery() {
@@ -87,7 +97,8 @@ function buildProjectDelivery() {
   const nextStep = node("button", "button button-quiet"); nextStep.type = "button";
   nextStep.addEventListener("click", () => {
     const item = state.deliveryData?.items.find(entry => entry.run_id === state.deliveryRunId);
-    if (item) selectDeliverySection(state.deliveryRefs, deliveryNextSection(item), true);
+    if (state.deliveryRefs.nextIsTask) { openDiscussion(); return; }
+    if (item) selectDeliverySection(state.deliveryRefs, state.deliveryRefs.nextTarget || deliveryNextSection(item), true);
   });
   const nextSummary = node("div", "delivery-next"); nextSummary.append(next, nextStep);
   const { tabs, sections } = buildDeliverySections();
@@ -100,15 +111,16 @@ function buildProjectDelivery() {
   });
   const publication = buildGitHubHandoff(); const sync = buildGitHubSync();
   const readiness = buildPRReadiness(); const feedback = buildPRFeedback(); const prFix = buildPRFixHandoff();
+  const setup = buildGitHubSetup(); const merge = buildPRMerge();
   const historicalPublication = node("p", "small muted", "This is an earlier accepted version with no recorded PR. Inspect its history; a new publication requires a matching accepted candidate."); historicalPublication.hidden = true;
-  sections.status.panel.append(readiness.panel, feedback.panel);
-  sections.share.panel.append(historicalPublication, publication.panel, prFix.panel);
+  sections.status.panel.append(readiness.panel, feedback.panel, merge.panel);
+  sections.share.panel.append(setup.panel, historicalPublication, publication.panel, prFix.panel);
   sections.update.panel.append(sync.panel);
   sections.history.panel.append(issues, stages, task);
   content.append(selectedTitle, provenance, nextSummary, tabs, loading, ...Object.values(sections).map(section => section.panel));
   selection.append(placeholder, content); layout.append(records, selection);
   panel.append(back, title, intro, observationInfo, local, localReason, notice, empty, layout); $("detail").replaceChildren(panel);
-  return { panel, records, empty, layout, placeholder, content, selectedTitle, provenance, stages, issues, next, nextStep, tabs, sections, task, loading, loadedRunId: null, historicalPublication, limitations, local, localReason, notice, publication, sync, readiness, feedback, prFix, project: state.project };
+  return { panel, records, empty, layout, placeholder, content, selectedTitle, provenance, stages, issues, next, nextStep, tabs, sections, task, loading, loadedRunId: null, historicalPublication, limitations, local, localReason, notice, publication, sync, readiness, feedback, prFix, setup, merge, project: state.project };
 }
 
 async function openProjectDelivery() {
@@ -148,11 +160,12 @@ async function loadProjectDeliveryRun() {
     if (state.selection !== "delivery" || state.project !== project || state.deliveryRunId !== id || state.viewRevision !== revision) return;
     const refs = state.deliveryRefs; refs.notice.hidden = true; refs.loadedRunId = id; refs.loading.hidden = true;
     renderGitHubHandoff(refs.publication, response.run); renderGitHubSync(refs.sync, response.run);
+    renderGitHubSetup(refs.setup, response.run); renderPRMerge(refs.merge, response.run);
     renderPRReadiness(refs.readiness, response.run); renderPRFeedback(refs.feedback, response.run); renderPRFixHandoff(refs.prFix, response.run);
     const record = state.deliveryData?.items.find(item => item.run_id === id);
     const historicalUnpublished = response.run.accepted_handoff?.status === "historical" && !response.run.accepted_handoff?.github?.receipt && !(record?.issues || []).length;
     refs.historicalPublication.hidden = !historicalUnpublished;
-    if (historicalUnpublished) refs.publication.panel.hidden = true;
+    if (historicalUnpublished || (!refs.setup.panel.hidden && (!refs.setup.value?.receipt || refs.setup.value.receipt.baseline) && !record?.pull_request)) refs.publication.panel.hidden = true;
     updateDeliverySections(refs);
   } catch (error) {
     if (state.selection === "delivery" && state.project === project && state.deliveryRunId === id) { setText(state.deliveryRefs.notice, error.message); state.deliveryRefs.notice.hidden = false; }
@@ -188,7 +201,7 @@ function renderProjectDelivery(value) {
   if (!selected) return;
   const loading = refs.loadedRunId !== selected.run_id;
   refs.loading.hidden = !loading;
-  if (loading) { refs.publication.panel.hidden = true; refs.sync.panel.hidden = true; refs.historicalPublication.hidden = true; refs.readiness.panel.hidden = true; refs.feedback.panel.hidden = true; refs.prFix.panel.hidden = true; }
+  if (loading) { refs.publication.panel.hidden = true; refs.sync.panel.hidden = true; refs.historicalPublication.hidden = true; refs.readiness.panel.hidden = true; refs.feedback.panel.hidden = true; refs.prFix.panel.hidden = true; refs.setup.panel.hidden = true; refs.merge.panel.hidden = true; }
   setText(refs.selectedTitle, selected.title || selected.run_id);
   const pr = selected.pull_request;
   const checked = !pr ? "No pull request has been recorded for this accepted version." : pr.checked_at ? `GitHub last checked ${new Date(pr.checked_at).toLocaleString()}.` : "GitHub state has not been checked for this recorded PR.";
@@ -211,6 +224,7 @@ function updateProjectDeliveryButtons() {
   if (state.selection !== "delivery" || !state.deliveryRefs) return;
   updateGitHubButtons(state.deliveryRefs.publication); updateGitHubSyncButtons(state.deliveryRefs.sync);
   updatePRReadinessButtons(state.deliveryRefs.readiness);
+  updateGitHubSetupButtons(state.deliveryRefs.setup); updatePRMergeButtons(state.deliveryRefs.merge);
   updatePRFeedbackButtons(state.deliveryRefs.feedback); updatePRFixButtons(state.deliveryRefs.prFix);
   updateDeliverySections(state.deliveryRefs);
 }

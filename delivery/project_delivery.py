@@ -14,6 +14,7 @@ from delivery.github_handoff import GitHubHandoff, SHA, repository_name
 from delivery.github_sync import GitHubSync
 from delivery.project_setup import _directory, _read
 from delivery.pr_readiness import PRReadiness
+from delivery.pr_merge import PRMerge
 from delivery.pr_fix_handoff import PRFixHandoff
 from delivery.work import Coordinator, RUN_ID, WorkError, digest, now, source_fingerprint
 
@@ -231,6 +232,28 @@ class ProjectDelivery:
             observation_source='pr_readiness')
         return result, []
 
+    def _merge_observation(self, work, receipt, current):
+        if receipt is None or current is None or not (work.directory/'pr-merge'/'receipt.json').exists():
+            return current, []
+        value = PRMerge(work).view()
+        record = value.get('receipt')
+        if not record or value.get('status') == 'unavailable':
+            return current, []
+        at = timestamp(record.get('at'))
+        if current.get('checked_at') and dt.datetime.fromisoformat(at.replace('Z', '+00:00')) < dt.datetime.fromisoformat(current['checked_at'].replace('Z', '+00:00')):
+            return current, []
+        outcome = record.get('outcome') or {}
+        pr = outcome.get('pr') or {}
+        if (pr.get('number') != receipt['number'] or pr.get('url') != receipt['url']
+                or pr.get('head_sha') != receipt['commit']):
+            return current, ['The saved PR action does not match this recorded publication.']
+        merged = record.get('operation') == 'merge' and outcome.get('state') == 'merged'
+        ready = record.get('operation') == 'ready' and outcome.get('state') == 'ready'
+        if not merged and not ready:
+            return current, []
+        return dict(current, state='merged' if merged else 'open', checked_at=at, stale=False,
+            observation_source='reviewed_pr_action'), []
+
     @staticmethod
     def _stages(item):
         accepted, commit, pr, update = (item[key] for key in ('accepted', 'commit', 'pull_request', 'update'))
@@ -315,6 +338,8 @@ class ProjectDelivery:
                     state='not_checked', checked_at=None, recorded_at=receipt['at'], stale=True, observation_source='publication_receipt')
         try:
             item['pull_request'], readiness_issues = self._readiness_observation(work, receipt, item['pull_request'])
+            item['pull_request'], merge_issues = self._merge_observation(work, receipt, item['pull_request'])
+            readiness_issues += merge_issues
             item['issues'].extend(readiness_issues)
         except (WorkError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as error:
             item['issues'].append(str(error))

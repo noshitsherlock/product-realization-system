@@ -211,15 +211,17 @@ After recording acceptance, the task's **Try and save the accepted version** pan
 
 From the project view, reach that panel through **Delivery & GitHub → accepted version row → Review accepted task and local save**. It supports the first commit in a new repository. Reopening a saved review restores its reviewed message and author; changing those fields requires reviewing again before confirmation.
 
-### Optionally propose the saved version on GitHub
+### Optionally set up GitHub and propose a change
 
-Under **Share for review**, select the existing app repository and a new feature branch. For read-only upstream access, use an existing writable fork as the push destination. Enter the PR title/description and choose **Review GitHub handoff**. This read-only action checks your local GitHub CLI login and the real destination/history; ordinary refresh does not contact GitHub.
+These optional steps use an already installed, signed-in GitHub CLI account. The factory does not collect GitHub tokens, create credentials or grant account/repository permissions.
 
-After clicking a handoff step, watch the working status; repeat controls are disabled immediately. Publication names the observed upload/create/verify/receipt stage. You do not need to click again while it is running. Recovery is offered only after the operation stops or its live worker cannot be confirmed. See [progress and interruption semantics](handoff-progress.md).
+Open **Delivery & GitHub** and select the accepted delivery. If no app remote exists, choose a new personal repository or a verified matching existing destination, then **Review repository setup**. New repositories default to **Private**; select **Public** explicitly only when the reviewed reachable history should be public. Inspect the authenticated account, owner/name, visibility, baseline/commit history and proposed remote before entering your name, explicitly consenting and choosing **Confirm repository setup**. Public publication requires the confirmation checkbox with explicit **PUBLIC** text covering the reviewed reachable history. Nonempty existing destinations need push access and a default SHA already known as a local ancestor; verified empty destinations may receive the exact accepted baseline. Emptiness covers every advertised ref, including tags and notes, rather than only the branches list. Existing local remotes are not overwritten. Unrelated history, conflicting remotes, dirty staging or changed review facts stay blocked.
 
-Inspect the commit range, visibility, exact base and proposed PR. Explicitly confirm **Publish branch and open draft PR** when ready. The saved PR link opens GitHub; merging remains separate. If the operation is interrupted, choose **Check publication outcome** before authorizing any further write. A branch-only result offers **Create draft pull request** without another push.
+If setup publishes the accepted initial commit as the reviewed remote baseline branch, that version is the baseline; it does not need a PR against itself. Plan and accept a later change before using the feature PR flow. For an existing configured upstream with read-only access, the publication path still supports an existing writable contributor fork; this setup slice does not create a fork or change permissions.
 
-If the app has no configured remote, stop at the setup guidance. Creating a GitHub repository, publishing an initial baseline and configuring existing remotes are separate reviewed setup steps; a username/profile repository is not an inferred product destination. See [setup, recovery and CLI details](github-handoff.md).
+Under **Share review**, inspect the exact repository/base, new branch, full unpublished commit range and PR title/description. Choose **Review GitHub handoff**, then separately confirm **Publish branch and open draft PR**. The first action prepares a read-only review; the second writes to GitHub. Normal refresh contacts no GitHub service.
+
+Watch the immediate working status instead of clicking again. A stopped or ambiguous setup offers **Inspect setup outcome**; publication has its own read-only outcome check. Inspect first, then separately confirm any permitted continuation. If abandoning an interrupted setup, **Start a new setup review** requires your name and explicit acknowledgement that remote repositories/history remain. This closes only local authority, makes no network/delete/rollback request and requires a fresh exact review for another action; changed or attached Git configuration stays blocked for inspection. Branch-only publication offers **Create draft pull request** without a second push. See [the complete GitHub journey](dashboard-github-completion.md) and [publication/recovery details](github-handoff.md).
 
 ### Find the next decision
 
@@ -227,9 +229,13 @@ The project overview keeps waiting decisions, confirmed active work and queued t
 
 In **Delivery & GitHub**, select the recorded delivery, then choose **PR & feedback**, **Share changes**, **Local update** or **History**. These sections preserve your draft fields and confirmations through polling. The short next-step control navigates only; the consequential action still has its original review. See [the reviewed journey and verification limits](journey-design-review.md).
 
-### Check PR readiness before merging
+### Review draft readiness and merge
 
-Before merging on GitHub, select the recorded PR in **Delivery & GitHub** and use **Check PR readiness**. Read draft/CI/review/conflict status and its last-checked time, expand check links as needed, and follow the next-action link to GitHub. Missing or partial data stays unknown; the factory does not merge or grant merge permission. This optional query is separate from checking and applying local source updates. See [PR readiness](pr-readiness.md).
+In **Delivery & GitHub → PR & feedback**, choose **Check PR readiness** and inspect the timestamped draft/CI/review/conflict observations. Missing or partial data stays unknown; an empty CI list or informational automated comment is not a passing check or colleague approval.
+
+In **Review the next GitHub action**, use **Action to review** to choose **Mark a draft ready for review**, then **Review mark-ready → Mark ready for review** if needed. For merge, choose **Create a normal merge commit**, enter **Merge author email**, then **Review normal merge → Merge reviewed PR**. Each confirmation requires your name and explicit consent. The email is permanently recorded and visible to repository readers; no address is guessed. Read the actual account, repository/PR, head/base, current state and chosen author identity before confirming the remote action. A changed head or edited review requires a fresh review. If an identity is rejected, explicitly review a valid alternative; no private address is silently substituted. GitHub enforces current permissions and repository rules. No administrator bypass, auto-merge, force push, squash/rebase, branch deletion or deployment is included.
+
+If the response is uncertain, use **Check operation outcome** to reconcile the saved exact result without replaying the mutation. A verified merge exposes the existing local-update handoff below; it does not pull automatically. See [the complete journey](dashboard-github-completion.md) and [readiness observations](pr-readiness.md).
 
 ### Address failed CI or requested changes
 

@@ -172,13 +172,14 @@ function renderJobNotice(message, kind = "") {
   element.dataset.noticeKey = key;
   $("dismiss-job-notice").hidden = context.active;
   $("open-job-notice").hidden = false;
-  setText($("open-job-notice"), context.source === "intake" ? "View setup" : context.source === "discussion" ? "View conversation" : "View task");
+  setText($("open-job-notice"), context.source === "intake" ? "View setup" : context.source === "discussion" ? "View conversation" : githubCompletionActions.has(job.action) ? "View GitHub step" : "View task");
 }
 function refreshJobNotice() {
   const saved = state.jobNoticeMessage;
   const matches = saved && state.job && saved.id === state.job.id;
   renderJobNotice(matches ? saved.message : "", matches ? saved.kind : "");
 }
+const githubCompletionActions = new Set(["review-github-setup", "execute-github-setup", "reconcile-github-setup", "close-github-setup", "review-pr-merge", "execute-pr-merge", "reconcile-pr-merge", "review-github", "publish-github", "reconcile-github", "check-github-sync", "review-github-sync", "update-github-sync", "reconcile-github-sync", "check-pr-readiness"]);
 async function openJobNotice() {
   const pending = [...state.pendingMutations.values()].at(-1);
   if (pending?.run) { if (state.project !== pending.project) await selectProject(pending.project); await selectRun(pending.run); return; }
@@ -186,6 +187,7 @@ async function openJobNotice() {
   if (!job) return;
   if (job.intake_id) { await openIntake(job.intake_id); return; }
   if (state.view !== "project" || state.project !== job.project_id) await selectProject(job.project_id);
+  if (githubCompletionActions.has(job.action) && job.run_id) { await openProjectDelivery(); await selectProjectDelivery(job.run_id); selectDeliverySection(state.deliveryRefs, job.action.includes("github-sync") ? "update" : job.action.includes("github-setup") || ["review-github", "publish-github", "reconcile-github"].includes(job.action) ? "share" : "status"); return; }
   if (job.discussion_id) await openDiscussion(job.discussion_id);
   else if (job.run_id) await selectRun(job.run_id);
 }
@@ -983,9 +985,9 @@ function renderJob() {
     }
     return;
   }
-  if (["preview-start", "preview-stop", "preview-restart", "review-commit", "create-commit", "review-github", "publish-github", "reconcile-github", "check-github-sync", "review-github-sync", "update-github-sync", "reconcile-github-sync"].includes(job.action)) {
-    const labels = { "preview-start": "Starting the preview", "preview-stop": "Stopping the preview", "preview-restart": "Restarting the preview", "review-commit": "Preparing the change review", "create-commit": "Creating the local commit", "review-github": "Reviewing the GitHub destination", "publish-github": "Publishing the reviewed draft pull request", "reconcile-github": "Checking the saved GitHub outcome", "check-github-sync": "Checking GitHub and the merged pull request", "review-github-sync": "Preparing the exact local update", "update-github-sync": "Updating the reviewed local project", "reconcile-github-sync": "Inspecting the saved local update" };
-    setNotice("job-notice", job.error || (job.status === "running" ? `${labels[job.action]}…` : "The handoff step finished. Review its result in the accepted version panel."), job.error ? "error" : "");
+  if (["preview-start", "preview-stop", "preview-restart", "review-commit", "create-commit", "review-github", "publish-github", "reconcile-github", "check-github-sync", "review-github-sync", "update-github-sync", "reconcile-github-sync", "review-github-setup", "execute-github-setup", "reconcile-github-setup", "close-github-setup", "review-pr-merge", "execute-pr-merge", "reconcile-pr-merge"].includes(job.action)) {
+    const labels = { "close-github-setup": "Closing the interrupted setup locally", "review-github-setup": "Reviewing repository setup", "execute-github-setup": "Applying reviewed repository setup", "reconcile-github-setup": "Inspecting repository setup outcome", "review-pr-merge": "Reviewing PR action", "execute-pr-merge": "Applying reviewed PR action", "reconcile-pr-merge": "Inspecting PR outcome", "preview-start": "Starting the preview", "preview-stop": "Stopping the preview", "preview-restart": "Restarting the preview", "review-commit": "Preparing the change review", "create-commit": "Creating the local commit", "review-github": "Reviewing the GitHub destination", "publish-github": "Publishing the reviewed draft pull request", "reconcile-github": "Checking the saved GitHub outcome", "check-github-sync": "Checking GitHub and the merged pull request", "review-github-sync": "Preparing the exact local update", "update-github-sync": "Updating the reviewed local project", "reconcile-github-sync": "Inspecting the saved local update" };
+    setNotice("job-notice", job.error || (job.status === "running" ? `${labels[job.action]}…` : githubCompletionActions.has(job.action) ? "The GitHub step finished. Review its result and next action in Delivery & GitHub." : "The handoff step finished. Review its result in the accepted version panel."), job.error ? "error" : "");
     if (state.refs?.dependencies && typeof updateDependencyButtons === "function") updateDependencyButtons(state.refs.dependencies);
     if (state.refs?.acceptedHandoff && typeof updateAcceptedButtons === "function") updateAcceptedButtons(state.refs.acceptedHandoff);
     return;

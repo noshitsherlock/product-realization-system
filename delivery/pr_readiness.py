@@ -409,7 +409,7 @@ class PRReadiness:
         result = dict(status='not_checked', can_check=False, reason=None, snapshot=None, stale=False, issues=[],
             limitations=['This is a saved GitHub observation, not live status. Only an explicit check reads GitHub.',
                 'At most 100 checks and 100 reviews are read. Missing permissions, further pages or unknown mergeability remain incomplete.',
-                'No result grants merge authority. Final review, repository rules and any merge remain on GitHub.',
+                'Readiness alone grants no merge authority. Use the separate exact PR action review; GitHub repository rules remain authoritative.',
                 'Publication, local sync, acceptance and AI capacity are unchanged by a readiness check.',
                 'Account and permission observations describe the last explicit query; they are not a live authentication check.'])
         try:
