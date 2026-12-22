@@ -54,7 +54,10 @@ class TaskStore:
         value = _json(self._task_path(task_id))
         if value.get('id') != task_id or value.get('target') != str(self.target):
             raise WorkError('Task identity changed.')
-        self.fields(value['fields'])
+        if value.get('capture'):
+            self.capture_fields(value['fields'])
+        else:
+            self.fields(value['fields'])
         return value
 
     def _save(self, value):
@@ -93,6 +96,40 @@ class TaskStore:
                 if value['planning'] or value['canonical_run_id']:
                     raise WorkError('This task already has frozen planning or history. Add a new task for further work.')
                 value.update(fields=fields, revision=value['revision'] + 1)
+                value.pop('capture', None)
+            self._save(value)
+        return self.view(value)
+
+    @staticmethod
+    def capture_fields(fields):
+        if not isinstance(fields, dict) or set(fields) != {'title', 'problem', 'outcome', 'priority'}:
+            raise WorkError('A captured idea needs a title, optional notes and priority only.')
+        # Reuse the normal bounds; empty brief fields are preserved, not invented.
+        for key, maximum in [('title', 120), ('problem', 4000), ('outcome', 4000)]:
+            value = fields[key]
+            if not isinstance(value, str) or len(value) > maximum or '\0' in value or (key == 'title' and not value.strip()):
+                raise WorkError(f'Task {key} exceeds its bounds or is missing.')
+        if not isinstance(fields['priority'], str) or fields['priority'] not in PRIORITIES:
+            raise WorkError('Choose high, normal or low priority.')
+        return {key: value.strip() for key, value in fields.items()}
+
+    def capture(self, title, notes='', priority='normal'):
+        fields = self.capture_fields({'title': title, 'problem': notes, 'outcome': '', 'priority': priority})
+        with self.locked():
+            value = {'id': secrets.token_hex(12), 'target': str(self.target), 'fields': fields, 'capture': True,
+                     'revision': 1, 'created_at': now(), 'run_ids': [], 'canonical_run_id': None,
+                     'planning': None, 'error': None}
+            self._save(value)
+        return self.view(value)
+
+    def prioritize(self, task_id, revision, priority):
+        if not isinstance(priority, str) or priority not in PRIORITIES:
+            raise WorkError('Choose high, normal or low priority.')
+        with self.locked():
+            value = self._load(task_id); self._revision(value, revision)
+            if value['planning'] or value['canonical_run_id']:
+                raise WorkError('Only unplanned backlog ideas can be reprioritized.')
+            value['fields']['priority'] = priority; value['revision'] += 1
             self._save(value)
         return self.view(value)
 
@@ -355,6 +392,8 @@ class TaskStore:
         with self.locked():
             value = self._load(task_id)
             self._revision(value, revision)
+            if value.get('capture'):
+                raise WorkError('Add the problem and desired outcome, then save this idea before planning.')
             if value['planning'] or value['canonical_run_id']:
                 raise WorkError('Planning was already requested. Inspect its existing run; it will not be replayed.')
             self.validate_pr_feedback(task_id=task_id, check_source=True)
@@ -431,6 +470,9 @@ class TaskStore:
     def view(self, value):
         result = copy.deepcopy(value)
         result.update(section='up_next', next_action='Plan task', reason='Saved task; planning starts only when you choose it.', run_id=value['canonical_run_id'])
+        if value.get('capture') and not value['canonical_run_id']:
+            result.update(next_action='Add details', reason='Saved to the backlog. Add a problem and desired outcome before planning.')
+            return result
         if not value['canonical_run_id']:
             profile = self.profile()
             if not profile or not profile['fresh'] or not profile['approval']:

@@ -20,7 +20,7 @@ with sync_playwright() as p:
   for width in (() if '--delivery-only' in sys.argv else (1440,390,320)):
    case=fixtures.RecoveryIndependent();c=case.build(limit=4)
    c.executor.overrides['qa']=dict(copy.deepcopy(fixtures.LOW_QA),verdict='accept')
-   context=browser.new_context(viewport={'width':width,'height':1000},reduced_motion='reduce');page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)));posts=[];page.on('request',lambda request:posts.append(request.post_data_json) if request.method=='POST' and '/runs/' in request.url else None)
+   context=browser.new_context(viewport={'width':width,'height':1000},reduced_motion='reduce');context.add_init_script("localStorage.setItem('delivery.projectView','overview')");page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)));posts=[];page.on('request',lambda request:posts.append(request.post_data_json) if request.method=='POST' and '/runs/' in request.url else None)
    try:
     page.goto(c.server.launch_url);page.get_by_role('button',name='Open recommended task',exact=True).click()
     brief=page.locator('.task-guidance');panel=page.locator('.qa-disposition');expect(panel).to_be_visible()
@@ -57,7 +57,7 @@ with sync_playwright() as p:
     context.close();case.doCleanups()
   # Fresh accepted fixture proves acceptance does not imply source publication/deployment.
   accepted_case=fixtures.RecoveryIndependent();accepted=accepted_case.build()
-  context=browser.new_context(viewport={'width':1440,'height':1000});page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
+  context=browser.new_context(viewport={'width':1440,'height':1000});context.add_init_script("localStorage.setItem('delivery.projectView','overview')");page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
   try:
    run=accepted_case.prepare(accepted)
    accepted_case.action(accepted,{'action':'approve-qa-disposition','candidate':run['candidate'],'review_hash':run['qa_disposition']['review']['review_hash'],'actor':'Synthetic fixture decision operator'})

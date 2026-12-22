@@ -50,7 +50,7 @@ class DriverBoundaries(unittest.TestCase):
   spec={'target':'/owned/original-source','original_git':'/owned/original-git','core':'/owned/core','cargo':{'path':'/reviewed/cargo','cargo_home':str(self.root/'cargo-home')},'codex':{'path':'/reviewed/codex'},'executable':{'path':'/reviewed/python'}}
   command=self.driver['sandbox_command'](spec,stage,source,reports,reports/'marker',self.driver['CANDIDATE_TEST'])
   profile=next(v for v in command if 'permissions.gui-filter-verification=' in v)
-  self.assertIn('network={enabled=false}',profile);self.assertIn('Library/Application Support/noshitsherlock',profile);self.assertIn('Library/Keychains',profile)
+  self.assertIn('network={enabled=false}',profile);self.assertIn('Library/Application Support',profile);self.assertIn('Library/Keychains',profile)
   self.assertIn('--locked',command);self.assertIn('--offline',command);self.assertIn('--ignored',command);self.assertIn('--exact',command)
   (source/'.cargo').mkdir();(source/'.cargo/config.toml').write_text('unexpected override')
   with self.assertRaises(ValueError):self.driver['sandbox_command'](spec,stage,source,reports,reports/'marker',self.driver['CANDIDATE_TEST'])

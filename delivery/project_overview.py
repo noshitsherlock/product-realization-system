@@ -216,7 +216,7 @@ def present_task(task, run=None):
     result['guidance'] = {
         'state': result['status_label'], 'owner': 'You',
         'happened': 'A planning request was saved, but its completion needs inspection.' if pending else 'Your task is saved. No agent has started it.',
-        'action': result['next_action'], 'target': 'inspect' if pending else 'profile' if result['next_action'] == 'Review check profile' else 'plan',
+        'action': result['next_action'], 'target': 'inspect' if pending else 'profile' if result['next_action'] == 'Review check profile' else 'details' if result['next_action'] == 'Add details' else 'plan',
         'consequence': result['consequence'], 'delivery': []}
     return result
 

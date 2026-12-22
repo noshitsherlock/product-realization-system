@@ -1,0 +1,33 @@
+{
+  "allowed": [
+    "registry+https://github.com/rust-lang/crates.io-index",
+    "source = \"registry+https://github.com/rust-lang/crates.io-index\"",
+    "REGISTRY = 'registry+https://github.com/rust-lang/crates.io-index'",
+    "(registry+https://github.com/rust-lang/crates.io-index)",
+    "registry+https://github.com/rust-lang/crates.io-index registry+https://github.com/rust-lang/crates.io-index"
+  ],
+  "rejected": [
+    "https://github.com/rust-lang/crates.io-index",
+    "git+https://github.com/rust-lang/crates.io-index",
+    "registry+https://github.com/other-owner/crates.io-index",
+    "registry+https://github.com/rust-lang/another-index",
+    "registry+https://github.com/noshitsherlock/crates.io-index",
+    "registry+https://github.com/rust-lang/crates.io-index/extra",
+    "registry+https://github.com/rust-lang/crates.io-index?destination=other",
+    "registry+https://github.com/rust-lang/crates.io-index#other",
+    "registry+https://github.com/rust-lang/crates.io-index%2fother",
+    "registry+https://github.com/rust-lang/crates.io-index:443",
+    "registry+https://github.com/rust-lang/crates.io-index@other.invalid",
+    "registry+https://github.com/rust-lang/crates.io-index.evil",
+    "registry+https://github.com/rust-lang/crates.io-index-other",
+    "registry+https://github.com/rust-lang/crates.io-index_suffix",
+    "REGISTRY+https://github.com/rust-lang/crates.io-index",
+    "lookalikeregistry+https://github.com/rust-lang/crates.io-index",
+    "registry+https://github.com/rust-lang/crates.io-index\\extra",
+    "registry+https://github.com/rust-lang/crates.io-index https://github.com/other-owner/deployment",
+    "https://github.com/other-owner/deployment registry+https://github.com/rust-lang/crates.io-index",
+    "registry+https://github.com/rust-lang/crates.io-index noshitsherlock",
+    "registry+https://github.com/rust-lang/crates.io-index tretton37",
+    "registry+https://github.com/rust-lang/crates.io-index ffcg"
+  ]
+}

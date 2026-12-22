@@ -208,7 +208,7 @@ def sandbox_command(spec, stage, source, report_dir, marker, test_name):
         spec['core']: 'deny', str(home): 'read'}
     for name in CACHE_FILES:
         paths[str(home / name)] = 'write'
-    for name in ('.codex', '.claude', '.ssh', '.aws', '.config', '.netrc', '.git-credentials', '.gnupg', '.kube', '.docker', '.azure', 'Library/Keychains', 'Library/Application Support/noshitsherlock'):
+    for name in ('.codex', '.claude', '.ssh', '.aws', '.config', '.netrc', '.git-credentials', '.gnupg', '.kube', '.docker', '.azure', 'Library/Keychains', 'Library/Application Support'):
         paths[str((real_home / name).resolve())] = 'deny'
     for name in ('credentials', 'credentials.toml', 'config', 'config.toml'):
         paths[str(home / name)] = 'deny'

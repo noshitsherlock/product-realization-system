@@ -10,7 +10,7 @@ Use a restrained evergreen accent for selection and primary decisions, amber for
 
 ## Composition and hierarchy
 
-Projects open on a readable full-width overview with ruled task sections for Needs you, Working now, Up next and Completed. Each item leads with a human task title, plain-language state and useful next action/consequence. Avoid metric-card summaries. Selecting work opens its task workspace; Overview is the default, Activity follows explicitly requested planning, and Changes & verification carries evidence. Keep run IDs and older attempts in secondary History/details, preserving access and original statuses.
+Projects open on the simple full-width Board: Backlog, Planning, Building, Verification and Accepted. Preserve the existing ruled Overview as an explicit alternate project view. Cards lead with a human title, concise observed activity or pause, next actor and one navigation action. Needs you is an independent text badge and filter across stages, with restrained amber emphasis; avoid turning it into another lifecycle lane. A compact Quick task title entry captures ideas above the lanes, with notes and priority under a native disclosure. Accepted means local acceptance; closed work stays in a separate stable history disclosure. Selecting work opens its existing task workspace. Keep run IDs, budgets and older attempts in the relevant reviews or technical/history disclosures rather than every card.
 
 The desktop surface has a narrow project rail, a main work queue and a readable run-detail pane. A concise header establishes local operation and current project. The queue emphasizes what needs the operator's attention before other saved work. Show original/effective/consumed budgets near the decisions they constrain; do not inflate them into decorative metrics.
 
@@ -114,3 +114,22 @@ Mode: Operate. Preserve the surrounding review-desk dashboard and the requested 
 | Observation entry appeared unavailable while testing | Durable notes remain editable with a visible saved/error state | Let people record what they see as they test. |
 | All-or-nothing physical check entry | Save phone now; keep the office display visibly pending | Represent incomplete real-world testing honestly. |
 | Generic call-budget numbers | Describe a QA request as one approved independent AI review | Explain the user-visible consequence without hiding cumulative limits. |
+
+
+## Simple board and backlog
+
+Mode: Operate. Refine the incumbent Review desk rather than introducing a separate visual world. Use quiet readable task containers, the existing system typography, warm neutral surfaces, evergreen controls and text-backed attention states. The lane headers provide stage context; do not repeat a miniature stage tracker inside every card. Empty states describe the lane's purpose in one sentence. A required project-check review is one project-level notice rather than a fake task card.
+
+Keep All tasks, Needs you and Find a task together above the lanes. Add to backlog acknowledges its request immediately and states that saving starts no AI work. Preserve its typed title, notes and priority during polling and project navigation. Priority changes on unplanned cards use a revision-bound save; refusals remain near the board without discarding the user's draft. Leave a focused native priority selector mounted while polling catches up.
+
+At desktop sizes, five lanes use the available project width. At narrower sizes they wrap and then stack rather than making the entire page scroll horizontally. Buttons and selectors keep visible focus, readable wrapping and text labels. Polling, keyboard navigation and stage/filter changes are immediate; reuse the existing request feedback and pointer press states. Reduced motion keeps the same information without positional decoration.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Attention groups mix lifecycle and next actor | Five lifecycle lanes with an independent Needs you filter | Shows where the work is and who must act without losing either fact |
+| A potential idea needs a complete brief | Title-first backlog capture, followed by explicit brief completion | Saves ideas without fabricating requirements or spending AI calls |
+| Recommendation, queue and technical detail compete | Scan-sized board with the existing task workspace opened deliberately | Gives frequent project visits a short reading path |
+| Closed work shares success-oriented history | Separate Closed without acceptance disclosure | Preserves evidence without implying the task passed |
+| Polling can interrupt a priority choice or typed idea | Stable capture controls and deferred update of a focused selector | Keeps frequent interaction predictable |
+
+The [board guide](docs/simple-board.md) documents exact labels and behavior; [the focused brief](docs/simple-board-design-brief.md) records the approved hierarchy and rendered-review cases. Backend, browser and live-product evidence remain separate sources of confidence.

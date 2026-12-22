@@ -62,3 +62,25 @@ has leaked into generated files in other repositories, where nobody is looking.
 **Decide the final home now and build for it.** Would remove the problem, and would require
 guessing which organization the sponsor meant. Guessing wrong creates resources in someone
 else's namespace, which is the one outcome that cannot be quietly undone.
+
+## Clarification: package protocol identifiers (2026-12-22)
+
+A canonical package-source protocol identifier is not the deployment owner or
+repository identity prohibited by this decision. Cargo lockfiles identify the
+standard public registry with the exact token
+`registry+https://github.com/rust-lang/crates.io-index`. The cache-prerequisite
+validator must compare that identifier literally to reject other registries;
+encoding or splitting it to evade this guard would make the policy less clear.
+
+The scanner therefore has one named, exact protocol-identifier exception. It
+requires the entire delimited token, not merely a registry prefix or an upstream
+owner. Bare GitHub URLs, other owners/repositories, lookalike prefixes and URL
+suffixes remain forbidden. Every repository-URL match on a line is checked, so
+a canonical identifier cannot conceal a separate deployment URL on that line.
+Account and organization rules continue to apply independently. Raw positive
+and negative examples live in the already allowed fixture-data directory and
+are exercised both as match tests and through the real repository scanner.
+
+This exception does not authorize an additional network destination, broaden the
+cache recovery registry policy, or exempt upstream repository URLs generally.
+The original accidental-leak and deliberate-obfuscation limits still apply.

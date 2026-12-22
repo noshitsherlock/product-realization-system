@@ -19,7 +19,7 @@ try:
  installation=json.loads((browser_root()/'installation.json').read_text())
  with sync_playwright() as p:
   browser=p.chromium.launch(executable_path=installation['executable'],headless=True)
-  context=browser.new_context(viewport={'width':1440,'height':1000});page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
+  context=browser.new_context(viewport={'width':1440,'height':1000});context.add_init_script("localStorage.setItem('delivery.projectView','overview')");page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
   page.on('request',lambda request:posts.append(request.post_data_json) if request.method=='POST' else None)
   try:
    for variant in ['normal','technical-pass-view','passed-receipt-view']:

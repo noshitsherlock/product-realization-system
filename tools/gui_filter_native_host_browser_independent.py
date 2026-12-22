@@ -27,7 +27,7 @@ try:
   browser=runtime.chromium.launch(executable_path=json.loads((browser_root()/'installation.json').read_text())['executable'],headless=True)
   try:
    for width in (1440,320):
-    projected=copy.deepcopy(registered);ctx=browser.new_context(viewport={'width':width,'height':1000});page=ctx.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
+    projected=copy.deepcopy(registered);ctx=browser.new_context(viewport={'width':width,'height':1000});ctx.add_init_script("localStorage.setItem('delivery.projectView','overview')");page=ctx.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
     def intercept(route):
      request=route.request
      if request.method=='POST':posts.append(request.post_data_json);route.fulfill(status=200,json={})

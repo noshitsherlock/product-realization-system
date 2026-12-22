@@ -403,3 +403,9 @@ After QA passes, review candidate acceptance separately from the local commit, G
 When no proposal was recorded and source is unchanged, open **Review a fresh planning request**. Review the failed attempt and cost, enter your name, confirm the exact retry, then choose **Retry planning · 1 AI step**. This starts a new request within the existing allowance; it does not reuse an unverified old output. If source changed, work is still in flight, or capacity is exhausted, this retry is unavailable. Use the other reviewed routes shown by the factory.
 
 For browser observations in a normal web project, use its **Browser verification** plan/review controls. Jul-quiz phone/projector observations belong to that event-specific verification recipe and should not be requested for an unrelated counter or other ordinary web app.
+
+### Fewer clicks through reviewed verification
+
+When a stopped task has approved ready work or a supported current registered machine verifier, open **Automatic continuation → Review automatic continuation**. Preparing the review runs no check or AI request. Read its exact steps, existing limits and helper effects, enter your name, confirm, then choose **Run approved steps automatically**. Current passing verification may lead to the normal remaining QA step in that same requested sequence. QA still consumes its ordinary approved allowance; verification itself does not consume an AI role call.
+
+The factory pauses for missing setup, stale evidence, manual observations, new dependencies/networking or exhausted capacity. It never approves a new helper or another scope for you. **Pause after current operation** lets the current bounded operation finish and prevents later dispatch; it is not force-cancel. Closing/reopening the dashboard does not resume a saved sequence automatically. See [the exact continuation behavior](automatic-continuation.md).

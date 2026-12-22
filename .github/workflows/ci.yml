@@ -31,6 +31,8 @@ jobs:
       - name: Repository identity has not leaked into the core (ADR-0004)
         run: python tools/check_identity.py
 
+      - name: Canonical protocol identifiers preserve repository identity guard
+        run: python tools/test_identity_protocol.py
       - name: Orchestration platform access stays inside adapters/ (ADR-0002)
         run: python tools/check_containment.py
 
@@ -254,6 +256,12 @@ jobs:
       - name: Journey presentation distinguishes observed work from navigation
         run: python tools/test_journey_presentation.py
 
+      - name: Simple board and durable title-first backlog
+        run: python tools/test_simple_board_independent.py
+      - name: Reviewed automatic continuation owner contracts
+        run: python tools/test_automatic_continuation.py
+      - name: Independent automatic continuation authority
+        run: python tools/test_automatic_continuation_independent.py
       - name: Mixed QA source corrections retain exact evidence and capacity gates
         run: python tools/test_qa_corrections_independent.py
       - name: GUI filter repair preserves exact scope and finite capacity
@@ -416,3 +424,8 @@ jobs:
         run: python tools/test_completion_frontend.py
       - name: Software completion and isolated fixed retest contracts
         run: python tools/test_software_completion.py
+
+      - name: Simple board desktop and narrow browser journey
+        run: python tools/simple_board_browser_independent.py
+      - name: Automatic continuation full dashboard browser journey
+        run: python tools/automatic_continuation_browser_independent.py

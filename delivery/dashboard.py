@@ -32,6 +32,7 @@ from delivery.pr_fix_handoff import PRFixHandoff
 from delivery.dependency_updates import DependencyUpdates
 from delivery.task_discussions import DiscussionStore
 from delivery.host_verification import HostVerification
+from delivery.automatic_continuation import AutomaticContinuation
 from delivery.browser_verification import BrowserVerification
 from delivery.browser_toolkit import toolkit_status
 from delivery.run_activity import project_activity
@@ -99,6 +100,7 @@ class Dashboard:
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="delivery-dashboard")
         self._future = None
         self._job = None
+        self.automation_session = secrets.token_hex(16)
         self.previews = preview_manager_factory(self._authorize_preview) if preview_manager_factory else None
         if self.previews is not None:
             self.previews.authorize_review = self._authorize_review_preview
@@ -816,8 +818,10 @@ class Dashboard:
         grouped = {run_id for task in tasks for run_id in task["run_ids"]}
         unlinked = [run for run in runs if run['id'] not in grouped]
         profile = store.profile()
-        return {"tasks": tasks, "unlinked_runs": unlinked, "profile": profile,
-                "overview": project_groups(tasks, unlinked, profile)}
+        from delivery.project_board import project_board
+        overview = project_groups(tasks, unlinked, profile)
+        overview['board'] = project_board(tasks, runs, profile)
+        return {"tasks": tasks, "unlinked_runs": unlinked, "profile": profile, "overview": overview}
 
     @staticmethod
     def _present_task(task: dict, run: dict | None) -> dict:
@@ -850,6 +854,10 @@ class Dashboard:
             raise WorkError('Stop the project preview before planning new coordinator work.')
         store = self.task_store(project_id)
         action = body.get("action")
+        if action == 'prioritize':
+            if set(body) != {'action', 'revision', 'priority'}:
+                raise WorkError('Supply only the current revision and backlog priority.')
+            return 200, {'task': store.prioritize(task_id, body['revision'], body['priority'])}
         expected = {"save": {"action", "revision", "fields"},
                     "link-history": {"action", "revision", "run_ids", "canonical_run_id"},
                     "plan": {"action", "revision", "profile_hash"}}
@@ -959,8 +967,11 @@ class Dashboard:
         linked_task = linked_tasks.get(run_id)
         job_active = bool(self._job and self._job.get('project_id') == project_id and self._job.get('run_id') == run_id
                           and self._future and not self._future.done())
+        automatic_active = bool(job_active and self._job.get('action') == 'start-automatic-continuation')
         verification_active = bool(job_active and self._job.get("action") == "verify")
-        active = bool(job_active and not verification_active)
+        # A reviewed verifier may be active while the coordinator honestly
+        # remains blocked at QA. That is not an independent QA role running.
+        active = bool(job_active and not verification_active and (not automatic_active or state.get('status') == 'running'))
         presentation = present_run(state, live=active, task=linked_task)
         presentation.update(task_id=linked_task['id'] if linked_task else None,
                             canonical_run_id=linked_task['canonical_run_id'] if linked_task else run_id,
@@ -1179,6 +1190,13 @@ class Dashboard:
         result['check_prerequisites'] = CheckPrerequisites(coordinator).view()
         from delivery.gui_filter_verification import GuiFilterVerification
         result['gui_filter_verification'] = GuiFilterVerification(coordinator).view()
+        result['automatic_continuation'] = self._automatic_service(project_id, run_id, coordinator=coordinator).view()
+        automatic = result['automatic_continuation']
+        if automatic_active and automatic.get('status') in {'reserved', 'dispatching', 'running', 'pause_requested'}:
+            label = (automatic.get('journal') or {}).get('current_step') or 'Requested automatic continuation'
+            presentation.update(section='in_progress', status_label=label, current_activity=label, next_action='View activity')
+            presentation['guidance'].update(state=label, owner='Factory', happened=label, action='View activity', target='activity',
+                consequence='Follow the reviewed sequence. New decisions stay paused; opening activity starts no work.')
         current_job = self.job()
         if (current_job and current_job.get('status') == 'running'
                 and current_job.get('project_id') == project_id and current_job.get('run_id') == run_id
@@ -1266,6 +1284,12 @@ class Dashboard:
         result['planning_retry'] = PlanningRetry(coordinator).view()
         if result['planning_retry']['available']:
             result['actions'].append('retry-planning')
+        if automatic_active and automatic.get('status') in {'reserved', 'dispatching', 'running', 'pause_requested'}:
+            if state.get('status') != 'running':
+                result['activity']['current'].update(label=(automatic.get('journal') or {}).get('current_step') or 'Requested automatic continuation',
+                    role='automatic_continuation', status='waiting' if automatic.get('status') in {'reserved', 'dispatching'} else 'running',
+                    live=True, started_at=(automatic.get('journal') or {}).get('started_at'))
+            result['activity']['notice'] = 'The explicitly requested sequence is active. The recorded operation finishes before a requested pause; no new decision is required yet.'
         from delivery.recovery import apply_recovery
         apply_recovery(result)
         if result['check_prerequisites'].get('available') or result['gui_filter_verification'].get('supported'):
@@ -1275,6 +1299,68 @@ class Dashboard:
     def job(self) -> dict | None:
         with self._lock:
             return self._job.copy() if self._job else None
+
+    def _automatic_service(self, project_id, run_id, *, coordinator=None, execute=False):
+        work = coordinator or self.coordinator(project_id, run_id, execute=execute)
+        def active():
+            with self._lock:
+                return bool(self._job and self._job.get('project_id') == project_id
+                    and self._job.get('run_id') == run_id and self._job.get('action') == 'start-automatic-continuation'
+                    and self._job.get('status') == 'running' and self._future and not self._future.done())
+        return AutomaticContinuation(work, session=self.automation_session, active=active)
+
+    def submit_automatic_continuation(self, project_id, run_id, body):
+        action = body.get('action')
+        fields = {
+            'prepare-automatic-continuation': {'action', 'candidate'},
+            'start-automatic-continuation': {'action', 'candidate', 'review_hash', 'actor', 'confirmed'},
+            'pause-automatic-continuation': {'action', 'sequence_id', 'actor'},
+        }
+        if (action not in fields or set(body) != fields[action]
+                or any(not isinstance(value, str) or not value.strip() or len(value.encode()) > 4000
+                    for key, value in body.items() if key != 'confirmed')
+                or ('confirmed' in body and body['confirmed'] is not True)):
+            raise WorkError('Review the exact automatic-continuation request and name its operator.')
+        if action == 'pause-automatic-continuation':
+            # This cooperative request must remain responsive while the existing
+            # coordinator holds its run lock for the current bounded operation.
+            with self._lock:
+                service = self._automatic_service(project_id, run_id)
+                service.pause(body['sequence_id'], body['actor'])
+                return self._job.copy()
+        if self._preview_busy(project_id):
+            raise WorkError('Stop the owned app preview before automatic continuation.')
+        with self._lock:
+            if self._future is not None and not self._future.done():
+                raise WorkError('Another dashboard action is running. Follow its progress first.')
+            service = self._automatic_service(project_id, run_id, execute=action == 'start-automatic-continuation')
+            if action == 'start-automatic-continuation':
+                if service.work.executor is None:
+                    raise WorkError('Choose an available AI execution route before automatic continuation.')
+                service.reserve(body['candidate'], body['review_hash'], body['actor'], body['confirmed'])
+            self._job = {'id': secrets.token_hex(8), 'project_id': project_id, 'run_id': run_id,
+                'action': action, 'status': 'running', 'started_at': now(), 'error': None}
+            job = self._job.copy()
+            self._future = self._pool.submit(self._perform_automatic_continuation, service, body.copy(), job['id'])
+            return job
+
+    def _perform_automatic_continuation(self, service, body, job_id):
+        error, outcome = None, None
+        try:
+            if body['action'] == 'prepare-automatic-continuation':
+                service.prepare(body['candidate'])
+                outcome = {'status': 'review_prepared', 'reason': 'Review the exact sequence before explicitly starting it.'}
+            else:
+                outcome = service.perform()
+                if outcome.get('status') == 'failed':
+                    error = outcome.get('reason')
+        except (WorkError, OSError, ValueError, TypeError, KeyError) as failure:
+            error = str(failure) if isinstance(failure, WorkError) else 'Automatic continuation stopped. Inspect the saved records; it will not replay.'
+        except Exception:
+            error = 'Automatic continuation stopped unexpectedly. Inspect the saved work; it will not replay.'
+        with self._lock:
+            if self._job and self._job['id'] == job_id:
+                self._job.update(status='failed' if error else 'completed', error=error, finished_at=now(), outcome=outcome)
 
     def submit_gui_filter_verification(self, project_id, run_id, body):
         action = body.get('action')
@@ -1615,6 +1701,8 @@ class Dashboard:
                 self._job.update(status='failed' if error else 'completed', error=error, finished_at=now())
 
     def submit(self, project_id: str, run_id: str, body: dict) -> dict:
+        if body.get('action') in {'prepare-automatic-continuation', 'start-automatic-continuation', 'pause-automatic-continuation'}:
+            return self.submit_automatic_continuation(project_id, run_id, body)
         if body.get('action') in {'prepare-gui-filter-capacity', 'request-gui-filter-repair', 'prepare-gui-filter-verification', 'register-gui-filter-verification'}:
             return self.submit_gui_filter_verification(project_id, run_id, body)
         if body.get('action') in {'prepare-check-prerequisites', 'restore-check-prerequisites', 'retry-prerequisite-checks'}:
@@ -2080,7 +2168,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if not self._guard(api=api):
             return
         assets = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-                  "/discussions.js": ("discussions.js", "text/javascript"),
+                  "/simple_board.js": ("simple_board.js", "text/javascript"),
+            "/automatic_continuation.js": ("automatic_continuation.js", "text/javascript"),
+            "/simple_board.css": ("simple_board.css", "text/css"),
+            "/discussions.js": ("discussions.js", "text/javascript"),
                   "/browser_checks.js": ("browser_checks.js", "text/javascript"),
                   "/project_setups.js": ("project_setups.js", "text/javascript"),
                   "/accepted_handoff.js": ("accepted_handoff.js", "text/javascript"),
@@ -2186,7 +2277,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     self._reply(status, result)
             elif task_route:
                 if len(parts) == 5:
-                    self._reply(201, {"task": self.server.dashboard.task_store(parts[3]).save(body)})
+                    store = self.server.dashboard.task_store(parts[3])
+                    if body.get('action') == 'capture':
+                        if set(body) - {'action', 'title', 'notes', 'priority'} or 'title' not in body:
+                            raise WorkError('Capture an idea with a title, optional notes and priority only.')
+                        task = store.capture(body['title'], body.get('notes', ''), body.get('priority', 'normal'))
+                    else:
+                        task = store.save(body)
+                    self._reply(201, {'task': task})
                 elif parts[4] == "profile":
                     self._reply(200, self.server.dashboard.profile_action(parts[3], body))
                 else:

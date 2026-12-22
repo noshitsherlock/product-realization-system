@@ -27,6 +27,45 @@ FORBIDDEN = [
     (re.compile(r"github\.com[:/][A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", re.I), "hard-coded repo URL"),
 ]
 
+# These are protocol identifiers, not a deployment destination or ownership
+# assumption. Cargo uses this exact canonical source identifier in lockfiles.
+# Keep this list exact: a registry prefix alone never exempts a repository URL.
+CANONICAL_PROTOCOL_IDENTIFIERS = frozenset({
+    "registry+https://github.com/rust-lang/crates.io-index",
+})
+PROTOCOL_TOKEN_CHARACTERS = frozenset("_+./:@?%#=&~-\\")
+
+
+def is_canonical_protocol_identifier(line: str, match: re.Match) -> bool:
+    """Exempt only an entire, exactly delimited canonical protocol token."""
+    for identifier in CANONICAL_PROTOCOL_IDENTIFIERS:
+        prefix, separator, _ = identifier.partition("github.com/")
+        if not separator:
+            continue
+        start = match.start() - len(prefix)
+        end = match.end()
+        if start < 0 or line[start:end] != identifier:
+            continue
+        before = line[start - 1] if start else ""
+        after = line[end] if end < len(line) else ""
+        if ((before and (before.isalnum() or before in PROTOCOL_TOKEN_CHARACTERS))
+                or (after and (after.isalnum() or after in PROTOCOL_TOKEN_CHARACTERS))):
+            continue
+        return True
+    return False
+
+
+def line_identity_violations(line: str) -> list[str]:
+    """Check every match; an allowed token cannot conceal a second repo URL."""
+    labels = []
+    for pattern, label in FORBIDDEN:
+        matches = pattern.finditer(line)
+        if any(label != "hard-coded repo URL" or not is_canonical_protocol_identifier(line, match)
+               for match in matches):
+            labels.append(label)
+    return labels
+
+
 # Paths permitted to name a real owner or repository.
 ALLOWED_PREFIXES = ("docs/", "README.md", ".git/")
 ALLOWED_SUBSTRINGS = ("/fixtures/", "/testdata/")
@@ -76,9 +115,8 @@ def main() -> int:
             continue
 
         for lineno, line in enumerate(text.splitlines(), 1):
-            for pattern, label in FORBIDDEN:
-                if pattern.search(line):
-                    violations.append(f"{rel}:{lineno}: {label} — {line.strip()[:120]}")
+            for label in line_identity_violations(line):
+                violations.append(f"{rel}:{lineno}: {label} — {line.strip()[:120]}")
 
     if violations:
         print("Repository identity leaked into the core (ADR-0004):\n")
