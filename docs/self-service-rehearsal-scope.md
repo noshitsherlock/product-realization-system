@@ -156,3 +156,12 @@ The PR is marked ready. Its normal expected-head merge attempt failed with GitHu
 
 
 Final read-only merge reconciliation confirmed the same ready/open/unmerged PR head; no retry or identity substitution occurred while permission was pending. The final targeted core checks passed 34 backend tests, 21 reload-browser assertions and 13 informational-feedback-browser assertions, with 120 guarded test/check files covered and 44 repository validation checks passing. An idle-safe normal-dashboard restart preserved the registry and all fourteen saved real-product run-state hashes. These results do not turn the blocked merge/local-update checkpoint into completion.
+
+
+### Final observed closure after explicit merge-identity approval
+
+The user explicitly approved the alternative merge-author identity after the exact approved noreply address was rejected. Its private address is not included in this documentation. The normal expected-head merge then succeeded as `763728f7a2da1f0917562d411b25f5ff967009e4`; no identity change or merge retry was inferred automatically. The actual dashboard completed **Check GitHub → Review update → Update local project** under review `01d175054396eaeb3eec029468d598029d6ab6055a379ed7e5ac75ceb8302156`, fast-forwarding clean local `main` from accepted commit `d52d3caa0cf518eec6ef11b0447fd8ef077f682b` to the merge. One merge commit and zero file changes arrived; the source tree is identical and prior acceptance stays historical.
+
+The rehearsal dashboard restarted only while idle and retained both run-state hashes. Nineteen actual post-update app checks passed at 320px and 1440px, including health, counter/reload/zero-boundary behavior, layout, JavaScript/network boundaries, owned cleanup and clean source/state preservation. The reopened delivery view displayed merged PR, recorded local update and **Plan new work from this local version**, with no POST or page error. All fourteen real-product run-state hashes still match their preservation baseline.
+
+The full authorized leg is now complete with fourteen of fifteen calls used and zero repairs. Bootstrap and normal merge remain recorded operator interventions, not implemented dashboard capabilities. No hosted-CI, deployment, unguided tester or generalized exactly-once-provider claim follows. Planner feasibility, durable completed-report adoption and reviewed merge-identity setup remain open reusable gaps, not extra implementation scope in this rehearsal.
